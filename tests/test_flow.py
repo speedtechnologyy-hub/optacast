@@ -229,7 +229,7 @@ def test_script_parse_memory_and_prompt():
 
 def test_memory_saved_only_after_send_and_reused(monkeypatch):
     seen = []
-    def spy(transcript, s, group, stats, hour, memory=None, weekly=None):
+    def spy(transcript, s, group, stats, hour, memory=None, weekly=None, names=None):
         seen.append(list(memory or []))
         sc = Script([Turn("Caio", "animado", "Fala!", True), Turn("Bia", "curiosa", "E aí?")])
         sc.memory = "o Beto jura que o café é melhor que o chá"
