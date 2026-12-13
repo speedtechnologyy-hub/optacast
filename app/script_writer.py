@@ -10,7 +10,7 @@ from google.genai import types
 
 from .config import Settings
 
-from .textutil import strip_emoji  # noqa: E402
+from .textutil import extenso, strip_emoji  # noqa: E402
 
 log = logging.getLogger("script")
 
@@ -67,6 +67,7 @@ Regras:
 - Escreva para ser FALADO: números por extenso quando curtos, "10kk" vira "dez milhões", sem siglas soltas difíceis de ler (se a gíria do grupo for essencial, explique de leve ou use só uma vez), sem emojis, hashtags ou links.
 - Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas.
 - O fechamento só pode repetir o que realmente aconteceu. PROIBIDO inventar "clima do dia", temas ou conclusões genéricas ("solidariedade", "correria") que não estejam na transcrição. Se não houver um resumo concreto, feche só com agradecimento e despedida.
+- Equilíbrio: os dois apresentadores falam quase o mesmo tempo. Quem não está contando o assunto comenta, pergunta ou complementa com algo concreto; nenhum dos dois fica só com "Boa!". Alterne a vez de puxar cada destaque.
 - Não repita placar nem ranking depois da abertura (a não ser no resumão da semana, quando houver).
 - As zoeiras e piadas do próprio grupo podem entrar, são parte da graça. Só evite ofensas pesadas (preconceito, ataques pessoais cruéis) e dados pessoais sensíveis.
 - Prêmios: sempre com motivo concreto e em linguagem natural, sem números técnicos.
@@ -325,7 +326,8 @@ def _placar_ok(script: "Script", stats: dict) -> bool:
         return True
     text = " ".join(t.text for t in script)
     top = stats["ranking"][0][0].split()[0].lower() if stats.get("ranking") else ""
-    if str(stats["total"]) not in text:
+    low = text.lower()
+    if str(stats["total"]) not in text and (stats["total"] > 9999 or extenso(stats["total"]) not in low):
         log.warning("a revisão apagou o placar; mantendo o roteiro sem revisão")
         return False
     return not top or top in text.lower()

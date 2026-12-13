@@ -707,3 +707,14 @@ def test_deadline_gives_up(monkeypatch):
     import pytest
     with pytest.raises(TimeoutError):
         voice._with_deadline(lambda: _t.sleep(5), 0.3)
+
+
+def test_extenso_and_placar_in_words():
+    from app.textutil import extenso, clean_sender
+    assert extenso(109) == "cento e nove" and extenso(22) == "vinte e dois" and extenso(100) == "cem"
+    assert extenso(1250) == "mil duzentos e cinquenta" or extenso(1250) == "mil e duzentos e cinquenta"
+    stats = {"total": 109, "ranking": [("Felipe", 22)]}
+    sc = script_writer.Script([Turn("A", "x", "Tivemos cento e nove mensagens e o Felipe liderou")])
+    assert script_writer._placar_ok(sc, stats)
+    assert clean_sender("Vinicius zawierucha") == "Vinicius Zawierucha"
+    assert clean_sender("maria da silva") == "Maria da Silva"
