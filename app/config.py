@@ -98,5 +98,5 @@ def get_settings() -> Settings:
         top_title=_env("TOP_TITLE", "Mestre da Escrita"),
         sign_off=_env("SIGN_OFF", "E bora pra cima!"),
         bg_music=_env("BG_MUSIC", "1").strip().lower() not in ("0", "false", "nao", "não", "off"),
-        bg_volume=float(_env("BG_VOLUME", "0.04")),
+        bg_volume=float(_env("BG_VOLUME", "0.08")),
     )

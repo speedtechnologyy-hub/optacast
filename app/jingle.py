@@ -79,39 +79,95 @@ def make_outro(path: Path) -> Path:
     return _write(path, buf)
 
 
+def _ep(freq: float, dur: float, amp: float) -> np.ndarray:
+    """Piano elétrico estilo Rhodes (FM suave): timbre quente, ataque macio, decaimento natural."""
+    t = np.arange(int(RATE * dur)) / RATE
+    idx = 1.6 * np.exp(-t * 5.0)
+    x = np.sin(2 * np.pi * freq * t + idx * np.sin(2 * np.pi * freq * t))
+    x += 0.25 * np.sin(2 * np.pi * freq * 2 * t) * np.exp(-t * 6)
+    env = np.minimum(1, t / 0.008) * np.exp(-t * 2.4) * np.minimum(1, (dur - t) / 0.15)
+    return x * env * amp
+
+
+def _lowpass(x: np.ndarray, cutoff: float) -> np.ndarray:
+    a = np.exp(-2 * np.pi * cutoff / RATE)
+    out = np.empty_like(x)
+    y = 0.0
+    for i, v in enumerate(x):
+        y = (1 - a) * v + a * y
+        out[i] = y
+    return out
+
+
 def make_bed(path: Path, seconds: float = 32.0) -> Path:
-    """Música de fundo suave e repetível: pad + pulso leve, 4 acordes em loop."""
-    bpm = 96
+    """Fundo lo-fi de podcast: piano elétrico com acordes de jazz, baixo, bateria leve e chiado de vinil.
+
+    80 bpm, 4 acordes em loop (Dm9 – G13 – Cmaj9 – Am9), com swing leve. Emenda sem estalo.
+    """
+    bpm = 80
     beat = 60 / bpm
     bar = 4 * beat
     prog = [
-        (48, [60, 64, 67, 71]),  # Cmaj7
-        (45, [57, 60, 64, 67]),  # Am7
-        (41, [53, 57, 60, 64]),  # Fmaj7
-        (43, [55, 59, 62, 65]),  # G7
+        (38, [57, 60, 64, 67, 72]),  # Dm9  (D F A C E)
+        (43, [59, 62, 65, 69, 76]),  # G13
+        (36, [55, 59, 62, 64, 71]),  # Cmaj9
+        (33, [55, 60, 64, 67, 71]),  # Am9
     ]
-    n_bars = int(round(seconds / bar))
-    buf = np.zeros(int(RATE * n_bars * bar))
+    n_bars = max(4, int(round(seconds / bar / 4)) * 4)
+    total = int(RATE * n_bars * bar)
+    buf = np.zeros(total + RATE * 2)  # sobra para a cauda das notas, que volta ao início
+    rng = np.random.default_rng(7)
+    swing = 0.08 * beat
+
     for b in range(n_bars):
         root, chord = prog[b % 4]
-        start = b * bar
-        t = np.arange(int(RATE * bar)) / RATE
-        pad = np.zeros_like(t)
-        for m in chord:
-            pad += np.sin(2 * np.pi * _hz(m) * t) + 0.5 * np.sin(2 * np.pi * _hz(m) * 2 * t) * 0.3
-        env = np.minimum(1, t / 0.25) * np.minimum(1, (bar - t) / 0.25)
-        _place(buf, pad * env * 0.07, start)
-        # baixo em colcheias suaves
+        t0 = b * bar
+        # acorde: duas batidas "dedilhadas" por compasso, notas levemente desencontradas (humaniza)
+        for hit, off in enumerate((0.0, 2.5 * beat + swing)):
+            for k, m in enumerate(chord):
+                _place(buf, _ep(_hz(m), 2.2 * beat, 0.11), t0 + off + k * 0.018 + rng.uniform(0, 0.006))
+        # melodia esparsa e simples
+        for off, idx in ((1.0, 4), (3.0, 3)):
+            if (b + int(off)) % 3:
+                _place(buf, _ep(_hz(chord[idx] + 12), 1.4 * beat, 0.07), t0 + off * beat + swing)
+        # baixo
+        _place(buf, _ep(_hz(root), 1.8 * beat, 0.30), t0)
+        _place(buf, _ep(_hz(root + 7), 1.0 * beat, 0.20), t0 + 2.5 * beat + swing)
+        # bateria leve: bumbo 1 e 3, caixa 2 e 4, hi-hat em colcheias com swing
+        for k in range(4):
+            at = t0 + k * beat
+            if k in (0, 2):
+                tt = np.arange(int(RATE * 0.25)) / RATE
+                kick = np.sin(2 * np.pi * (45 + 70 * np.exp(-tt * 28)) * tt) * np.exp(-tt * 14)
+                _place(buf, kick * 0.55, at)
+            else:
+                tt = np.arange(int(RATE * 0.2)) / RATE
+                snare = rng.standard_normal(len(tt)) * np.exp(-tt * 26) * 0.16
+                snare += np.sin(2 * np.pi * 190 * tt) * np.exp(-tt * 30) * 0.18
+                _place(buf, snare, at)
         for k in range(8):
-            _place(buf, _bell(_hz(root), 0.4, 0.22), start + k * beat / 2)
-        # notas agudas esparsas (sensação de "groove")
-        for k, off in enumerate((0.5, 1.5, 2.5, 3.0)):
-            m = chord[(b + k) % 4] + 12
-            _place(buf, _bell(_hz(m), 0.5, 0.10), start + off * beat)
-    # suaviza e normaliza
-    kern = np.hanning(9)
-    kern /= kern.sum()
-    buf = np.convolve(buf, kern, mode="same")
+            at = t0 + k * beat / 2 + (swing if k % 2 else 0)
+            tt = np.arange(int(RATE * 0.06)) / RATE
+            hat = rng.standard_normal(len(tt)) * np.exp(-tt * 70)
+            hat = np.diff(hat, prepend=0)  # realça agudos
+            _place(buf, hat * (0.10 if k % 2 else 0.06), at)
+
+    # cauda que passou do fim volta ao começo => loop sem emenda
+    tail = buf[total:]
+    buf = buf[:total]
+    buf[: len(tail)] += tail[: len(buf)]
+
+    buf = _lowpass(buf, 3800)  # som "abafado" de lo-fi
+    # chiado de vinil bem baixinho + estalinhos raros
+    noise = _lowpass(rng.standard_normal(total), 6000) * 0.012
+    pops = (rng.random(total) > 0.99985) * rng.standard_normal(total) * 0.05
+    buf = buf + noise + pops
+    # leve oscilação de pitch/volume (fita)
+    t = np.arange(total) / RATE
+    buf *= 1 + 0.03 * np.sin(2 * np.pi * 0.35 * t)
+    f = int(RATE * 0.01)
+    buf[:f] *= np.linspace(0, 1, f)
+    buf[-f:] *= np.linspace(1, 0, f)
     buf *= 0.9 / max(1e-6, np.abs(buf).max())
     return _write(path, buf)
 
