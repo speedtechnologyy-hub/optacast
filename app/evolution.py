@@ -39,6 +39,31 @@ class Evolution:
         d = r.json()
         return {"base64": d.get("base64"), "pairingCode": d.get("pairingCode")}
 
+    def media_base64(self, msg_id: str) -> tuple[bytes, str]:
+        """Baixa a mídia (áudio/imagem) de uma mensagem já recebida. Devolve (bytes, mimetype)."""
+        r = self.http.post(
+            f"/chat/getBase64FromMediaMessage/{self.s.evolution_instance}",
+            json={"message": {"key": {"id": msg_id}}, "convertToMp4": False},
+        )
+        r.raise_for_status()
+        d = r.json()
+        b64 = d.get("base64") or ""
+        if "," in b64[:80]:  # data:...;base64,xxxx
+            b64 = b64.split(",", 1)[1]
+        return base64.b64decode(b64), str(d.get("mimetype") or "")
+
+    def owner_jid(self) -> str | None:
+        """Número do próprio bot (para avisos ao dono)."""
+        try:
+            r = self.http.get("/instance/fetchInstances", params={"instanceName": self.s.evolution_instance})
+            r.raise_for_status()
+            data = r.json()
+            item = data[0] if isinstance(data, list) and data else {}
+            item = item.get("instance", item) if isinstance(item, dict) else {}
+            return item.get("ownerJid") or item.get("owner") or None
+        except Exception:  # noqa: BLE001
+            return None
+
     def send_text(self, jid: str, text: str) -> str | None:
         r = self.http.post(
             f"/message/sendText/{self.s.evolution_instance}",

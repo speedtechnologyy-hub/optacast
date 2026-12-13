@@ -114,3 +114,19 @@ def make_bed(path: Path, seconds: float = 32.0) -> Path:
     buf = np.convolve(buf, kern, mode="same")
     buf *= 0.9 / max(1e-6, np.abs(buf).max())
     return _write(path, buf)
+
+
+def make_sfx(path: Path) -> Path:
+    """Efeito curtinho de troca de assunto (~0,9 s): dois "dings" subindo + um sopro suave."""
+    buf = np.zeros(int(RATE * 1.0))
+    _place(buf, _bell(_hz(88), 0.7, 0.55), 0.0)
+    _place(buf, _bell(_hz(93), 0.8, 0.55), 0.13)
+    t = np.arange(int(RATE * 0.3)) / RATE
+    noise = np.random.default_rng(3).standard_normal(len(t))
+    k = np.hanning(48)
+    noise = np.convolve(noise, k / k.sum(), mode="same")
+    _place(buf, noise * np.sin(np.pi * t / 0.3) * 0.08, 0.0)
+    buf *= 0.55 / max(1e-6, np.abs(buf).max())
+    fade = int(RATE * 0.25)
+    buf[-fade:] *= np.linspace(1, 0, fade)
+    return _write(path, buf)

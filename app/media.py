@@ -1,0 +1,94 @@
+"""Entende áudios e imagens do grupo com o Gemini (transcreve / descreve) para o podcast comentar."""
+import logging
+import threading
+import time
+
+from .config import Settings
+from .db import DB
+from .evolution import Evolution
+from .webhook import ParsedMessage
+
+log = logging.getLogger("media")
+
+MAX_AUDIO_SECONDS = 240
+MAX_AUDIO_BYTES = 12 * 1024 * 1024
+MAX_IMAGE_BYTES = 6 * 1024 * 1024
+MAX_TEXT = 700
+
+PROMPTS = {
+    "audio": (
+        "Transcreva este áudio de WhatsApp em português do Brasil, de forma fiel e natural. "
+        "Se a fala for longa, resuma mantendo o essencial (no máximo 600 caracteres). "
+        "Responda SOMENTE com o texto. Se não houver fala (só música ou ruído), responda: (sem fala)"
+    ),
+    "image": (
+        "Descreva em UMA frase curta, em português do Brasil, o que aparece nesta imagem de WhatsApp. "
+        "Se houver texto legível importante (print, aviso, promoção), resuma o conteúdo. "
+        "Não identifique pessoas pelo rosto. Responda SOMENTE com a descrição."
+    ),
+}
+
+_lock = threading.Lock()
+_quota = {"day": "", "n": 0}
+
+
+def _allow_today(limit: int) -> bool:
+    day = time.strftime("%Y-%m-%d")
+    with _lock:
+        if _quota["day"] != day:
+            _quota["day"], _quota["n"] = day, 0
+        if _quota["n"] >= limit:
+            return False
+        _quota["n"] += 1
+        return True
+
+
+def understand(s: Settings, kind: str, data: bytes, mime: str) -> str:
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(api_key=s.gemini_api_key)
+    resp = client.models.generate_content(
+        model=s.text_model,
+        contents=[types.Part.from_bytes(data=data, mime_type=mime), PROMPTS[kind]],
+    )
+    return " ".join((resp.text or "").split())[:MAX_TEXT]
+
+
+def worth_processing(s: Settings, m: ParsedMessage) -> bool:
+    if not (s.media_ai and s.gemini_api_key and m.media):
+        return False
+    if m.media == "audio":
+        return m.seconds <= MAX_AUDIO_SECONDS and (not m.size or m.size <= MAX_AUDIO_BYTES)
+    return not m.size or m.size <= MAX_IMAGE_BYTES
+
+
+def _default_mime(kind: str, mime: str) -> str:
+    mime = (mime or "").split(";")[0].strip()
+    if mime:
+        return mime
+    return "audio/ogg" if kind == "audio" else "image/jpeg"
+
+
+def process(s: Settings, db: DB, evo: Evolution, m: ParsedMessage) -> None:
+    """Roda em segundo plano: baixa a mídia, entende e troca o texto da mensagem guardada."""
+    if not _allow_today(s.media_max_per_day):
+        log.info("limite diário de mídia atingido; deixando %s como está", m.msg_id)
+        return
+    try:
+        data, mime = evo.media_base64(m.msg_id)
+        limit = MAX_AUDIO_BYTES if m.media == "audio" else MAX_IMAGE_BYTES
+        if not data or len(data) > limit:
+            return
+        text = understand(s, m.media, data, _default_mime(m.media, mime))
+        if not text:
+            return
+        if m.media == "audio":
+            new = f"[áudio] {text}"
+        else:
+            caption = m.text.split("]", 1)[-1].strip()
+            new = f"[imagem: {text}]" + (f" {caption}" if caption else "")
+        db.update_message_text(m.msg_id, new)
+        log.info("mídia %s entendida (%d caracteres)", m.media, len(text))
+    except Exception as e:  # noqa: BLE001
+        log.warning("não consegui entender a mídia %s: %s", m.msg_id, e)

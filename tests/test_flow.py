@@ -155,3 +155,190 @@ def test_schedule_rules():
     assert not schedule.is_due({**g, "last_auto_date": "2026-12-14"}, at(19, 5))
     assert not schedule.is_due({**g, "enabled": 0}, at(19, 5))
     assert client.post("/api/connect/qr").json()["base64"].startswith("data:image")
+
+
+# ======================================================================
+# Novidades: mídia, prêmios, memória, tentativas, páginas públicas, banco
+# ======================================================================
+import sqlite3  # noqa: E402
+import xml.etree.ElementTree as ET  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from app import audio, db as dbmod, media, pipeline  # noqa: E402
+from app.script_writer import Script  # noqa: E402
+from app.voice import Segments  # noqa: E402
+
+
+def test_audio_is_transcribed_in_background(monkeypatch):
+    monkeypatch.setattr(media, "understand", lambda s, kind, data, mime: "bora marcar o churrasco sábado")
+    monkeypatch.setattr(fake, "media_base64", lambda mid: (b"abc", "audio/ogg; codecs=opus"), raising=False)
+    ev = event("AUD1", "")
+    ev["data"]["message"] = {"audioMessage": {"seconds": 12, "fileLength": 20000}}
+    assert hook(ev).status_code == 200
+    end = time.time() + 5
+    while time.time() < end:
+        texts = [r[1] for r in main.db.messages_between(JID, 0, int(time.time()) + 10)]
+        if any(t.startswith("[áudio] bora marcar") for t in texts):
+            break
+        time.sleep(0.1)
+    else:
+        raise AssertionError(f"áudio não foi transcrito: {texts}")
+    # áudio comprido demais não é processado
+    long = event("AUD2", ""); long["data"]["message"] = {"audioMessage": {"seconds": 900}}
+    from app.webhook import parse_event
+    assert not media.worth_processing(main.S, parse_event(long)[0])
+
+
+def test_stats_and_awards():
+    z = "America/Sao_Paulo"
+    day = int(datetime(2026, 12, 13, 12, 0).timestamp())
+    night = int(datetime(2026, 12, 13, 3, 0).timestamp())
+    rows = [("Ana", "oi", day)] * 5 + [("Beto", "[áudio] olha isso", day)] * 3 + [("Caio", "x" * 300, day)]
+    rows += [("Duda", "acordado", night)] * 3
+    st = pipeline.compute_stats(rows, tz=z)
+    assert st["total"] == 12 and st["ranking"][0] == ("Ana", 5)
+    names = {a[0]: a[1] for a in st["awards"]}
+    assert names == {"Rei dos Áudios": "Beto", "Romancista": "Caio", "Coruja": "Duda"}
+    facts = script_writer.build_facts(st, "Mestre da Escrita")
+    assert "Mestre da Escrita (quem mais falou): Ana com 5 mensagens" in facts and "Rei dos Áudios" in facts
+
+
+def test_script_parse_memory_and_prompt():
+    raw = ('{"turns":[{"speaker":"caio","style":"animado","transition":true,"text":"Oi!"},'
+           '{"speaker":"Bia","style":"","text":"E aí"}],"memory":"piada do café\\ncom o Beto"}')
+    sc = script_writer._parse(raw, main.S)
+    assert isinstance(sc, Script) and sc[0].transition is True and sc[1].transition is False
+    assert sc[0].speaker == "Caio" and sc.memory == "piada do café com o Beto"
+    assert "lembra de ontem" in script_writer.build_memory(["a"]) and script_writer.build_memory([]) == ""
+    weekly = script_writer.build_weekly({"total": 99, "ranking": [("Ana", 50)]})
+    assert "RESUMÃO DA SEMANA" in weekly and "99 mensagens" in weekly
+
+
+def test_memory_saved_only_after_send_and_reused(monkeypatch):
+    seen = []
+    def spy(transcript, s, group, stats, hour, memory=None, weekly=None):
+        seen.append(list(memory or []))
+        sc = Script([Turn("Caio", "animado", "Fala!", True), Turn("Bia", "curiosa", "E aí?")])
+        sc.memory = "o Beto jura que o café é melhor que o chá"
+        return sc
+    monkeypatch.setattr(script_writer, "write_script", spy)
+    monkeypatch.setattr(voice, "_gemini_chunk", lambda s, t: (tone(main.S.data_dir / "t.wav"), (main.S.data_dir / "t.wav").read_bytes())[1])
+    client.post(f"/api/groups/{JID}/run?send=false"); time.sleep(0.3); wait_done()
+    assert main.db.recent_memory(JID) == []  # teste não grava memória
+    client.post(f"/api/groups/{JID}/run?send=true"); time.sleep(0.3); wait_done()
+    assert main.db.recent_memory(JID) == ["o Beto jura que o café é melhor que o chá"]
+    client.post(f"/api/groups/{JID}/run?send=false"); time.sleep(0.3); wait_done()
+    assert seen[-1] == ["o Beto jura que o café é melhor que o chá"]  # chegou ao roteiro
+
+
+def test_auto_retries_then_alerts(monkeypatch):
+    monkeypatch.setattr(main, "RETRY_WAIT", 0)
+    monkeypatch.setattr(fake, "owner_jid", lambda: "5511900@s.whatsapp.net", raising=False)
+    calls = []
+    def always_fail(s, db, evo, jid, send, trigger, force):
+        calls.append(trigger); return {"status": "erro", "erro": "RESOURCE_EXHAUSTED"}
+    monkeypatch.setattr(pipeline, "run_episode", always_fail)
+    fake.sent.clear()
+    main._auto_job(JID)
+    assert len(calls) == 3
+    kind, to, text = fake.sent[-1]
+    assert kind == "text" and to == "5511900@s.whatsapp.net" and "não consegui postar" in text
+
+    # falha uma vez e depois dá certo: sem alerta
+    results = iter([{"status": "erro", "erro": "x"}, {"status": "enviado"}])
+    monkeypatch.setattr(pipeline, "run_episode", lambda *a, **k: next(results))
+    fake.sent.clear()
+    main._auto_job(JID)
+    assert fake.sent == []
+
+
+def test_send_failure_retries_only_the_send(monkeypatch):
+    monkeypatch.setattr(main, "RETRY_WAIT", 0)
+    sends = []
+    monkeypatch.setattr(pipeline, "run_episode", lambda *a, **k: {"status": "erro_envio", "episodio": 7})
+    monkeypatch.setattr(pipeline, "send_episode", lambda s, db, evo, ep: sends.append(ep))
+    fake.sent.clear()
+    main._auto_job(JID)
+    assert sends == [7] and fake.sent == []
+
+
+def _fake_episode(name="ep.mp3"):
+    p = main.S.data_dir / name
+    tone(p.with_suffix(".wav"), 1.0)
+    audio._ffmpeg("-i", str(p.with_suffix(".wav")), str(p))
+    ep = main.db.add_episode(JID, "Galera do Podcast", 0, 1, "manual")
+    main.db.update_episode(ep, mp3_path=str(p), status="gerado", messages=9)
+    return main.db.get_episode(ep)
+
+
+def test_public_page_feed_and_activity():
+    ep = _fake_episode()
+    r = client.get(f"/e/{ep['share_token']}")
+    assert r.status_code == 200 and "<audio" in r.text and "Galera do Podcast" in r.text
+    a = client.get(f"/e/{ep['share_token']}/audio.mp3")
+    assert a.status_code == 200 and a.headers["content-type"] == "audio/mpeg"
+    assert client.get("/e/token-errado").status_code == 404
+    assert client.get("/e/token-errado/audio.mp3").status_code == 404
+    # feed privado
+    tok = client.post(f"/api/groups/{JID}/feed").json()["token"]
+    assert client.post(f"/api/groups/{JID}/feed").json()["token"] == tok  # estável
+    assert client.get("/feed/errado.xml").status_code == 404
+    x = client.get(f"/feed/{tok}.xml", headers={"x-forwarded-proto": "https", "host": "cast.exemplo.com"})
+    root = ET.fromstring(x.text)
+    encl = [e.attrib["url"] for e in root.iter("enclosure")]
+    assert f"https://cast.exemplo.com/e/{ep['share_token']}/audio.mp3" in encl
+    # painel: link do episódio e atividade
+    eps = client.get("/api/episodes").json()
+    assert any(e["share_token"] == ep["share_token"] for e in eps)
+    act = client.get("/api/activity").json()
+    assert act and len(act[0]["days"]) == 7 and len(act[0]["hours"]) == 24 and act[0]["ranking"]
+    client.get("/api/me")  # continua logado
+    assert TestClient(main.app).get("/api/activity").status_code == 401  # sem login, nada
+
+
+def test_db_migration_from_v2_and_backup(tmp_path):
+    path = tmp_path / "old.db"
+    c = sqlite3.connect(path)
+    c.executescript("""
+        CREATE TABLE messages(id TEXT PRIMARY KEY, group_jid TEXT NOT NULL, sender TEXT NOT NULL,
+            text TEXT NOT NULL, ts INTEGER NOT NULL, ignored INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE groups(jid TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', enabled INTEGER NOT NULL DEFAULT 0,
+            post_hour INTEGER NOT NULL DEFAULT 19, post_minute INTEGER NOT NULL DEFAULT 0,
+            podcast_name TEXT NOT NULL DEFAULT '', host_a_name TEXT NOT NULL DEFAULT '', host_a_voice TEXT NOT NULL DEFAULT '',
+            host_b_name TEXT NOT NULL DEFAULT '', host_b_voice TEXT NOT NULL DEFAULT '',
+            intro_text TEXT NOT NULL DEFAULT '', last_auto_date TEXT NOT NULL DEFAULT '');
+        CREATE TABLE episodes(id INTEGER PRIMARY KEY AUTOINCREMENT, group_jid TEXT NOT NULL,
+            group_name TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, window_start INTEGER NOT NULL,
+            window_end INTEGER NOT NULL, messages INTEGER NOT NULL DEFAULT 0, engine TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL, error TEXT NOT NULL DEFAULT '', ogg_path TEXT NOT NULL DEFAULT '',
+            mp3_path TEXT NOT NULL DEFAULT '', sent INTEGER NOT NULL DEFAULT 0, trigger TEXT NOT NULL DEFAULT 'manual');
+        INSERT INTO messages VALUES('m1','g@g.us','Ana','oi',100,0);
+        INSERT INTO groups(jid,name,enabled) VALUES('g@g.us','Grupo',1);
+        INSERT INTO episodes(group_jid,created_at,window_start,window_end,status,sent) VALUES('g@g.us',1,0,1,'enviado',1);
+        PRAGMA user_version=2;""")
+    c.commit(); c.close()
+    d = dbmod.DB(path)
+    assert d.messages_between("g@g.us", 0, 1000) == [("Ana", "oi", 100)]  # nada se perdeu
+    assert d.get_group("g@g.us")["enabled"] == 1
+    ep = d.list_episodes()[0]
+    assert ep["share_token"] and ep["sent"] == 1  # token preenchido nos episódios antigos
+    assert d.ensure_feed_token("g@g.us")
+    dbmod.DB(path)  # abrir de novo não quebra
+    out = d.backup(tmp_path / "bk", keep=2)
+    assert out.exists() and dbmod.DB(out).get_group("g@g.us")["name"] == "Grupo"
+
+
+def test_transition_effect_and_loudness(tmp_path):
+    a, b, c = tmp_path / "a.wav", tmp_path / "b.wav", tmp_path / "c.wav"
+    for p in (a, b, c):
+        tone(p, 1.0)
+    plain = Segments([a, b, c]); plain.sfx_before = [False, False, False]
+    marked = Segments([a, b, c]); marked.sfx_before = [False, True, True]
+    def dur(f): 
+        with wave.open(str(f), "rb") as w: return w.getnframes() / w.getframerate()
+    (tmp_path / "w1").mkdir(); (tmp_path / "w2").mkdir()
+    audio.build_episode(plain, tmp_path / "w1", tmp_path / "assets", tmp_path / "w1" / "ep", True, 0.14)
+    audio.build_episode(marked, tmp_path / "w2", tmp_path / "assets", tmp_path / "w2" / "ep", True, 0.14)
+    assert (tmp_path / "w2" / "sfx.wav").exists() and not (tmp_path / "w1" / "sfx.wav").exists()
+    assert dur(tmp_path / "w2" / "full.wav") > dur(tmp_path / "w1" / "full.wav") + 1.0  # 2 efeitos a mais
+    assert (tmp_path / "w2" / "ep.ogg").stat().st_size > 0 and (tmp_path / "w2" / "ep.mp3").stat().st_size > 0

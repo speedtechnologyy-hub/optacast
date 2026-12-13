@@ -15,7 +15,9 @@ from apscheduler.triggers.interval import IntervalTrigger
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import auth, pipeline
+from concurrent.futures import ThreadPoolExecutor
+
+from . import auth, media, pipeline, public
 from .config import get_settings
 from .db import DB
 from .evolution import Evolution
@@ -38,9 +40,15 @@ VOICES = {
 }
 _wa_cache: dict = {"ts": 0.0, "groups": []}
 _fails: dict[str, list[float]] = {}
+_media_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="media")
 
 
 # ---------------------------------------------------------------- agendador
+RETRY_WAIT = 600  # segundos entre tentativas automáticas
+AUTO_ATTEMPTS = 3
+_OK = ("enviado", "poucas_mensagens", "ja_rodando", "grupo_desconhecido")
+
+
 def _run_background(jid: str, send: bool, trigger: str, force: bool) -> None:
     try:
         res = pipeline.run_episode(S, db, evo, jid, send, trigger, force)
@@ -49,21 +57,69 @@ def _run_background(jid: str, send: bool, trigger: str, force: bool) -> None:
         log.exception("Falha no episódio de %s", jid)
 
 
+def _alert(text: str) -> None:
+    """Avisa o dono no próprio WhatsApp (ALERT_NUMBER, ou o número do bot)."""
+    try:
+        to = S.alert_number or evo.owner_jid()
+        if not to:
+            log.warning("sem destino para o alerta: %s", text)
+            return
+        evo.send_text(to, text)
+    except Exception:  # noqa: BLE001
+        log.exception("não consegui mandar o alerta")
+
+
+def _auto_job(jid: str) -> None:
+    """Episódio automático: se falhar, tenta de novo (só o envio, se o áudio já existe)."""
+    name = (db.get_group(jid) or {}).get("name") or jid
+    try:
+        res = pipeline.run_episode(S, db, evo, jid, True, "auto", False)
+    except Exception as e:  # noqa: BLE001
+        log.exception("Falha no episódio automático de %s", jid)
+        res = {"status": "erro", "erro": str(e)}
+    for _attempt in range(2, AUTO_ATTEMPTS + 1):
+        if res.get("status") in _OK:
+            return
+        log.warning("Episódio de %s falhou (%s); nova tentativa em %ds", name, res, RETRY_WAIT)
+        time.sleep(RETRY_WAIT)
+        try:
+            if res.get("status") == "erro_envio" and res.get("episodio"):
+                pipeline.send_episode(S, db, evo, res["episodio"])
+                res = {"status": "enviado", "episodio": res["episodio"]}
+            else:
+                res = pipeline.run_episode(S, db, evo, jid, True, "auto", False)
+        except Exception as e:  # noqa: BLE001
+            log.exception("Nova tentativa falhou")
+            res = {**res, "erro": str(e)}
+    if res.get("status") not in _OK:
+        _alert(
+            f"⚠️ OptaCast: não consegui postar o episódio de hoje do grupo \"{name}\" depois de "
+            f"{AUTO_ATTEMPTS} tentativas.\nMotivo: {str(res.get('erro', 'desconhecido'))[:200]}\n"
+            "Abra o painel, vá em Histórico e gere de novo."
+        )
+
+
 async def _tick() -> None:
     now = datetime.now(ZoneInfo(S.tz))
     for g in db.list_groups():
         if is_due(g, now):
             db.set_last_auto(g["jid"], now.strftime("%Y-%m-%d"))
-            threading.Thread(
-                target=_run_background, args=(g["jid"], True, "auto", False), daemon=True
-            ).start()
+            threading.Thread(target=_auto_job, args=(g["jid"],), daemon=True).start()
+
+
+def _nightly() -> None:
+    pipeline.cleanup_old_episodes(S, db)
+    try:
+        db.backup(S.data_dir / "backups")
+    except Exception:  # noqa: BLE001
+        log.exception("backup do banco falhou")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     sched = AsyncIOScheduler(timezone=S.tz)
     sched.add_job(_tick, IntervalTrigger(minutes=1))
-    sched.add_job(lambda: pipeline.cleanup_old_episodes(S, db), CronTrigger(hour=3, minute=30))
+    sched.add_job(_nightly, CronTrigger(hour=3, minute=30))
     sched.start()
     log.info("Agendador ligado (fuso %s)", S.tz)
     yield
@@ -71,6 +127,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+app.include_router(public.make_router(db, S))
 
 
 # ---------------------------------------------------------------- webhook
@@ -91,6 +148,8 @@ async def webhook(secret: str, request: Request, rest: str = ""):
     for m in parse_event(payload, S.owner_name):
         if m.group_jid in enabled:  # só guarda grupos ligados no painel
             db.add_message(m.msg_id, m.group_jid, m.sender, m.text, m.ts)
+            if media.worth_processing(S, m):
+                _media_pool.submit(media.process, S, db, evo, m)
     return {"ok": True}
 
 
@@ -109,7 +168,8 @@ def require_login(request: Request) -> None:
 def login(request: Request, response: Response, body: dict = Body(...)):
     if not S.panel_password:
         raise HTTPException(503, "Defina PANEL_PASSWORD no .env para usar o painel.")
-    ip = request.client.host if request.client else "?"
+    fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    ip = fwd or (request.client.host if request.client else "?")
     recent = [t for t in _fails.get(ip, []) if time.time() - t < 600]
     if len(recent) >= 5:
         raise HTTPException(429, "Muitas tentativas. Espere alguns minutos.")
@@ -196,7 +256,7 @@ def _view(jid: str, name: str, size, g: dict | None) -> dict:
         "podcast_name": g.get("podcast_name", ""), "host_a_name": g.get("host_a_name", ""),
         "host_a_voice": g.get("host_a_voice", ""), "host_b_name": g.get("host_b_name", ""),
         "host_b_voice": g.get("host_b_voice", ""), "intro_text": g.get("intro_text", ""),
-        "running": pipeline.is_running(jid),
+        "running": pipeline.is_running(jid), "feed_token": g.get("feed_token", ""),
     }
 
 
@@ -279,6 +339,22 @@ def run_group(jid: str, send: bool = False):
     return {"ok": True}
 
 
+@app.post("/api/groups/{jid}/feed", dependencies=[Depends(require_login)])
+def make_feed(jid: str):
+    if not db.get_group(jid):
+        raise HTTPException(404, "Ative o grupo antes")
+    return {"token": db.ensure_feed_token(jid)}
+
+
+@app.get("/api/activity", dependencies=[Depends(require_login)])
+def activity():
+    out = []
+    for g in db.list_groups():
+        if g["enabled"]:
+            out.append({"jid": g["jid"], "name": g["name"] or g["jid"], **db.activity(g["jid"], 7, S.tz)})
+    return out
+
+
 # ---------------------------------------------------------------- episódios
 def _ep_view(e: dict) -> dict:
     has_audio = bool(e["mp3_path"]) and Path(e["mp3_path"]).exists()
@@ -287,6 +363,7 @@ def _ep_view(e: dict) -> dict:
         "created_at": e["created_at"], "messages": e["messages"], "engine": e["engine"],
         "status": e["status"], "error": e["error"], "sent": bool(e["sent"]),
         "trigger": e["trigger"], "audio": f"/api/episodes/{e['id']}/audio" if has_audio else None,
+        "share_token": e.get("share_token", "") if has_audio else "",
     }
 
 

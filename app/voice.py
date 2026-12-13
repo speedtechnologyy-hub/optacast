@@ -16,12 +16,18 @@ CHUNK_CHARS = 2200
 DEFAULT_STYLE = "conversa natural e descontraída entre amigos"
 
 
+class Segments(list):
+    """Lista de wavs em ordem; `sfx_before[i]` diz se toca o efeito de transição antes do trecho i."""
+
+    sfx_before: list[bool]
+
+
 def _chunks(turns: list[Turn]) -> list[list[Turn]]:
     out: list[list[Turn]] = []
     cur: list[Turn] = []
     size = 0
     for t in turns:
-        if cur and size + len(t.text) > CHUNK_CHARS:
+        if cur and (size + len(t.text) > CHUNK_CHARS or t.transition):
             out.append(cur)
             cur, size = [], 0
         cur.append(t)
@@ -77,8 +83,9 @@ def _edge_turn(s: Settings, turn: Turn, out_path: Path) -> None:
     asyncio.run(go())
 
 
-def _with_gemini(s: Settings, turns: list[Turn], work: Path) -> list[Path]:
-    wavs: list[Path] = []
+def _with_gemini(s: Settings, turns: list[Turn], work: Path) -> Segments:
+    wavs = Segments()
+    wavs.sfx_before = []
     for i, chunk in enumerate(_chunks(turns)):
         last: Exception | None = None
         for attempt in range(2):
@@ -87,6 +94,7 @@ def _with_gemini(s: Settings, turns: list[Turn], work: Path) -> list[Path]:
                 src = work / f"g{i}.raw"
                 src.write_bytes(raw)
                 wavs.append(to_wav(src, work / f"g{i}.wav"))
+                wavs.sfx_before.append(bool(chunk[0].transition) and i > 0)
                 last = None
                 break
             except Exception as e:  # noqa: BLE001
@@ -98,12 +106,14 @@ def _with_gemini(s: Settings, turns: list[Turn], work: Path) -> list[Path]:
     return wavs
 
 
-def _with_edge(s: Settings, turns: list[Turn], work: Path) -> list[Path]:
-    wavs: list[Path] = []
+def _with_edge(s: Settings, turns: list[Turn], work: Path) -> Segments:
+    wavs = Segments()
+    wavs.sfx_before = []
     for i, t in enumerate(turns):
         mp3 = work / f"e{i}.mp3"
         _edge_turn(s, t, mp3)
         wavs.append(to_wav(mp3, work / f"e{i}.wav"))
+        wavs.sfx_before.append(bool(t.transition) and i > 0)
     return wavs
 
 

@@ -5,8 +5,9 @@ import re
 import shutil
 import threading
 import time
-from pathlib import Path
+from collections import Counter
 from datetime import datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import audio, script_writer, voice
@@ -36,11 +37,38 @@ def effective_settings(s: Settings, g: dict) -> Settings:
     return dataclasses.replace(s, **over)
 
 
-def compute_stats(rows, top: int = 3) -> dict:
-    from collections import Counter
+def _is_audio(text: str) -> bool:
+    return text.startswith("[áudio]") or text.startswith("[mandou um áudio]")
 
-    c = Counter(who for who, _text, _ts in rows)
-    return {"total": len(rows), "ranking": c.most_common(top)}
+
+def compute_stats(rows, top: int = 3, tz: str = "America/Sao_Paulo") -> dict:
+    """Números do dia calculados em código (a IA só narra): total, ranking e prêmios extras."""
+    zone = ZoneInfo(tz)
+    total = Counter(who for who, _t, _ts in rows)
+    awards: list[tuple[str, str, str]] = []
+
+    audios = Counter(who for who, text, _ts in rows if _is_audio(text))
+    if audios:
+        who, n = audios.most_common(1)[0]
+        if n >= 2:
+            awards.append(("Rei dos Áudios", who, f"{n} áudios"))
+
+    longest = max(
+        ((len(text), who) for who, text, _ts in rows if not text.startswith("[")),
+        default=(0, ""),
+    )
+    if longest[0] >= 250:
+        awards.append(("Romancista", longest[1], f"uma mensagem de {longest[0]} caracteres"))
+
+    night = Counter(
+        who for who, _t, ts in rows if datetime.fromtimestamp(ts, zone).hour < 6
+    )
+    if night:
+        who, n = night.most_common(1)[0]
+        if n >= 3:
+            awards.append(("Coruja", who, f"{n} mensagens de madrugada"))
+
+    return {"total": len(rows), "ranking": total.most_common(top), "awards": awards}
 
 
 def format_transcript(rows, tz: str) -> str:
@@ -65,6 +93,16 @@ def run_episode(s: Settings, db: DB, evo: Evolution, jid: str, send: bool,
             _running.discard(jid)
 
 
+def _weekly(s: Settings, db: DB, jid: str, now: datetime, end: int) -> dict | None:
+    if now.weekday() != s.weekly_day:
+        return None
+    rows = db.messages_between(jid, end - 7 * 86400, end)
+    if len(rows) < s.min_messages:
+        return None
+    st = compute_stats(rows, top=3, tz=s.tz)
+    return {"total": st["total"], "ranking": st["ranking"]}
+
+
 def _run(s, db, evo, g, send, trigger, force) -> dict:
     jid = g["jid"]
     eff = effective_settings(s, g)
@@ -83,30 +121,25 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
     try:
         if not rows:
             raise RuntimeError("Nenhuma mensagem guardada ainda para este grupo.")
+        now = datetime.now(ZoneInfo(s.tz))
         turns = script_writer.write_script(
-            format_transcript(rows, s.tz), eff, g["name"], compute_stats(rows),
-            datetime.now(ZoneInfo(s.tz)).hour,
+            format_transcript(rows, s.tz), eff, g["name"], compute_stats(rows, tz=s.tz),
+            now.hour, db.recent_memory(jid), _weekly(s, db, jid, now, end),
         )
         safe = re.sub(r"[^0-9A-Za-z]+", "_", jid)
-        out_dir = s.data_dir / "episodes" / safe / f"{datetime.now(ZoneInfo(s.tz)):%Y%m%d-%H%M%S}"
+        out_dir = s.data_dir / "episodes" / safe / f"{now:%Y%m%d-%H%M%S}"
         work = out_dir / "work"
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / "roteiro.json").write_text(
-            json.dumps([t.__dict__ for t in turns], ensure_ascii=False, indent=2), encoding="utf-8")
+            json.dumps(
+                {"turns": [t.__dict__ for t in turns], "memory": getattr(turns, "memory", "")},
+                ensure_ascii=False, indent=2),
+            encoding="utf-8")
         wavs, engine = voice.synthesize(turns, eff, work)
         ogg, mp3 = audio.build_episode(
             wavs, work, s.assets_dir, out_dir / "episodio", s.bg_music, s.bg_volume
         )
         db.update_episode(ep_id, engine=engine, ogg_path=str(ogg), mp3_path=str(mp3), status="gerado")
-        if send:
-            text_id = evo.send_text(jid, eff.intro_text.replace("{podcast}", eff.podcast_name))
-            audio_id = evo.send_audio(jid, ogg, mp3)
-            for mid in (text_id, audio_id):
-                if mid:
-                    db.ignore_message(mid, jid)
-            db.update_episode(ep_id, status="enviado", sent=1)
-            db.purge_messages_older_than(end - s.retention_days * 24 * 3600)
-        return {"status": "enviado" if send else "gerado", "episodio": ep_id, "voz": engine}
     except Exception as e:  # noqa: BLE001
         log.exception("Falha ao gerar episódio")
         db.update_episode(ep_id, status="erro", error=str(e)[:300])
@@ -114,6 +147,39 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
     finally:
         if work is not None:
             shutil.rmtree(work, ignore_errors=True)
+
+    if not send:
+        return {"status": "gerado", "episodio": ep_id, "voz": engine}
+    try:
+        send_episode(s, db, evo, ep_id)
+    except Exception as e:  # noqa: BLE001
+        log.exception("Falha ao enviar episódio")
+        db.update_episode(ep_id, error=f"Falha ao enviar: {str(e)[:250]}")
+        return {"status": "erro_envio", "episodio": ep_id, "erro": str(e)[:300]}
+    return {"status": "enviado", "episodio": ep_id, "voz": engine}
+
+
+def send_episode(s: Settings, db: DB, evo: Evolution, ep_id: int) -> None:
+    """Manda o texto + áudio de um episódio já gerado para o grupo (pode ser repetido se falhar)."""
+    ep = db.get_episode(ep_id)
+    if not ep or not ep["ogg_path"] or not Path(ep["ogg_path"]).exists():
+        raise RuntimeError("o áudio deste episódio não existe mais")
+    jid = ep["group_jid"]
+    g = db.get_group(jid) or {}
+    eff = effective_settings(s, g)
+    ogg, mp3 = Path(ep["ogg_path"]), Path(ep["mp3_path"])
+    text_id = evo.send_text(jid, eff.intro_text.replace("{podcast}", eff.podcast_name))
+    audio_id = evo.send_audio(jid, ogg, mp3)
+    for mid in (text_id, audio_id):
+        if mid:
+            db.ignore_message(mid, jid)
+    db.update_episode(ep_id, status="enviado", sent=1, error="")
+    db.purge_messages_older_than(ep["window_end"] - s.retention_days * 24 * 3600)
+    try:  # só episódios realmente enviados entram na memória dos próximos
+        data = json.loads((ogg.parent / "roteiro.json").read_text(encoding="utf-8"))
+        db.add_memory(jid, data.get("memory", "") if isinstance(data, dict) else "")
+    except (OSError, ValueError):
+        pass
 
 
 def cleanup_old_episodes(s: Settings, db: DB) -> None:

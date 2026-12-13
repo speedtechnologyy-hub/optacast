@@ -48,8 +48,28 @@ Os dados (mensagens, episódios, configurações) ficam na pasta `data/` e não 
 - Se o grupo tiver menos de 5 mensagens no período, não gera episódio nesse dia (`MIN_MESSAGES`).
 - O episódio automático cobre desde o último envio até o horário marcado.
 - A cota grátis do Gemini TTS é pequena. Se acabar, o episódio inteiro é refeito com a voz grátis do Edge TTS.
-- Vinheta: coloque `intro.mp3` e/ou `outro.mp3` na pasta `assets/` e atualize.
+- Vinheta e música de fundo: já vêm prontas (geradas por código). Para usar as suas, coloque `intro.mp3`, `outro.mp3` e/ou `fundo.mp3` na pasta `assets/` e atualize. `BG_MUSIC=0` desliga o fundo e `BG_VOLUME` ajusta o volume.
 - Os episódios ficam 14 dias no histórico (`EPISODE_RETENTION_DAYS`).
+
+## Recursos do episódio
+
+- **Placar e prêmios:** total de mensagens, "Mestre da Escrita" (`TOP_TITLE`) e prêmios extras (Rei dos Áudios, Romancista, Coruja) calculados em código.
+- **Áudios e imagens:** o Gemini transcreve os áudios e descreve as imagens do grupo (`MEDIA_AI=0` desliga; `MEDIA_MAX_PER_DAY` limita por dia). Áudios com mais de 4 minutos são ignorados.
+- **Memória:** depois de cada episódio **enviado**, ficam guardadas as piadas e assuntos para os próximos fazerem referência.
+- **Resumão da semana:** no dia `WEEKLY_DAY` (0=segunda ... 6=domingo, padrão domingo) o episódio inclui um bloco com a semana.
+- **Efeitos de transição** nas trocas de assunto e volume padronizado (-16 LUFS).
+
+## Confiabilidade
+
+- Se o episódio automático falhar, tenta de novo até 3 vezes (a cada 10 minutos). Se o áudio já foi gerado e só o envio falhou, refaz só o envio.
+- Se esgotar as tentativas, o bot avisa você no WhatsApp (`ALERT_NUMBER`, só números com DDI, ex.: 5511999999999; vazio = o próprio número do bot).
+- Backup diário do banco em `data/backups/` (guarda os 7 últimos).
+
+## Links e feed
+
+- Em **Histórico**, "Copiar link" gera uma página pública com o player do episódio (só abre para quem tem o link).
+- Em **Grupos → Configurar**, "Feed RSS privado" gera um endereço para adicionar em apps de podcast (Pocket Casts, AntennaPod etc.). Não compartilhe, quem tem o link ouve os episódios.
+- Se os links saírem com o endereço errado, defina `PUBLIC_URL=https://cast.optapay.cloud` no `.env`.
 
 ## Cuidados
 

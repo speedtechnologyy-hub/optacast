@@ -1,3 +1,4 @@
+import re
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,7 +35,12 @@ class Settings:
     intro_text: str
     data_dir: Path
     assets_dir: Path
+    public_url: str
     top_title: str
+    media_ai: bool
+    media_max_per_day: int
+    alert_number: str
+    weekly_day: int
     sign_off: str
     bg_music: bool
     bg_volume: float
@@ -74,6 +80,11 @@ def get_settings() -> Settings:
         ).replace("\\n", "\n"),
         data_dir=Path(_env("DATA_DIR", str(base / "data"))),
         assets_dir=Path(_env("ASSETS_DIR", str(base / "assets"))),
+        media_ai=_env("MEDIA_AI", "1").lower() not in ("0", "false", "nao", "não", "off"),
+        media_max_per_day=int(_env("MEDIA_MAX_PER_DAY", "40")),
+        alert_number=re.sub(r"\D", "", _env("ALERT_NUMBER", "")),
+        weekly_day=int(_env("WEEKLY_DAY", "6")),
+        public_url=_env("PUBLIC_URL", ""),
         top_title=_env("TOP_TITLE", "Mestre da Escrita"),
         sign_off=_env("SIGN_OFF", "E bora pra cima!"),
         bg_music=_env("BG_MUSIC", "1").strip().lower() not in ("0", "false", "nao", "não", "off"),

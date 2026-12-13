@@ -57,6 +57,13 @@ textarea{min-height:110px;resize:vertical}
 audio{width:100%;margin-top:8px;height:36px}
 .login{min-height:100vh;display:grid;place-items:center;padding:20px}
 .login .card{width:min(380px,100%);padding:28px}
+.bars{display:flex;align-items:flex-end;gap:6px;height:96px;margin:10px 0 4px}
+.bars>div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:11px;color:var(--muted);gap:3px}
+.bars .bar{background:var(--brand);border-radius:6px 6px 0 0;width:100%;min-height:2px;opacity:.9}
+.bars.hrs{height:48px;gap:2px;margin-top:6px}.bars.hrs>div{font-size:0}.bars.hrs .bar{border-radius:3px 3px 0 0;background:var(--brand);opacity:.7}
+.axis{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.rk{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:14px}.rk b{min-width:24px;text-align:right}
+.rk .tr{flex:1;height:8px;background:var(--soft);border-radius:99px;overflow:hidden}.rk .tr i{display:block;height:100%;background:var(--brand);border-radius:99px}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:12px;z-index:9;font-size:14px}
 @media(max-width:800px){.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;padding:10px;align-items:center}.logo{padding:0 8px 0 4px}nav{display:flex;gap:4px;flex-wrap:wrap;order:3;width:100%}nav button{padding:8px 10px;width:auto}nav button.on{box-shadow:none}.side-foot{margin:0 0 0 auto}main{padding:18px 14px 50px}.two{grid-template-columns:1fr}}
 </style>
@@ -98,6 +105,7 @@ async function api(path,opt={}){
   if(!r.ok)throw new Error((d&&(d.error||d.detail))||("Erro "+r.status));
   return d;
 }
+async function copyText(t){try{await navigator.clipboard.writeText(t)}catch(e){const i=document.createElement("input");i.value=t;document.body.appendChild(i);i.select();document.execCommand("copy");i.remove()}}
 function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3200)}
 function showLogin(){$("#app").classList.add("hidden");$("#login").classList.remove("hidden");clearInterval(timer)}
 function showApp(){$("#login").classList.add("hidden");$("#app").classList.remove("hidden");go(page)}
@@ -121,7 +129,7 @@ function go(p){page=p;clearInterval(timer);
 async function dash(){
   const v=$("#view");
   const draw=async()=>{
-    const s=await api("/api/status");
+    const [s,act]=await Promise.all([api("/api/status"),api("/api/activity").catch(()=>[])]);
     v.innerHTML=`<h1>Dashboard</h1><p class="sub">Visão geral do seu podcast diário.</p>
     ${s.connection!=="open"?`<div class="banner bad">O número do bot não está conectado. Abra a aba <b>WhatsApp</b> e leia o QR code.</div>`:""}
     ${!s.groups.length?`<div class="banner">Nenhum grupo ligado ainda. Vá em <b>Grupos</b> e ative o podcast em um deles.</div>`:""}
@@ -134,9 +142,23 @@ async function dash(){
     <div class="card"><h3 style="margin:0 0 6px">Grupos monitorados</h3>
     ${s.groups.map(g=>`<div class="row"><div class="grow"><div class="name">${esc(g.name)}</div>
       <div class="muted">Próximo episódio às ${g.time} · ${g.pending} mensagens guardadas${g.pending<s.min_messages?` (mínimo ${s.min_messages})`:""}</div></div>
-      ${g.running?'<span class="chip warn">Gerando…</span>':""}</div>`).join("")||'<p class="muted">Nada por aqui ainda.</p>'}</div>`;
+      ${g.running?'<span class="chip warn">Gerando…</span>':""}</div>`).join("")||'<p class="muted">Nada por aqui ainda.</p>'}</div>
+    ${act.map(activityCard).join("")}`;
   };
   await draw().catch(()=>{});timer=setInterval(()=>draw().catch(()=>{}),8000);
+}
+
+function activityCard(a){
+  const mx=Math.max(1,...a.days.map(d=>d.n)),hm=Math.max(1,...a.hours);
+  const rk=Math.max(1,...a.ranking.map(r=>r.n));
+  return `<div class="card" style="margin-top:14px"><h3 style="margin:0">Atividade · ${esc(a.name)}</h3>
+   <div class="muted">Últimos 7 dias · ${a.total} mensagens guardadas</div>
+   <div class="bars">${a.days.map(d=>`<div title="${d.n} mensagens"><span>${d.n}</span><div class="bar" style="height:${Math.round(d.n/mx*70)}%"></div><span>${esc(d.d)}</span></div>`).join("")}</div>
+   <div class="muted" style="margin-top:12px">Horários mais movimentados</div>
+   <div class="bars hrs">${a.hours.map((n,h)=>`<div title="${h}h: ${n} mensagens"><div class="bar" style="height:${Math.round(n/hm*100)}%"></div></div>`).join("")}</div>
+   <div class="axis"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>23h</span></div>
+   <div class="muted" style="margin-top:14px">Quem mais falou nos últimos 7 dias</div>
+   ${a.ranking.map((r,i)=>`<div class="rk"><span>${i+1}º</span><span style="min-width:110px">${esc(r.who)}</span><div class="tr"><i style="width:${Math.round(r.n/rk*100)}%"></i></div><b>${r.n}</b></div>`).join("")||'<p class="muted">Ainda sem mensagens.</p>'}</div>`;
 }
 
 /* ---------------- Grupos ---------------- */
@@ -176,6 +198,9 @@ function openGroup(jid){
    <div class="two"><div class="f"><label>Apresentador 2</label><input type="text" id="m_bn" value="${esc(g.host_b_name)}" placeholder="${esc(df.host_b_name)}"></div>
    <div class="f"><label>Voz do apresentador 2</label><select id="m_bv">${opts(g.host_b_voice,df.host_b_voice)}</select></div></div>
    <div class="f"><label>Texto que vai junto do áudio (use {podcast} para o nome)</label><textarea id="m_it" placeholder="${esc(df.intro_text)}">${esc(g.intro_text)}</textarea></div>
+   ${g.enabled?`<div class="f"><label>Feed RSS privado (para ouvir no app de podcast)</label>
+   <div style="display:flex;gap:8px"><input type="text" id="m_feed" readonly value="${g.feed_token?esc(location.origin+"/feed/"+g.feed_token+".xml"):""}" placeholder="Clique em Gerar link">
+   <button class="btn sec sm" id="m_feedbtn" style="flex:none">${g.feed_token?"Copiar":"Gerar link"}</button></div></div>`:""}
    <div class="actions"><button class="btn" id="m_save">Salvar</button>
    <button class="btn sec" id="m_test" ${g.enabled?"":"disabled"}>Gerar para ouvir (não envia)</button>
    <button class="btn sec" id="m_send" ${g.enabled?"":"disabled"}>Gerar e enviar agora</button>
@@ -189,6 +214,10 @@ function openGroup(jid){
   const run=send=>async()=>{try{await save();await api("/api/groups/"+encodeURIComponent(jid)+"/run?send="+send,{method:"POST"});
     toast(send?"Gerando e enviando… acompanhe no Histórico":"Gerando… o áudio aparece no Histórico");close();go("history")}catch(e){toast(e.message)}};
   $("#m_test").onclick=run(false);$("#m_send").onclick=run(true);
+  const fb=$("#m_feedbtn");if(fb)fb.onclick=async()=>{try{
+    if(!g.feed_token){const r=await api("/api/groups/"+encodeURIComponent(jid)+"/feed",{method:"POST"});g.feed_token=r.token;
+      $("#m_feed").value=location.origin+"/feed/"+r.token+".xml";fb.textContent="Copiar";return}
+    await copyText($("#m_feed").value);toast("Link do feed copiado")}catch(e){toast(e.message)}};
 }
 
 /* ---------------- Histórico ---------------- */
@@ -205,7 +234,9 @@ async function history_(){
       ${e.error?`<div class="muted" style="color:var(--bad)">${esc(e.error)}</div>`:""}
       ${e.audio?`<audio controls preload="none" src="${e.audio}"></audio>`:""}</div>
       <span class="chip ${c}">${t}</span>
+      ${e.share_token?`<button class="btn sec sm" data-s="${esc(e.share_token)}">Copiar link</button>`:""}
       ${!e.sent&&e.status!=="gerando"?`<button class="btn danger sm" data-d="${e.id}">Apagar</button>`:""}</div>`}).join("")||'<p class="muted">Nenhum episódio ainda.</p>'}</div>`;
+    v.querySelectorAll("[data-s]").forEach(b=>b.onclick=async()=>{await copyText(location.origin+"/e/"+b.dataset.s);toast("Link do episódio copiado")});
     v.querySelectorAll("[data-d]").forEach(b=>b.onclick=async()=>{await api("/api/episodes/"+b.dataset.d,{method:"DELETE"}).catch(e=>toast(e.message));draw()});
   };
   await draw().catch(()=>{});timer=setInterval(()=>draw().catch(()=>{}),6000);

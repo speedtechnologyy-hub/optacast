@@ -10,6 +10,10 @@ class ParsedMessage:
     sender: str
     text: str
     ts: int
+    media: str = ""  # "audio" ou "image" quando dá para entender com IA
+    seconds: int = 0
+    size: int = 0
+    from_me: bool = False
 
 
 def _text_of(message: dict) -> str | None:
@@ -32,6 +36,15 @@ def _text_of(message: dict) -> str | None:
     if "audioMessage" in message:
         return "[mandou um áudio]"
     return None  # figurinha, reação, mensagem de sistema etc.
+
+
+def _int(v) -> int:
+    if isinstance(v, dict):
+        v = v.get("low")
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return 0
 
 
 def _ts_of(data: dict) -> int:
@@ -67,6 +80,15 @@ def parse_event(payload: dict, owner_name: str = "Eu") -> list[ParsedMessage]:
         else:
             part = key.get("participant") or ""
             sender = item.get("pushName") or part.split("@")[0] or "alguém"
+        msg = item.get("message") or {}
+        media, seconds, size = "", 0, 0
+        if isinstance(msg.get("audioMessage"), dict):
+            media = "audio"
+            seconds = _int(msg["audioMessage"].get("seconds"))
+            size = _int(msg["audioMessage"].get("fileLength"))
+        elif isinstance(msg.get("imageMessage"), dict):
+            media = "image"
+            size = _int(msg["imageMessage"].get("fileLength"))
         out.append(
             ParsedMessage(
                 msg_id=str(key.get("id") or f"{jid}-{time.time_ns()}"),
@@ -74,6 +96,7 @@ def parse_event(payload: dict, owner_name: str = "Eu") -> list[ParsedMessage]:
                 sender=sender,
                 text=text,
                 ts=_ts_of(item),
+                media=media, seconds=seconds, size=size, from_me=bool(key.get("fromMe")),
             )
         )
     return out

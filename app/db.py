@@ -1,7 +1,10 @@
+import secrets
 import sqlite3
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 GROUP_COLUMNS = (
     "enabled", "post_hour", "post_minute", "podcast_name", "host_a_name",
@@ -50,7 +53,28 @@ class DB:
                     sent INTEGER NOT NULL DEFAULT 0, trigger TEXT NOT NULL DEFAULT 'manual');
                 """
             )
-            self._c.execute("PRAGMA user_version=2")
+            self._c.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS memory(
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, group_jid TEXT NOT NULL,
+                    created_at INTEGER NOT NULL, note TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS idx_mem ON memory(group_jid, created_at);
+                """
+            )
+            if version < 3:  # só acrescenta colunas: nada do que já existe é perdido
+                for stmt in (
+                    "ALTER TABLE episodes ADD COLUMN share_token TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE groups ADD COLUMN feed_token TEXT NOT NULL DEFAULT ''",
+                ):
+                    try:
+                        self._c.execute(stmt)
+                    except sqlite3.OperationalError:
+                        pass
+            for r in self._c.execute("SELECT id FROM episodes WHERE share_token=''").fetchall():
+                self._c.execute(
+                    "UPDATE episodes SET share_token=? WHERE id=?", (secrets.token_urlsafe(12), r["id"])
+                )
+            self._c.execute("PRAGMA user_version=3")
             self._c.commit()
 
     # ---------- mensagens ----------
@@ -60,6 +84,11 @@ class DB:
                 "INSERT OR IGNORE INTO messages(id,group_jid,sender,text,ts) VALUES(?,?,?,?,?)",
                 (msg_id, group_jid, sender, text, ts),
             )
+            self._c.commit()
+
+    def update_message_text(self, msg_id: str, text: str) -> None:
+        with self._lock:
+            self._c.execute("UPDATE messages SET text=? WHERE id=?", (text, msg_id))
             self._c.commit()
 
     def ignore_message(self, msg_id: str, group_jid: str) -> None:
@@ -128,8 +157,9 @@ class DB:
         with self._lock:
             cur = self._c.execute(
                 "INSERT INTO episodes(group_jid,group_name,created_at,window_start,window_end,"
-                "status,trigger) VALUES(?,?,?,?,?,?,?)",
-                (group_jid, group_name, int(time.time()), start, end, status, trigger),
+                "status,trigger,share_token) VALUES(?,?,?,?,?,?,?,?)",
+                (group_jid, group_name, int(time.time()), start, end, status, trigger,
+                 secrets.token_urlsafe(12)),
             )
             self._c.commit()
             return cur.lastrowid  # type: ignore[return-value]
@@ -176,3 +206,92 @@ class DB:
         with self._lock:
             return [dict(r) for r in self._c.execute(
                 "SELECT * FROM episodes WHERE created_at<? AND (ogg_path!='' OR mp3_path!='')", (ts,))]
+
+    def get_episode_by_token(self, token: str) -> dict | None:
+        if not token:
+            return None
+        with self._lock:
+            r = self._c.execute("SELECT * FROM episodes WHERE share_token=?", (token,)).fetchone()
+        return dict(r) if r else None
+
+    # ---------- feed RSS ----------
+    def ensure_feed_token(self, jid: str) -> str:
+        with self._lock:
+            r = self._c.execute("SELECT feed_token FROM groups WHERE jid=?", (jid,)).fetchone()
+            if r and r["feed_token"]:
+                return r["feed_token"]
+            tok = secrets.token_urlsafe(16)
+            self._c.execute("UPDATE groups SET feed_token=? WHERE jid=?", (tok, jid))
+            self._c.commit()
+            return tok
+
+    def group_by_feed_token(self, token: str) -> dict | None:
+        if not token:
+            return None
+        with self._lock:
+            r = self._c.execute("SELECT * FROM groups WHERE feed_token=?", (token,)).fetchone()
+        return dict(r) if r else None
+
+    # ---------- memória dos episódios (piadas internas, assuntos) ----------
+    def add_memory(self, jid: str, note: str, keep: int = 30) -> None:
+        note = note.strip()
+        if not note:
+            return
+        with self._lock:
+            self._c.execute(
+                "INSERT INTO memory(group_jid,created_at,note) VALUES(?,?,?)",
+                (jid, int(time.time()), note[:600]),
+            )
+            self._c.execute(
+                "DELETE FROM memory WHERE group_jid=? AND id NOT IN "
+                "(SELECT id FROM memory WHERE group_jid=? ORDER BY id DESC LIMIT ?)",
+                (jid, jid, keep),
+            )
+            self._c.commit()
+
+    def recent_memory(self, jid: str, days: int = 14, limit: int = 5) -> list[str]:
+        since = int(time.time()) - days * 86400
+        with self._lock:
+            rows = self._c.execute(
+                "SELECT note FROM memory WHERE group_jid=? AND created_at>=? "
+                "ORDER BY id DESC LIMIT ?", (jid, since, limit)).fetchall()
+        return [r["note"] for r in reversed(rows)]
+
+    # ---------- atividade (painel) ----------
+    def activity(self, jid: str, days: int, tz: str) -> dict:
+        zone = ZoneInfo(tz)
+        now = datetime.now(zone)
+        start = int((now.replace(hour=0, minute=0, second=0, microsecond=0)).timestamp()) - (days - 1) * 86400
+        rows = self.messages_between(jid, start, int(time.time()) + 60)
+        by_day: dict[str, int] = {}
+        for i in range(days):
+            d = datetime.fromtimestamp(start + i * 86400 + 3600, zone)
+            by_day[d.strftime("%d/%m")] = 0
+        hours = [0] * 24
+        who: dict[str, int] = {}
+        for sender, _text, ts in rows:
+            dt = datetime.fromtimestamp(ts, zone)
+            k = dt.strftime("%d/%m")
+            if k in by_day:
+                by_day[k] += 1
+            hours[dt.hour] += 1
+            who[sender] = who.get(sender, 0) + 1
+        ranking = sorted(who.items(), key=lambda kv: -kv[1])[:5]
+        return {
+            "days": [{"d": k, "n": v} for k, v in by_day.items()], "hours": hours,
+            "ranking": [{"who": w, "n": n} for w, n in ranking], "total": len(rows),
+        }
+
+    # ---------- backup ----------
+    def backup(self, dest_dir: Path, keep: int = 7) -> Path:
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / f"optacast-{datetime.now():%Y%m%d}.db"
+        with self._lock:
+            out = sqlite3.connect(str(dest))
+            try:
+                self._c.backup(out)
+            finally:
+                out.close()
+        for old in sorted(dest_dir.glob("optacast-*.db"))[:-keep]:
+            old.unlink(missing_ok=True)
+        return dest

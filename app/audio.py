@@ -37,6 +37,23 @@ def find_asset(assets_dir: Path, stem: str) -> Path | None:
     return None
 
 
+def _assemble_speech(wavs, marks, sfx):
+    """Junta os trechos de fala; antes de um assunto novo entra o efeito sonoro."""
+    import numpy as np
+
+    gap = np.zeros(int(RATE * 0.2), dtype="float32")
+    out: list = []
+    for i, w in enumerate(wavs):
+        if i:
+            if marks[i] and sfx is not None:
+                out += [np.zeros(int(RATE * 0.12), dtype="float32"), sfx,
+                        np.zeros(int(RATE * 0.05), dtype="float32")]
+            else:
+                out.append(gap)
+        out.append(_read(w))
+    return np.concatenate(out) if out else np.zeros(1, dtype="float32")
+
+
 def _read(wav: Path):
     import numpy as np
 
@@ -84,7 +101,9 @@ def build_episode(
         a = find_asset(assets_dir, stem)
         return _read(to_wav(a, work / f"{stem}.wav") if a else make(work / f"{stem}.wav"))
 
-    voice = _read(concat_wavs(voice_wavs, work / "fala.wav"))
+    marks = list(getattr(voice_wavs, "sfx_before", []) or [False] * len(voice_wavs))
+    sfx = jingle.make_sfx(work / "sfx.wav") if any(marks) else None
+    voice = _assemble_speech(voice_wavs, marks, _read(sfx) if sfx else None)
     intro = asset("intro", jingle.make_intro)
     outro = asset("outro", jingle.make_outro)
 
@@ -122,6 +141,10 @@ def build_episode(
         w.writeframes((mix * 32767).astype("<i2").tobytes())
     ogg = out_base.with_suffix(".ogg")
     mp3 = out_base.with_suffix(".mp3")
-    _ffmpeg("-i", str(full), "-c:a", "libopus", "-b:a", "32k", "-ar", "24000", "-ac", "1", str(ogg))
-    _ffmpeg("-i", str(full), "-c:a", "libmp3lame", "-b:a", "64k", str(mp3))
+    # padroniza o volume (-16 LUFS, como os podcasts) e corta graves de ruído
+    norm = "highpass=f=70,loudnorm=I=-16:TP=-1.5:LRA=11"
+    _ffmpeg("-i", str(full), "-af", norm, "-c:a", "libopus", "-b:a", "32k", "-ar", "24000",
+            "-ac", "1", str(ogg))
+    _ffmpeg("-i", str(full), "-af", norm, "-c:a", "libmp3lame", "-b:a", "64k", "-ar", "24000",
+            "-ac", "1", str(mp3))
     return ogg, mp3
