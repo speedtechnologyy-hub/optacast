@@ -28,6 +28,16 @@ class Script(list):
     summary: str = ""
 
 
+_EMOJI = re.compile(
+    "[\U0001F000-\U0001FAFF\u2600-\u27BF\u2300-\u23FF\u2B00-\u2BFF\uFE0F\u200D\u20E3\U000E0000-\U000E007F]+"
+)
+
+
+def strip_emoji(text: str) -> str:
+    """Tira emojis e símbolos (a voz ficaria lendo "machado", "faca"...) e arruma os espaços."""
+    return re.sub(r"\s{2,}", " ", _EMOJI.sub(" ", text or "")).strip()
+
+
 PROMPT = """Você escreve o roteiro de um podcast diário em português do Brasil que resume as últimas 24 horas de um grupo de WhatsApp chamado "{group}".
 
 Apresentadores (exatamente estes nomes): {a} e {b}. Eles são parceiros de estúdio, como numa conversa de verdade. {tone_block}
@@ -50,7 +60,8 @@ Regras:
 - Prêmios extras: cite no máximo 2 dos que aparecem em DADOS, com bom humor, logo depois do placar ou nos destaques. Nunca invente prêmio.
 - Inclua também uma "Frase do dia": uma fala real e curta da transcrição que renda graça ou resuma o clima (cite quem disse). Só use se existir uma frase assim e que não seja sensível.
 - Não leia links, telefones, senhas ou dados pessoais sensíveis. Se algo for muito privado, pule.
-- Tamanho: cerca de {words} palavras no total.
+- NOME DO GRUPO: fale de forma curta e natural, sem emojis nem símbolos (ex.: "galera do WYD FENIX"). Nunca leia emojis.
+- Tamanho: NO MÁXIMO {words} palavras no total (episódio de uns 2 minutos). Seja enxuto: 3 destaques no máximo, cada um em poucas falas, e o "restante dos acontecimentos" em no máximo 4 itens bem curtos. Sem enrolação.
 - "style" é uma direção curta de como falar (ex.: "animado", "curioso", "mais calmo", "rindo").
 
 DADOS do dia (use exatamente):
@@ -195,7 +206,7 @@ def write_script(
     transcript: str, s: Settings, group_name: str = "", stats: dict | None = None, hour: int = 19,
     memory: list[str] | None = None, weekly: dict | None = None,
 ) -> Script:
-    words = int(min(750, max(300, len(transcript) / 4)))
+    words = int(min(s.max_words, max(200, len(transcript) / 8)))
     if len(transcript) > s.map_threshold:
         transcript = (
             "(Dia muito movimentado: abaixo estão NOTAS por bloco de horário, não as mensagens "
@@ -204,7 +215,7 @@ def write_script(
     stats = stats or {"total": 0, "ranking": []}
     prompt = PROMPT.format(
         a=s.host_a, b=s.host_b, podcast=s.podcast_name, words=words, transcript=transcript,
-        group=group_name or "grupo", greeting=greeting_for(hour), top_title=s.top_title,
+        group=strip_emoji(group_name) or "grupo", greeting=greeting_for(hour), top_title=s.top_title,
         sign_off=s.sign_off, facts=build_facts(stats, s.top_title),
         weekly_block=build_weekly(weekly), memory_block=build_memory(memory),
         tone_block=TONES.get(s.tone, "Tom: animado e descontraído, equilibrado."),

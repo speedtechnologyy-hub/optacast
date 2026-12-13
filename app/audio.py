@@ -86,7 +86,7 @@ def build_episode(
     assets_dir: Path,
     out_base: Path,
     bg_music: bool = True,
-    bg_volume: float = 0.14,
+    bg_volume: float = 0.04,
 ) -> tuple[Path, Path]:
     """Vinheta + conversa + vinheta, com música de fundo contínua que abaixa quando alguém fala.
 
@@ -126,7 +126,7 @@ def build_episode(
         fade[:f] = np.linspace(0, 1, f)
         tail = min(total, int(3.0 * RATE))
         fade[-tail:] *= np.linspace(1, 0, tail)
-        gain = (0.45 * (1 - duck) + bg_volume * duck) * fade  # alto nas pausas, baixinho na fala
+        gain = (0.16 * (1 - duck) + bg_volume * duck) * fade  # alto nas pausas, baixinho na fala
         music += loop * gain
     mix += music
     peak = float(np.abs(mix).max())

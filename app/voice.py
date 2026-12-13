@@ -3,12 +3,13 @@ import asyncio
 import base64
 import logging
 import re
+import subprocess
 import time
 from pathlib import Path
 
 from .audio import to_wav
 from .config import Settings
-from .script_writer import Turn
+from .script_writer import Turn, strip_emoji
 
 log = logging.getLogger("voice")
 
@@ -120,8 +121,26 @@ def _with_edge(s: Settings, turns: list[Turn], work: Path) -> Segments:
 def synthesize(turns: list[Turn], s: Settings, work: Path) -> tuple[list[Path], str]:
     """Devolve (lista de wavs em ordem, motor usado). Nunca mistura os dois motores."""
     work.mkdir(parents=True, exist_ok=True)
+    for t in turns:
+        t.text = strip_emoji(t.text) or "..."
     try:
-        return _with_gemini(s, turns, work), "gemini"
+        wavs, engine = _with_gemini(s, turns, work), "gemini"
     except Exception as e:  # noqa: BLE001
         log.warning("Gemini TTS falhou (%s). Usando Edge TTS.", e)
-    return _with_edge(s, turns, work), "edge"
+        wavs, engine = _with_edge(s, turns, work), "edge"
+    return _speed_up(s, wavs, work), engine
+
+
+def _speed_up(s: Settings, wavs: Segments, work: Path) -> Segments:
+    """Acelera a fala sem mudar o tom (ffmpeg atempo)."""
+    if not 1.01 <= s.voice_speed <= 2.0:
+        return wavs
+    out = Segments()
+    out.sfx_before = wavs.sfx_before
+    for i, w in enumerate(wavs):
+        dst = work / f"fast{i}.wav"
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(w), "-filter:a", f"atempo={s.voice_speed}",
+             "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(dst)], check=True)
+        out.append(dst)
+    return out

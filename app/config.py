@@ -37,6 +37,8 @@ class Settings:
     assets_dir: Path
     public_url: str
     tone: str
+    voice_speed: float
+    max_words: int
     text_summary: bool
     map_threshold: int
     top_title: str
@@ -89,10 +91,12 @@ def get_settings() -> Settings:
         weekly_day=int(_env("WEEKLY_DAY", "6")),
         public_url=_env("PUBLIC_URL", ""),
         tone=_env("TONE", ""),
+        voice_speed=float(_env("VOICE_SPEED", "1.15")),
+        max_words=int(_env("MAX_WORDS", "330")),
         text_summary=False,  # por grupo, no painel
         map_threshold=int(_env("MAP_THRESHOLD", "30000")),
         top_title=_env("TOP_TITLE", "Mestre da Escrita"),
         sign_off=_env("SIGN_OFF", "E bora pra cima!"),
         bg_music=_env("BG_MUSIC", "1").strip().lower() not in ("0", "false", "nao", "não", "off"),
-        bg_volume=float(_env("BG_VOLUME", "0.14")),
+        bg_volume=float(_env("BG_VOLUME", "0.04")),
     )

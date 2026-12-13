@@ -459,3 +459,8 @@ def test_every_import_is_in_requirements():
                 if alias.get(top, top).lower().replace("_", "-") not in reqs:
                     missing.add(top)
     assert not missing, f"faltam no requirements.txt: {missing}"
+
+
+def test_strip_emoji_from_group_name():
+    from app.script_writer import strip_emoji
+    assert strip_emoji("WYD FENIX 🪓 Bate Papo e TRETAS 🔪") == "WYD FENIX Bate Papo e TRETAS"
