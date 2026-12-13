@@ -531,3 +531,26 @@ def test_tts_check_reports_reason(monkeypatch):
     assert r["ok"] is False and "429" in r["error"]
     monkeypatch.setattr(voice, "_gemini_chunk", lambda s, t: b"x" * 5000)
     assert client.post("/api/tts-test").json() == {"ok": True}
+
+
+def test_tts_model_fallback(monkeypatch):
+    calls = []
+
+    def fake_call(client, model, turns, s):
+        calls.append(model)
+        if model == "gemini-3.8-flash-tts":
+            raise RuntimeError("404 Model not found")
+        return b"ok" * 10
+
+    voice._good_model.clear()
+    monkeypatch.setattr(voice, "_gemini_call", fake_call)
+    assert voice._gemini_chunk(main.S, [Turn("A", "x", "oi")]) == b"ok" * 10
+    assert calls == ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
+    voice._good_model.clear()
+
+    def quota(client, model, turns, s):
+        raise RuntimeError("429 quota")
+    monkeypatch.setattr(voice, "_gemini_call", quota)
+    import pytest
+    with pytest.raises(RuntimeError, match="429"):
+        voice._gemini_chunk(main.S, [Turn("A", "x", "oi")])

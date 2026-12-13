@@ -41,10 +41,11 @@ def _chunks(turns: list[Turn]) -> list[list[Turn]]:
     return out
 
 
-def _gemini_chunk(s: Settings, turns: list[Turn]) -> bytes:
-    from google import genai
+_TTS_FALLBACKS = ("gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview")
+_good_model: list[str] = []  # modelo que já funcionou (evita tentar os outros de novo)
 
-    client = genai.Client(api_key=s.gemini_api_key)
+
+def _gemini_call(client, model: str, turns: list[Turn], s: Settings) -> bytes:
     content = [
         {
             "type": "text",
@@ -60,7 +61,7 @@ def _gemini_chunk(s: Settings, turns: list[Turn]) -> bytes:
         for t in turns
     ]
     interaction = client.interactions.create(
-        model=s.tts_model,
+        model=model,
         input=[{"type": "user_input", "content": content}],
         response_format={"type": "audio"},
         generation_config={
@@ -73,6 +74,27 @@ def _gemini_chunk(s: Settings, turns: list[Turn]) -> bytes:
         },
     )
     return base64.b64decode(interaction.output_audio.data)
+
+
+def _gemini_chunk(s: Settings, turns: list[Turn]) -> bytes:
+    from google import genai
+    from google.genai import types
+
+    # a voz do Gemini só existe na API v1beta
+    client = genai.Client(api_key=s.gemini_api_key, http_options=types.HttpOptions(api_version="v1beta"))
+    models = list(dict.fromkeys([*_good_model, s.tts_model, *_TTS_FALLBACKS]))
+    last: Exception | None = None
+    for model in models:
+        try:
+            raw = _gemini_call(client, model, turns, s)
+            _good_model[:] = [model]
+            return raw
+        except Exception as e:  # noqa: BLE001
+            last = e
+            if "not found" not in str(e).lower() and "404" not in str(e):
+                raise  # outro tipo de erro (cota, chave...): não adianta trocar de modelo
+            log.warning("modelo de voz %s indisponível: %s", model, e)
+    raise last  # type: ignore[misc]
 
 
 def _edge_turn(s: Settings, turn: Turn, out_path: Path) -> None:
