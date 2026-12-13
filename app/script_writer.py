@@ -173,7 +173,7 @@ def _parse(raw: str, s: Settings) -> Script:
 
 
 def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: float | None = None) -> str:
-    client = genai.Client(api_key=s.gemini_api_key)
+    client = genai.Client(api_key=s.gemini_api_key, http_options=types.HttpOptions(timeout=120_000))
     cfg = types.GenerateContentConfig(
         response_mime_type="application/json" if json_mode else None,
         temperature=temperature if temperature is not None else (0.7 if json_mode else 0.3),

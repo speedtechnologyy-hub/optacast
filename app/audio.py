@@ -6,7 +6,7 @@ RATE = 24000
 
 
 def _ffmpeg(*args: str) -> None:
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *args], check=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *args], check=True, timeout=600)
 
 
 def to_wav(src: Path, dst: Path) -> Path:

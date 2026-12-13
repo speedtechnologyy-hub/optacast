@@ -101,6 +101,16 @@ class DB:
             self._c.execute("PRAGMA user_version=7")
             self._c.commit()
 
+    def fail_orphans(self) -> int:
+        """Episódios que ficaram "gerando" porque o sistema reiniciou no meio viram erro."""
+        with self._lock:
+            n = self._c.execute(
+                "UPDATE episodes SET status='erro', error='Interrompido: o sistema reiniciou antes de terminar. "
+                "Gere de novo.' WHERE status='gerando'"
+            ).rowcount
+            self._c.commit()
+        return n
+
     # ---------- mensagens ----------
     def add_message(self, msg_id, group_jid, sender, text, ts) -> None:
         with self._lock:

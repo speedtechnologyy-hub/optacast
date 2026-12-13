@@ -643,3 +643,13 @@ def test_placar_guard():
     ok = script_writer.Script([Turn("A", "x", "Tivemos 89 mensagens e o Felipe mandou bem")])
     lost = script_writer.Script([Turn("A", "x", "Grupo movimentado hoje")])
     assert script_writer._placar_ok(ok, stats) and not script_writer._placar_ok(lost, stats)
+
+
+def test_orphan_episode_shown_as_error_and_cleaned():
+    client.post("/api/login", json={"password": "senhaPainel1"})
+    ep = main.db.add_episode("orf@g.us", "Orfão", 0, 1, "manual")  # fica "gerando" sem ninguém rodando
+    view = next(e for e in client.get("/api/episodes").json() if e["id"] == ep)
+    assert view["status"] == "erro"
+    assert main.db.fail_orphans() >= 1
+    assert main.db.get_episode(ep)["status"] == "erro"
+    assert client.delete(f"/api/episodes/{ep}").status_code == 200

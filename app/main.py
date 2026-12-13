@@ -35,6 +35,8 @@ S = get_settings()
 db = DB(S.data_dir / "podcast.db")
 evo = Evolution(S)
 STATIC = Path(__file__).parent / "static"
+if db.fail_orphans():
+    logging.getLogger("main").warning("Episódios interrompidos por reinício foram marcados como erro.")
 
 VOICES = {
     "Puck": "Puck · animado", "Charon": "Charon · informativo", "Fenrir": "Fenrir · empolgado",
@@ -585,6 +587,8 @@ def activity(account: str | None = None):
 
 # ---------------------------------------------------------------- episódios
 def _ep_view(e: dict) -> dict:
+    if e["status"] == "gerando" and not pipeline.is_running(e["group_jid"]):
+        e = {**e, "status": "erro", "error": "Travou ou foi interrompido. Apague e gere de novo."}
     has_audio = bool(e["mp3_path"]) and Path(e["mp3_path"]).exists()
     return {
         "id": e["id"], "group": e["group_name"] or e["group_jid"], "jid": e["group_jid"],

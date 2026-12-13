@@ -81,7 +81,7 @@ def _gemini_chunk(s: Settings, turns: list[Turn]) -> bytes:
     from google.genai import types
 
     # a voz do Gemini só existe na API v1beta
-    client = genai.Client(api_key=s.gemini_api_key, http_options=types.HttpOptions(api_version="v1beta"))
+    client = genai.Client(api_key=s.gemini_api_key, http_options=types.HttpOptions(api_version="v1beta", timeout=180_000))
     models = list(dict.fromkeys([*_good_model, s.tts_model, *_TTS_FALLBACKS]))
     last: Exception | None = None
     for model in models:
@@ -104,7 +104,7 @@ def _edge_turn(s: Settings, turn: Turn, out_path: Path) -> None:
     text = re.sub(r"<[^>]+>", " ", turn.text).strip() or "..."
 
     async def go():
-        await edge_tts.Communicate(text, voice).save(str(out_path))
+        await asyncio.wait_for(edge_tts.Communicate(text, voice).save(str(out_path)), timeout=90)
 
     asyncio.run(go())
 
