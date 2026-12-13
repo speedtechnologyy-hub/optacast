@@ -84,7 +84,9 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
         (out_dir / "roteiro.json").write_text(
             json.dumps([t.__dict__ for t in turns], ensure_ascii=False, indent=2), encoding="utf-8")
         wavs, engine = voice.synthesize(turns, eff, work)
-        ogg, mp3 = audio.build_episode(wavs, work, s.assets_dir, out_dir / "episodio")
+        ogg, mp3 = audio.build_episode(
+            wavs, work, s.assets_dir, out_dir / "episodio", s.bg_music, s.bg_volume
+        )
         db.update_episode(ep_id, engine=engine, ogg_path=str(ogg), mp3_path=str(mp3), status="gerado")
         if send:
             text_id = evo.send_text(jid, eff.intro_text.replace("{podcast}", eff.podcast_name))

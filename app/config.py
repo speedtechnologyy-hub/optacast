@@ -34,6 +34,8 @@ class Settings:
     intro_text: str
     data_dir: Path
     assets_dir: Path
+    bg_music: bool
+    bg_volume: float
 
 
 def get_settings() -> Settings:
@@ -70,4 +72,6 @@ def get_settings() -> Settings:
         ).replace("\\n", "\n"),
         data_dir=Path(_env("DATA_DIR", str(base / "data"))),
         assets_dir=Path(_env("ASSETS_DIR", str(base / "assets"))),
+        bg_music=_env("BG_MUSIC", "1").strip().lower() not in ("0", "false", "nao", "não", "off"),
+        bg_volume=float(_env("BG_VOLUME", "0.14")),
     )
