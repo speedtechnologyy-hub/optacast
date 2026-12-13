@@ -68,6 +68,8 @@ Regras:
 - Fale das pessoas pelo nome como aparece na lista de PESSOAS, com sobrenome quando houver (pode abreviar para o primeiro nome nas menções seguintes). Nunca leia símbolos, emojis ou traços que acompanham o nome.
 - Comentários e reações dos apresentadores devem ser sobre o que as pessoas disseram, com leve humor e provocações carinhosas quando couber, sem ofender ninguém.
 - Soe humano e com personalidade: os dois conversam de verdade. Em cada destaque, um conta e o outro REAGE com algo específico sobre aquele assunto (surpresa, piada leve, provocação carinhosa, uma pergunta curta), não só "Boa!" ou "Exatamente." Varie as reações, nunca repita a mesma. Nada de ler lista seca nem tom de locutor de rádio.
+- DETALHES PEQUENOS também contam como invenção: roupas, objetos, cenas, adjetivos, lugares e exageros que ninguém escreveu ("foto de fundo" não vira "foto de cueca"). Para dar graça, os APRESENTADORES brincam com o que foi dito, mas não acrescentam detalhes novos ao fato.
+- Códigos e valores: reproduza exatamente como foram escritos (ex.: "10A cada" é "dez A cada"; não corte letras nem complete). Se não entendeu o que significam, diga como estão escritos ou pule.
 - Valores com unidade: nunca corte a unidade ("10 milhões" não vira "dez"). Se a mensagem diz "10kk", diga "dez milhões".
 - Escreva para ser FALADO: números por extenso quando curtos, "10kk" vira "dez milhões", sem siglas soltas difíceis de ler (se a gíria do grupo for essencial, explique de leve ou use só uma vez), sem emojis, hashtags ou links.
 - Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas.
@@ -271,7 +273,8 @@ Revise cada fala do roteiro:
 0. NÃO REMOVA a estrutura do episódio: saudação com o nome do grupo, boas-vindas ao podcast, PLACAR (total de mensagens e ranking/"{top_title}" conforme os DADOS), prêmios dos DADOS, "Frase do dia", "Passando para o restante dos acontecimentos" e o fechamento com a despedida. Se faltar o placar ou a saudação com o nome do grupo, RESTAURE usando os DADOS.
 1. Tudo que for dito sobre o que as pessoas falaram ou fizeram precisa estar na transcrição. Apague ou reescreva o que for invenção, exagero, motivo suposto, piada atribuída a alguém, lugar, número ou desfecho que não aparece.
 2. Os nomes das pessoas devem estar escritos exatamente como na transcrição.
-3. Gírias e termos do jogo ficam como foram escritos (não expanda nem "traduza").
+3. Gírias, termos do jogo, códigos e valores ficam como foram escritos (não expanda, não "traduza", não corte letras: "10A" continua "10A").
+3b. Remova DETALHES PEQUENOS inventados (roupas, objetos, cenas, adjetivos, exageros) que não estão na transcrição, mesmo que sejam só para dar graça. Os apresentadores podem brincar, mas sem acrescentar detalhes novos ao que aconteceu.
 4. Mantenha o tom, o humor e as reações dos apresentadores. Opiniões e brincadeiras dos apresentadores são permitidas, desde que não afirmem fatos novos.
 5. Mantenha a estrutura: os mesmos campos speaker, style, transition, o "memory"{summary_note}. Se uma fala só tinha invenção, troque por algo curto e verdadeiro ou remova.
 Devolva SOMENTE o JSON completo e corrigido, no mesmo formato.
