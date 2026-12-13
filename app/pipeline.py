@@ -60,7 +60,7 @@ def compute_stats(rows, top: int = 3, tz: str = "America/Sao_Paulo") -> dict:
         default=(0, ""),
     )
     if longest[0] >= 250:
-        awards.append(("Romancista", longest[1], f"uma mensagem de {longest[0]} caracteres"))
+        awards.append(("Romancista", longest[1], "mandou o maior textão do dia"))
 
     night = Counter(
         who for who, _t, ts in rows if datetime.fromtimestamp(ts, zone).hour < 6
