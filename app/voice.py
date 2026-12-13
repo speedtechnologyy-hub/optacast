@@ -1,0 +1,117 @@
+"""Transforma o roteiro em áudio. Gemini primeiro (mais humano); Edge TTS se o Gemini falhar."""
+import asyncio
+import base64
+import logging
+import re
+import time
+from pathlib import Path
+
+from .audio import to_wav
+from .config import Settings
+from .script_writer import Turn
+
+log = logging.getLogger("voice")
+
+CHUNK_CHARS = 2200
+DEFAULT_STYLE = "conversa natural e descontraída entre amigos"
+
+
+def _chunks(turns: list[Turn]) -> list[list[Turn]]:
+    out: list[list[Turn]] = []
+    cur: list[Turn] = []
+    size = 0
+    for t in turns:
+        if cur and size + len(t.text) > CHUNK_CHARS:
+            out.append(cur)
+            cur, size = [], 0
+        cur.append(t)
+        size += len(t.text)
+    if cur:
+        out.append(cur)
+    return out
+
+
+def _gemini_chunk(s: Settings, turns: list[Turn]) -> bytes:
+    from google import genai
+
+    client = genai.Client(api_key=s.gemini_api_key)
+    content = [
+        {
+            "type": "text",
+            "text": t.text,
+            "annotations": [
+                {
+                    "type": "speech_metadata",
+                    "speaker": t.speaker,
+                    "style": t.style or DEFAULT_STYLE,
+                }
+            ],
+        }
+        for t in turns
+    ]
+    interaction = client.interactions.create(
+        model=s.tts_model,
+        input=[{"type": "user_input", "content": content}],
+        response_format={"type": "audio"},
+        generation_config={
+            "speech_config": {
+                "speakers": [
+                    {"speaker": s.host_a, "voice": s.host_a_voice},
+                    {"speaker": s.host_b, "voice": s.host_b_voice},
+                ]
+            }
+        },
+    )
+    return base64.b64decode(interaction.output_audio.data)
+
+
+def _edge_turn(s: Settings, turn: Turn, out_path: Path) -> None:
+    import edge_tts
+
+    voice = s.host_a_edge if turn.speaker == s.host_a else s.host_b_edge
+    text = re.sub(r"<[^>]+>", " ", turn.text).strip() or "..."
+
+    async def go():
+        await edge_tts.Communicate(text, voice).save(str(out_path))
+
+    asyncio.run(go())
+
+
+def _with_gemini(s: Settings, turns: list[Turn], work: Path) -> list[Path]:
+    wavs: list[Path] = []
+    for i, chunk in enumerate(_chunks(turns)):
+        last: Exception | None = None
+        for attempt in range(2):
+            try:
+                raw = _gemini_chunk(s, chunk)
+                src = work / f"g{i}.raw"
+                src.write_bytes(raw)
+                wavs.append(to_wav(src, work / f"g{i}.wav"))
+                last = None
+                break
+            except Exception as e:  # noqa: BLE001
+                last = e
+                log.warning("gemini tts bloco %d, tentativa %d: %s", i, attempt + 1, e)
+                time.sleep(3)
+        if last:
+            raise last
+    return wavs
+
+
+def _with_edge(s: Settings, turns: list[Turn], work: Path) -> list[Path]:
+    wavs: list[Path] = []
+    for i, t in enumerate(turns):
+        mp3 = work / f"e{i}.mp3"
+        _edge_turn(s, t, mp3)
+        wavs.append(to_wav(mp3, work / f"e{i}.wav"))
+    return wavs
+
+
+def synthesize(turns: list[Turn], s: Settings, work: Path) -> tuple[list[Path], str]:
+    """Devolve (lista de wavs em ordem, motor usado). Nunca mistura os dois motores."""
+    work.mkdir(parents=True, exist_ok=True)
+    try:
+        return _with_gemini(s, turns, work), "gemini"
+    except Exception as e:  # noqa: BLE001
+        log.warning("Gemini TTS falhou (%s). Usando Edge TTS.", e)
+    return _with_edge(s, turns, work), "edge"

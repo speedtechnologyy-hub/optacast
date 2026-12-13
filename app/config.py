@@ -1,0 +1,67 @@
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+
+def _env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default).strip()
+
+
+@dataclass(frozen=True)
+class Settings:
+    evolution_url: str
+    evolution_api_key: str
+    evolution_instance: str
+    group_jid: str
+    group_name: str
+    webhook_secret: str
+    gemini_api_key: str
+    text_model: str
+    tts_model: str
+    podcast_name: str
+    host_a: str
+    host_a_voice: str
+    host_a_edge: str
+    host_b: str
+    host_b_voice: str
+    host_b_edge: str
+    owner_name: str
+    tz: str
+    post_hour: int
+    post_minute: int
+    min_messages: int
+    retention_days: int
+    intro_text: str
+    data_dir: Path
+    assets_dir: Path
+
+
+def get_settings() -> Settings:
+    base = Path(__file__).resolve().parent.parent
+    return Settings(
+        evolution_url=_env("EVOLUTION_URL").rstrip("/"),
+        evolution_api_key=_env("EVOLUTION_API_KEY"),
+        evolution_instance=_env("EVOLUTION_INSTANCE"),
+        group_jid=_env("GROUP_JID"),
+        group_name=_env("GROUP_NAME"),
+        webhook_secret=_env("WEBHOOK_SECRET"),
+        gemini_api_key=_env("GEMINI_API_KEY"),
+        text_model=_env("GEMINI_TEXT_MODEL", "gemini-3.8-flash"),
+        tts_model=_env("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts"),
+        podcast_name=_env("PODCAST_NAME", "Podcast do Grupo"),
+        host_a=_env("HOST_A_NAME", "Caio"),
+        host_a_voice=_env("HOST_A_VOICE", "Puck"),
+        host_a_edge=_env("HOST_A_EDGE_VOICE", "pt-BR-AntonioNeural"),
+        host_b=_env("HOST_B_NAME", "Bia"),
+        host_b_voice=_env("HOST_B_VOICE", "Kore"),
+        host_b_edge=_env("HOST_B_EDGE_VOICE", "pt-BR-FranciscaNeural"),
+        owner_name=_env("OWNER_NAME", "Eu"),
+        tz=_env("TZ", "America/Sao_Paulo"),
+        post_hour=int(_env("POST_HOUR", "19")),
+        post_minute=int(_env("POST_MINUTE", "0")),
+        min_messages=int(_env("MIN_MESSAGES", "5")),
+        retention_days=int(_env("RETENTION_DAYS", "7")),
+        intro_text=_env("INTRO_TEXT", "🎙 {podcast}").replace("\\n", "\n"),
+        data_dir=Path(_env("DATA_DIR", str(base / "data"))),
+        assets_dir=Path(_env("ASSETS_DIR", str(base / "assets"))),
+    )
