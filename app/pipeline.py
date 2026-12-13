@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 from . import audio, script_writer, voice
 from .config import Settings
 from .db import DB
+from .script_writer import expand_units
 from .textutil import clean_sender
 from .evolution import Evolution
 
@@ -87,7 +88,8 @@ def clean_rows(rows):
 
 def format_transcript(rows, tz: str) -> str:
     zone = ZoneInfo(tz)
-    lines = [f"[{datetime.fromtimestamp(ts, zone):%H:%M}] {who}: {text}" for who, text, ts in rows]
+    lines = [f"[{datetime.fromtimestamp(ts, zone):%H:%M}] {who}: {expand_units(text, spell=False)}"
+             for who, text, ts in rows]
     return "\n".join(lines)[-MAX_TRANSCRIPT:]
 
 

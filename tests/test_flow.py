@@ -732,3 +732,10 @@ def test_tts_tries_next_model_on_rate_limit(monkeypatch):
     assert voice._gemini_chunk(main.S, [Turn("A", "x", "oi")]) == b"ok" * 10
     assert calls == ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
     voice._good_model.clear()
+
+
+def test_expand_units_keeps_unit_for_the_model():
+    from app.script_writer import expand_units
+    assert expand_units("cobrou 10kk por vaga", spell=False) == "cobrou 10 milhões por vaga"
+    assert expand_units("2k e 1kk", spell=False) == "2 mil e 1 milhão"
+    assert expand_units("kkkk boa") == "kkkk boa"

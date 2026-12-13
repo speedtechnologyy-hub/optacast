@@ -30,21 +30,25 @@ class Script(list):
     summary: str = ""
 
 
-def speakable(text: str) -> str:
-    """Ajusta o que a voz lê errado: "10kk" -> "dez milhões", "5k" -> "cinco mil", sem emojis."""
+def expand_units(text: str, spell: bool = True) -> str:
+    """"10kk" -> "dez milhões", "5k" -> "cinco mil" (com spell=False mantém os dígitos: "10 milhões")."""
     nums = {1: "um", 2: "dois", 3: "três", 4: "quatro", 5: "cinco", 6: "seis", 7: "sete", 8: "oito",
             9: "nove", 10: "dez", 15: "quinze", 20: "vinte", 25: "vinte e cinco", 30: "trinta",
             50: "cinquenta", 100: "cem"}
 
     def word(n: str, unit: str) -> str:
-        v = nums.get(int(n), n)
+        v = nums.get(int(n), n) if spell else n
         if unit == "milhão" and int(n) != 1:
             unit = "milhões"
         return f"{v} {unit}"
 
     text = re.sub(r"(?<![\w])(\d{1,3})\s?kk+\b", lambda m: word(m[1], "milhão"), text, flags=re.I)
-    text = re.sub(r"(?<![\w])(\d{1,3})\s?k\b", lambda m: word(m[1], "mil"), text, flags=re.I)
-    return strip_emoji(text)
+    return re.sub(r"(?<![\w])(\d{1,3})\s?k\b", lambda m: word(m[1], "mil"), text, flags=re.I)
+
+
+def speakable(text: str) -> str:
+    """Ajusta o que a voz lê errado: "10kk" -> "dez milhões", "5k" -> "cinco mil", sem emojis."""
+    return strip_emoji(expand_units(text))
 
 
 PROMPT = """Você escreve o roteiro de um podcast diário em português do Brasil que resume as últimas 24 horas de um grupo de WhatsApp chamado "{group}".
@@ -64,6 +68,7 @@ Regras:
 - Fale das pessoas pelo nome como aparece na lista de PESSOAS, com sobrenome quando houver (pode abreviar para o primeiro nome nas menções seguintes). Nunca leia símbolos, emojis ou traços que acompanham o nome.
 - Comentários e reações dos apresentadores devem ser sobre o que as pessoas disseram, com leve humor e provocações carinhosas quando couber, sem ofender ninguém.
 - Soe humano e com personalidade: os dois conversam de verdade. Em cada destaque, um conta e o outro REAGE com algo específico sobre aquele assunto (surpresa, piada leve, provocação carinhosa, uma pergunta curta), não só "Boa!" ou "Exatamente." Varie as reações, nunca repita a mesma. Nada de ler lista seca nem tom de locutor de rádio.
+- Valores com unidade: nunca corte a unidade ("10 milhões" não vira "dez"). Se a mensagem diz "10kk", diga "dez milhões".
 - Escreva para ser FALADO: números por extenso quando curtos, "10kk" vira "dez milhões", sem siglas soltas difíceis de ler (se a gíria do grupo for essencial, explique de leve ou use só uma vez), sem emojis, hashtags ou links.
 - Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas.
 - O fechamento só pode repetir o que realmente aconteceu. PROIBIDO inventar "clima do dia", temas ou conclusões genéricas ("solidariedade", "correria") que não estejam na transcrição. Se não houver um resumo concreto, feche só com agradecimento e despedida.
