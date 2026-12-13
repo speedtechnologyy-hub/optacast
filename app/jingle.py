@@ -45,29 +45,22 @@ def _place(buf: np.ndarray, note: np.ndarray, at: float) -> None:
 
 
 def make_intro(path: Path) -> Path:
-    """Vinheta de abertura (~5 s): subida de notas animada + acorde final."""
-    buf = np.zeros(int(RATE * 5.6))
-    # arpejo ascendente em Dó maior com pulso
-    notes = [60, 64, 67, 72, 67, 72, 76, 79]
-    for k, m in enumerate(notes):
-        _place(buf, _bell(_hz(m), 0.9, 0.5), 0.0 + k * 0.17)
-    # baixo marcando o tempo
+    """Vinheta de abertura (~4 s): arpejo animado + acorde; a voz entra por cima no fim."""
+    buf = np.zeros(int(RATE * 4.2))
+    for k, m in enumerate([60, 64, 67, 72, 67, 72, 76, 79]):
+        _place(buf, _bell(_hz(m), 0.9, 0.5), k * 0.13)
     for k, m in enumerate([48, 48, 55, 55]):
-        _place(buf, _bell(_hz(m), 0.7, 0.45), k * 0.34)
-    # acorde final aberto (Dó maior 7) com cauda
+        _place(buf, _bell(_hz(m), 0.7, 0.45), k * 0.26)
     for m in (60, 64, 67, 71, 76, 84):
-        _place(buf, _bell(_hz(m), 3.4, 0.28), 1.5)
-    _place(buf, _bell(_hz(36), 3.0, 0.5), 1.5)
-    # "whoosh" de ruído filtrado subindo antes do acorde
-    t = np.arange(int(RATE * 0.5)) / RATE
-    rng = np.random.default_rng(7)
-    noise = rng.standard_normal(len(t))
+        _place(buf, _bell(_hz(m), 3.0, 0.28), 1.15)
+    _place(buf, _bell(_hz(36), 2.8, 0.5), 1.15)
+    t = np.arange(int(RATE * 0.45)) / RATE
+    noise = np.random.default_rng(7).standard_normal(len(t))
     k = np.hanning(64)
-    k /= k.sum()
-    noise = np.convolve(noise, k, mode="same")
-    _place(buf, noise * (t / 0.5) ** 2 * 0.12, 1.0)
+    noise = np.convolve(noise, k / k.sum(), mode="same")
+    _place(buf, noise * (t / 0.45) ** 2 * 0.12, 0.7)
     buf *= 0.9 / max(1e-6, np.abs(buf).max())
-    fade = int(RATE * 0.6)
+    fade = int(RATE * 1.4)
     buf[-fade:] *= np.linspace(1, 0, fade)
     return _write(path, buf)
 

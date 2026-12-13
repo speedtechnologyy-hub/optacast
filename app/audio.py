@@ -37,25 +37,30 @@ def find_asset(assets_dir: Path, stem: str) -> Path | None:
     return None
 
 
-def _duration(wav: Path) -> float:
+def _read(wav: Path):
+    import numpy as np
+
     with wave.open(str(wav), "rb") as w:
-        return w.getnframes() / w.getframerate()
+        return np.frombuffer(w.readframes(w.getnframes()), "<i2").astype("float32") / 32768
 
 
-def mix_bed(voice: Path, bed: Path, dst: Path, volume: float) -> Path:
-    """Coloca a música de fundo (em loop) baixinho por baixo da conversa."""
-    dur = _duration(voice)
-    fade_out = min(2.5, max(0.5, dur / 4))
-    _ffmpeg(
-        "-i", str(voice),
-        "-stream_loop", "-1", "-i", str(bed),
-        "-filter_complex",
-        f"[1:a]volume={volume},afade=t=in:d=1.5,atrim=0:{dur + 1.5:.2f},"
-        f"afade=t=out:st={dur + 1.5 - fade_out:.2f}:d={fade_out:.2f}[b];"
-        "[0:a][b]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.95[m]",
-        "-map", "[m]", "-ac", "1", "-ar", str(RATE), "-c:a", "pcm_s16le", str(dst),
-    )
-    return dst
+def _duck_curve(voice, n_total: int, offset: int):
+    """0 = sem ninguém falando, 1 = falando. Sobe rápido, desce devagar (música volta nas pausas)."""
+    import numpy as np
+
+    step = RATE // 100  # 100 pontos por segundo
+    m = len(voice) // step
+    env = np.abs(voice[: m * step]).reshape(m, step).mean(axis=1)
+    env = np.convolve(env, np.ones(8) / 8, mode="same")
+    speaking = np.clip(env / 0.02, 0, 1)
+    out = np.zeros(m, dtype="float32")
+    cur = 0.0
+    for i, v in enumerate(speaking):
+        cur += (v - cur) * (0.35 if v > cur else 0.025)
+        out[i] = cur
+    xs = (np.arange(m) * step + offset) / RATE
+    ts = np.arange(n_total) / RATE
+    return np.interp(ts, xs, out, left=0.0, right=0.0).astype("float32")
 
 
 def build_episode(
@@ -66,21 +71,55 @@ def build_episode(
     bg_music: bool = True,
     bg_volume: float = 0.14,
 ) -> tuple[Path, Path]:
-    """Vinheta + conversa (com música de fundo) + vinheta -> .ogg (voz do WhatsApp) e .mp3."""
+    """Vinheta + conversa + vinheta, com música de fundo contínua que abaixa quando alguém fala.
+
+    A voz entra por cima do fim da vinheta e a vinheta final cobre o fim da conversa.
+    Saída: .ogg (voz do WhatsApp) e .mp3 (reserva / player do painel).
+    """
+    import numpy as np
+
     from . import jingle
 
-    def asset(stem: str, make) -> Path:
+    def asset(stem: str, make) -> "np.ndarray":
         a = find_asset(assets_dir, stem)
-        if a:
-            return to_wav(a, work / f"{stem}.wav")
-        return make(work / f"{stem}.wav")
+        return _read(to_wav(a, work / f"{stem}.wav") if a else make(work / f"{stem}.wav"))
 
-    speech = concat_wavs(voice_wavs, work / "fala.wav")
+    voice = _read(concat_wavs(voice_wavs, work / "fala.wav"))
+    intro = asset("intro", jingle.make_intro)
+    outro = asset("outro", jingle.make_outro)
+
+    lead = int(min(2.8, len(intro) / RATE * 0.7) * RATE)  # onde a voz começa
+    out_at = lead + len(voice) - int(0.8 * RATE)  # onde a vinheta final começa
+    total = max(out_at + len(outro), lead + len(voice)) + int(0.3 * RATE)
+    mix = np.zeros(total, dtype="float32")
+    mix[lead : lead + len(voice)] += voice
+
+    duck = _duck_curve(voice, total, lead)
+    music = np.zeros(total, dtype="float32")
+    music[: len(intro)] += intro * 0.9
+    music[out_at : out_at + len(outro)] += outro * 0.9
+    music *= 1.0 - 0.75 * duck  # vinhetas abaixam um pouco sob a voz
     if bg_music:
         bed = asset("fundo", jingle.make_bed)
-        speech = mix_bed(speech, bed, work / "fala_fundo.wav", bg_volume)
-    parts = [asset("intro", jingle.make_intro), speech, asset("outro", jingle.make_outro)]
-    full = concat_wavs(parts, work / "full.wav", gap_seconds=0.15)
+        loop = np.tile(bed, total // len(bed) + 1)[:total]
+        fade = np.ones(total, dtype="float32")
+        f = int(1.5 * RATE)
+        fade[:f] = np.linspace(0, 1, f)
+        tail = min(total, int(3.0 * RATE))
+        fade[-tail:] *= np.linspace(1, 0, tail)
+        gain = (0.45 * (1 - duck) + bg_volume * duck) * fade  # alto nas pausas, baixinho na fala
+        music += loop * gain
+    mix += music
+    peak = float(np.abs(mix).max())
+    if peak > 0.95:
+        mix *= 0.95 / peak
+
+    full = work / "full.wav"
+    with wave.open(str(full), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes((mix * 32767).astype("<i2").tobytes())
     ogg = out_base.with_suffix(".ogg")
     mp3 = out_base.with_suffix(".mp3")
     _ffmpeg("-i", str(full), "-c:a", "libopus", "-b:a", "32k", "-ar", "24000", "-ac", "1", str(ogg))
