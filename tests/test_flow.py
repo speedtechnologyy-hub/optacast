@@ -718,3 +718,17 @@ def test_extenso_and_placar_in_words():
     assert script_writer._placar_ok(sc, stats)
     assert clean_sender("Vinicius zawierucha") == "Vinicius Zawierucha"
     assert clean_sender("maria da silva") == "Maria da Silva"
+
+
+def test_tts_tries_next_model_on_rate_limit(monkeypatch):
+    calls = []
+    def fake_call(client, model, turns, s):
+        calls.append(model)
+        if model == "gemini-3.8-flash-tts":
+            raise RuntimeError("429 Rate limit exceeded for model (limit: 10 requests per day)")
+        return b"ok" * 10
+    voice._good_model.clear()
+    monkeypatch.setattr(voice, "_gemini_call", fake_call)
+    assert voice._gemini_chunk(main.S, [Turn("A", "x", "oi")]) == b"ok" * 10
+    assert calls == ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]
+    voice._good_model.clear()

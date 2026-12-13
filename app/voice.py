@@ -120,8 +120,10 @@ def _gemini_chunk_inner(s: Settings, turns: list[Turn]) -> bytes:
             return raw
         except Exception as e:  # noqa: BLE001
             last = e
-            if "not found" not in str(e).lower() and "404" not in str(e):
-                raise  # outro tipo de erro (cota, chave...): não adianta trocar de modelo
+            t = str(e).lower()
+            # modelo inexistente ou com a cota do dia esgotada: tenta o próximo (cada modelo tem cota própria)
+            if not any(k in t for k in ("not found", "404", "429", "resource_exhausted", "rate limit", "quota")):
+                raise  # outro tipo de erro (chave inválida, rede...): trocar de modelo não ajuda
             log.warning("modelo de voz %s indisponível: %s", model, e)
     raise last  # type: ignore[misc]
 
