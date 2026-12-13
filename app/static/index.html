@@ -228,6 +228,7 @@ function openGroup(jid){
   const m=$("#modal");m.classList.remove("hidden");
   m.innerHTML=`<div class="box"><h2>${esc(g.name)}</h2>
    <div class="f"><label>Como chamar o grupo no podcast</label><input type="text" id="m_sn" value="${esc(g.spoken_name)}" placeholder="${esc(g.name.replace(/[^\p{L}\p{N} ]+/gu," ").replace(/\s+/g," ").trim())}"><div class="muted" style="margin-top:4px">Ex.: galera do Fênix. Em branco, usa o nome do grupo.</div></div>
+   <div class="f"><label>Pronúncia de nomes (uma por linha)</label><textarea id="m_pr" rows="3" placeholder="Jool = Djul">${esc(g.pronunciations)}</textarea><div class="muted" style="margin-top:4px">Se a voz ler um nome errado, escreva como ele deve soar. Ex.: Jool = Djul. Só muda a fala, não o texto.</div></div>
    <div class="two"><div class="f"><label>Horário do episódio</label><input type="time" id="m_time" value="${g.time}"></div>
    <div class="f"><label>Nome do podcast</label><input type="text" id="m_pn" value="${esc(g.podcast_name)}" placeholder="${esc(df.podcast_name)}"></div></div>
    <div class="two"><div class="f"><label>Apresentador 1</label><input type="text" id="m_an" value="${esc(g.host_a_name)}" placeholder="${esc(df.host_a_name)}"></div>
@@ -251,7 +252,7 @@ function openGroup(jid){
    ${g.enabled?"":'<p class="muted">Ligue o grupo na lista para poder gerar episódios.</p>'}</div>`;
   const close=()=>{m.classList.add("hidden");m.innerHTML=""};
   $("#m_x").onclick=close;m.onclick=e=>{if(e.target===m)close()};
-  const body=()=>({name:g.name,account:g.account,spoken_name:$("#m_sn").value,time:$("#m_time").value,podcast_name:$("#m_pn").value,host_a_name:$("#m_an").value,host_a_voice:$("#m_av").value,host_b_name:$("#m_bn").value,host_b_voice:$("#m_bv").value,intro_text:$("#m_it").value,tone:$("#m_tone").value,text_summary:$("#m_ts").checked,skip_days:[...document.querySelectorAll("#m_days input:checked")].map(i=>+i.value)});
+  const body=()=>({name:g.name,account:g.account,spoken_name:$("#m_sn").value,pronunciations:$("#m_pr").value,time:$("#m_time").value,podcast_name:$("#m_pn").value,host_a_name:$("#m_an").value,host_a_voice:$("#m_av").value,host_b_name:$("#m_bn").value,host_b_voice:$("#m_bv").value,intro_text:$("#m_it").value,tone:$("#m_tone").value,text_summary:$("#m_ts").checked,skip_days:[...document.querySelectorAll("#m_days input:checked")].map(i=>+i.value)});
   const save=async()=>{const r=await api("/api/groups/"+encodeURIComponent(jid),{method:"PUT",body:body()});Object.assign(g,r)};
   $("#m_save").onclick=async()=>{try{await save();toast("Salvo");close();drawGroups()}catch(e){toast(e.message)}};
   const run=send=>async()=>{try{await save();await api("/api/groups/"+encodeURIComponent(jid)+"/run?send="+send,{method:"POST"});

@@ -368,7 +368,7 @@ def _view(jid: str, name: str, size, g: dict | None, account: str = "") -> dict:
         "skip_days": [int(x) for x in str(g.get("skip_days") or "").split(",") if x.strip().isdigit()],
         "paused_today": bool(g) and skipped_today({"skip_date": g.get("skip_date", "")}, datetime.now(ZoneInfo(S.tz))),
         "tone": g.get("tone", ""), "text_summary": bool(g.get("text_summary")),
-        "spoken_name": g.get("spoken_name", ""),
+        "spoken_name": g.get("spoken_name", ""), "pronunciations": g.get("pronunciations", ""),
     }
 
 
@@ -438,6 +438,11 @@ def _clean(body: dict) -> dict:
         if tone and tone not in TONES:
             raise HTTPException(400, "Tom inválido")
         out["tone"] = tone
+    if "pronunciations" in body:
+        v = "\n".join(ln.strip() for ln in str(body["pronunciations"]).splitlines() if ln.strip())
+        if len(v) > 1500:
+            raise HTTPException(400, "Lista de pronúncias muito grande")
+        out["pronunciations"] = v
     if "spoken_name" in body:
         from .script_writer import strip_emoji
         v = strip_emoji(str(body["spoken_name"]).strip())

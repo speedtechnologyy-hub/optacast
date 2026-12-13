@@ -37,6 +37,7 @@ class Settings:
     assets_dir: Path
     public_url: str
     tone: str
+    pronunciations: str
     internal_url: str
     voice_speed: float
     max_words: int
@@ -92,6 +93,7 @@ def get_settings() -> Settings:
         weekly_day=int(_env("WEEKLY_DAY", "6")),
         public_url=_env("PUBLIC_URL", ""),
         tone=_env("TONE", ""),
+        pronunciations=_env("PRONUNCIATIONS", ""),
         internal_url=_env("INTERNAL_URL", "http://optacast:8000").rstrip("/"),
         voice_speed=float(_env("VOICE_SPEED", "1.15")),
         max_words=int(_env("MAX_WORDS", "330")),

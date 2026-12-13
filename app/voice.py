@@ -143,11 +143,22 @@ def _with_edge(s: Settings, turns: list[Turn], work: Path) -> Segments:
     return wavs
 
 
+def apply_pronunciations(text: str, rules: str) -> str:
+    """Linhas "Jool = Djul": troca a grafia só para a voz (o texto do episódio não muda)."""
+    for line in (rules or "").splitlines():
+        if "=" not in line:
+            continue
+        a, b = (x.strip() for x in line.split("=", 1))
+        if a and b:
+            text = re.sub(rf"(?<!\w){re.escape(a)}(?!\w)", b, text, flags=re.I)
+    return text
+
+
 def synthesize(turns: list[Turn], s: Settings, work: Path) -> tuple[list[Path], str]:
     """Devolve (lista de wavs em ordem, motor usado). Nunca mistura os dois motores."""
     work.mkdir(parents=True, exist_ok=True)
     for t in turns:
-        t.text = speakable(t.text) or "..."
+        t.text = apply_pronunciations(speakable(t.text), s.pronunciations) or "..."
     last_error[0] = ""
     try:
         wavs, engine = _with_gemini(s, turns, work), "gemini"

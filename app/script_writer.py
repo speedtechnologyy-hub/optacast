@@ -67,7 +67,8 @@ ESTRUTURA OBRIGATÓRIA do episódio (siga esta ordem):
 5. FECHAMENTO: "É isso aí, galera." resumo de uma linha do clima do dia, agradeça a quem participou, avise que amanhã tem mais um episódio do "{podcast}" e termine EXATAMENTE com: "{sign_off}"
 
 Regras:
-- Conte só o que realmente rolou, com base na transcrição e nos dados. Não invente fatos, nomes ou números.
+- REGRA Nº 1, FIDELIDADE: conte SÓ o que está escrito na transcrição. Nada de inventar detalhes, motivos, lugares, piadas, números ou desfechos que ninguém disse. Não complete lacunas com suposição e não "traduza" nem expanda gírias e termos do jogo: use as palavras que as pessoas usaram (se disseram "infernal", não vire "masmorra infernal"). Se não entendeu bem o que foi dito, pule o assunto. Os apresentadores podem opinar e brincar, mas sem afirmar fatos novos.
+- Escreva os nomes das pessoas EXATAMENTE como aparecem na transcrição, sem "corrigir" ou trocar por nomes parecidos.
 - Fale das pessoas pelo primeiro nome que aparece na transcrição.
 - Comentários e reações dos apresentadores devem ser sobre o que as pessoas disseram, com leve humor e provocações carinhosas quando couber, sem ofender ninguém.
 - Soe humano e com personalidade: os dois conversam de verdade. Em cada destaque, um conta e o outro REAGE com algo específico sobre aquele assunto (surpresa, piada leve, provocação carinhosa, uma pergunta curta), não só "Boa!" ou "Exatamente." Varie as reações, nunca repita a mesma. Nada de ler lista seca nem tom de locutor de rádio.
@@ -177,10 +178,11 @@ def _parse(raw: str, s: Settings) -> Script:
     return turns
 
 
-def _generate(s: Settings, prompt: str, json_mode: bool = False) -> str:
+def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: float | None = None) -> str:
     client = genai.Client(api_key=s.gemini_api_key)
     cfg = types.GenerateContentConfig(
-        response_mime_type="application/json" if json_mode else None, temperature=1.0 if json_mode else 0.3
+        response_mime_type="application/json" if json_mode else None,
+        temperature=temperature if temperature is not None else (0.7 if json_mode else 0.3),
     )
     return client.models.generate_content(model=s.text_model, contents=prompt, config=cfg).text or ""
 
@@ -225,10 +227,62 @@ def condense(transcript: str, s: Settings) -> str:
     return "\n".join(out)
 
 
+VERIFY_PROMPT = """Você é um checador de fatos de um podcast. Abaixo estão a TRANSCRIÇÃO real de um grupo de WhatsApp e o ROTEIRO (JSON) que os apresentadores vão falar.
+
+Revise cada fala do roteiro:
+1. Tudo que for dito sobre o que as pessoas falaram ou fizeram precisa estar na transcrição. Apague ou reescreva o que for invenção, exagero, motivo suposto, piada atribuída a alguém, lugar, número ou desfecho que não aparece.
+2. Os nomes das pessoas devem estar escritos exatamente como na transcrição.
+3. Gírias e termos do jogo ficam como foram escritos (não expanda nem "traduza").
+4. Mantenha o tom, o humor e as reações dos apresentadores. Opiniões e brincadeiras dos apresentadores são permitidas, desde que não afirmem fatos novos.
+5. Mantenha a estrutura: os mesmos campos speaker, style, transition, o "memory"{summary_note}. Se uma fala só tinha invenção, troque por algo curto e verdadeiro ou remova.
+Devolva SOMENTE o JSON completo e corrigido, no mesmo formato.
+
+TRANSCRIÇÃO:
+{transcript}
+
+ROTEIRO:
+{script}
+"""
+
+
+def verify_script(script: Script, transcript: str, s: Settings) -> Script:
+    """Segunda passada: corta o que o roteiro inventou. Se algo falhar, fica o roteiro original."""
+    payload = {
+        "turns": [
+            {"speaker": t.speaker, "style": t.style, "transition": t.transition, "text": t.text} for t in script
+        ],
+        "memory": script.memory,
+    }
+    if script.summary:
+        payload["summary"] = script.summary
+    try:
+        raw = _generate(
+            s,
+            VERIFY_PROMPT.format(
+                transcript=transcript, script=json.dumps(payload, ensure_ascii=False),
+                summary_note=' e o "summary"' if script.summary else "",
+            ),
+            json_mode=True, temperature=0.2,
+        )
+        fixed = _parse(raw, s)
+        if len(fixed) < max(4, len(script) // 2):  # revisor cortou demais: desconfia
+            log.warning("revisão removeu falas demais (%d -> %d); mantendo o original", len(script), len(fixed))
+            return script
+        if not fixed.summary and script.summary:
+            fixed.summary = script.summary
+        if not fixed.memory:
+            fixed.memory = script.memory
+        return fixed
+    except Exception as e:  # noqa: BLE001
+        log.warning("revisão de fatos falhou (%s); mantendo o roteiro original", e)
+        return script
+
+
 def write_script(
     transcript: str, s: Settings, group_name: str = "", stats: dict | None = None, hour: int = 19,
     memory: list[str] | None = None, weekly: dict | None = None,
 ) -> Script:
+    full_transcript = transcript
     words = int(min(s.max_words, max(200, len(transcript) / 8)))
     if len(transcript) > s.map_threshold:
         transcript = (
@@ -248,7 +302,8 @@ def write_script(
     last_err: Exception | None = None
     for attempt in range(3):
         try:
-            return _parse(_generate(s, prompt, json_mode=True), s)
+            script = _parse(_generate(s, prompt, json_mode=True), s)
+            return verify_script(script, full_transcript, s)
         except Exception as e:  # noqa: BLE001
             last_err = e
             log.warning("roteiro: tentativa %d falhou: %s", attempt + 1, e)

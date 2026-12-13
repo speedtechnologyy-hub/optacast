@@ -35,6 +35,7 @@ def effective_settings(s: Settings, g: dict) -> Settings:
         if g.get(key):
             over[field] = g[key]
     over["tone"] = g.get("tone") or s.tone
+    over["pronunciations"] = g.get("pronunciations") or s.pronunciations
     over["text_summary"] = bool(g.get("text_summary"))
     return dataclasses.replace(s, **over)
 

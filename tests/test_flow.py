@@ -595,3 +595,24 @@ def test_intro_variables():
     eff = dataclasses.replace(eff, intro_text="🎙️ {podcast} do {grupo}!", podcast_name="Papo do Dia")
     assert pipeline.render_intro(eff, {"name": "Grupo X"}) == "🎙️ Papo do Dia do Grupo X!"
     assert pipeline.render_intro(eff, {"name": "Grupo X", "spoken_name": "galera do X"}) == "🎙️ Papo do Dia do galera do X!"
+
+
+def test_pronunciations():
+    from app.voice import apply_pronunciations
+    assert apply_pronunciations("O Jool chegou, jool!", "Jool = Djul\nxx") == "O Djul chegou, Djul!"
+    assert apply_pronunciations("Joolian", "Jool = Djul") == "Joolian"
+
+
+def test_verify_script_fallbacks(monkeypatch):
+    s = main.S
+    sc = script_writer.Script([Turn("A", "x", f"fala {i}") for i in range(8)])
+    sc.memory = "m"
+    monkeypatch.setattr(script_writer, "_generate", lambda *a, **k: '{"turns":[{"speaker":"A","text":"só uma"}]}')
+    assert script_writer.verify_script(sc, "t", s) is sc  # cortou demais: mantém o original
+    def boom(*a, **k): raise RuntimeError("x")
+    monkeypatch.setattr(script_writer, "_generate", boom)
+    assert script_writer.verify_script(sc, "t", s) is sc
+    ok = '{"turns":[' + ",".join('{"speaker":"%s","text":"corrigida %d"}' % (s.host_a, i) for i in range(8)) + '],"memory":""}'
+    monkeypatch.setattr(script_writer, "_generate", lambda *a, **k: ok)
+    out = script_writer.verify_script(sc, "t", s)
+    assert out[0].text == "corrigida 0" and out.memory == "m"
