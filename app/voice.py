@@ -81,7 +81,7 @@ def _gemini_chunk(s: Settings, turns: list[Turn]) -> bytes:
     from google.genai import types
 
     # a voz do Gemini só existe na API v1beta
-    client = genai.Client(api_key=s.gemini_api_key, http_options=types.HttpOptions(api_version="v1beta", timeout=180_000))
+    client = genai.Client(api_key=s.gemini_api_key, http_options=types.HttpOptions(api_version="v1beta", timeout=90_000))
     models = list(dict.fromkeys([*_good_model, s.tts_model, *_TTS_FALLBACKS]))
     last: Exception | None = None
     for model in models:
@@ -109,6 +109,14 @@ def _edge_turn(s: Settings, turn: Turn, out_path: Path) -> None:
     asyncio.run(go())
 
 
+def _gemini_blocked(err: Exception | None) -> bool:
+    """Cota esgotada, limite ou tempo estourado: tentar de novo só atrasa; cai logo na voz de reserva."""
+    if err is None:
+        return False
+    t = f"{type(err).__name__} {err}".lower()
+    return any(k in t for k in ("429", "resource_exhausted", "quota", "timeout", "timed out", "deadline"))
+
+
 def _with_gemini(s: Settings, turns: list[Turn], work: Path) -> Segments:
     wavs = Segments()
     wavs.sfx_before = []
@@ -117,6 +125,8 @@ def _with_gemini(s: Settings, turns: list[Turn], work: Path) -> Segments:
         log.info("voz Gemini: bloco %d de %d", i + 1, len(parts))
         last: Exception | None = None
         for attempt in range(2):
+            if _gemini_blocked(last):
+                break
             try:
                 raw = _gemini_chunk(s, chunk)
                 src = work / f"g{i}.raw"

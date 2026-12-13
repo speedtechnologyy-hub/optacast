@@ -653,3 +653,16 @@ def test_orphan_episode_shown_as_error_and_cleaned():
     assert main.db.fail_orphans() >= 1
     assert main.db.get_episode(ep)["status"] == "erro"
     assert client.delete(f"/api/episodes/{ep}").status_code == 200
+
+
+def test_gemini_quota_fails_fast(monkeypatch, tmp_path):
+    calls = []
+    def quota(s, turns):
+        calls.append(1)
+        raise RuntimeError("429 RESOURCE_EXHAUSTED quota")
+    monkeypatch.setattr(voice, "_gemini_chunk", quota)
+    monkeypatch.setattr(voice.time, "sleep", lambda x: None)
+    import pytest
+    with pytest.raises(RuntimeError):
+        voice._with_gemini(main.S, [Turn("A", "x", "oi")], tmp_path)
+    assert len(calls) == 1  # cota esgotada: não insiste
