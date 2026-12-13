@@ -2,6 +2,7 @@
 import json
 import logging
 import re
+import time
 from dataclasses import dataclass
 
 from google import genai
@@ -24,11 +25,12 @@ class Script(list):
     """Lista de falas, com a "memória" do episódio (assuntos e piadas) para os próximos."""
 
     memory: str = ""
+    summary: str = ""
 
 
 PROMPT = """Você escreve o roteiro de um podcast diário em português do Brasil que resume as últimas 24 horas de um grupo de WhatsApp chamado "{group}".
 
-Apresentadores (exatamente estes nomes): {a} e {b}. Eles são parceiros de estúdio, animados e descontraídos, como numa conversa de verdade.
+Apresentadores (exatamente estes nomes): {a} e {b}. Eles são parceiros de estúdio, como numa conversa de verdade. {tone_block}
 
 ESTRUTURA OBRIGATÓRIA do episódio (siga esta ordem):
 1. ABERTURA ({a}): "{greeting}, galera do {group}!" e boas-vindas a mais um episódio do podcast "{podcast}", que traz o resumo das últimas 24 horas.
@@ -53,16 +55,29 @@ Regras:
 
 DADOS do dia (use exatamente):
 {facts}
-{weekly_block}{memory_block}
+{weekly_block}{memory_block}{summary_block}
 Marque com "transition": true a PRIMEIRA fala de cada parte nova (destaques, restante, fechamento); nas demais use false.
 Ao final, escreva em "memory" 1 a 3 linhas curtas com os assuntos e piadas deste dia que valem ser lembrados nos próximos episódios (sem dados pessoais sensíveis).
 
 Responda SOMENTE com JSON neste formato:
-{{"turns":[{{"speaker":"{a}","style":"animado","transition":false,"text":"..."}},{{"speaker":"{b}","style":"curioso","transition":false,"text":"..."}}],"memory":"..."}}
+{{"turns":[{{"speaker":"{a}","style":"animado","transition":false,"text":"..."}},{{"speaker":"{b}","style":"curioso","transition":false,"text":"..."}}],"memory":"..."{summary_schema}}}
 
 Transcrição do dia (hora, quem falou: mensagem):
 {transcript}
 """
+
+
+TONES = {
+    "zoeira": "Tom: bem-humorado, com zoeira leve e provocações carinhosas entre eles e sobre os assuntos.",
+    "serio": "Tom: sério e objetivo, com pouquíssima brincadeira.",
+    "informativo": "Tom: informativo e direto, como um jornal falado, sem piadas em excesso.",
+}
+
+
+SUMMARY_BLOCK = (
+    '\nEm "summary", escreva 4 a 6 tópicos curtos (um por linha, começando com "• ") com os principais '
+    "assuntos do dia, citando nomes. Sem dados pessoais sensíveis, links ou telefones.\n"
+)
 
 
 def greeting_for(hour: int) -> str:
@@ -122,7 +137,58 @@ def _parse(raw: str, s: Settings) -> Script:
         raise ValueError("roteiro curto demais")
     if isinstance(data, dict):
         turns.memory = " ".join(str(data.get("memory", "")).split())[:600]
+        turns.summary = "\n".join(
+            ln.strip() for ln in str(data.get("summary", "")).splitlines() if ln.strip()
+        )[:1500]
     return turns
+
+
+def _generate(s: Settings, prompt: str, json_mode: bool = False) -> str:
+    client = genai.Client(api_key=s.gemini_api_key)
+    cfg = types.GenerateContentConfig(
+        response_mime_type="application/json" if json_mode else None, temperature=1.0 if json_mode else 0.3
+    )
+    return client.models.generate_content(model=s.text_model, contents=prompt, config=cfg).text or ""
+
+
+BLOCK_PROMPT = """Resuma este trecho de uma conversa de grupo de WhatsApp em notas para um podcast.
+Para cada assunto: quem levantou, quem respondeu ou propôs solução, detalhes concretos (nomes, números,
+ferramentas, datas), decisões e as melhores frases curtas (com o autor) e piadas. Ignore papo irrelevante.
+Linhas "[áudio] ..." são transcrições e "[imagem: ...]" são fotos. Nada de dados pessoais sensíveis,
+links ou telefones. Responda em português com tópicos curtos, no máximo 1800 caracteres.
+
+Trecho:
+{block}
+"""
+
+
+def split_blocks(transcript: str, size: int = 18_000) -> list[str]:
+    blocks, cur, n = [], [], 0
+    for line in transcript.split("\n"):
+        if cur and n + len(line) > size:
+            blocks.append("\n".join(cur))
+            cur, n = [], 0
+        cur.append(line)
+        n += len(line) + 1
+    if cur:
+        blocks.append("\n".join(cur))
+    return blocks
+
+
+def condense(transcript: str, s: Settings) -> str:
+    """Dia muito movimentado: vira notas por bloco de horário, mantendo quem disse o quê."""
+    out = []
+    for i, block in enumerate(split_blocks(transcript), 1):
+        note = ""
+        for attempt in range(2):
+            try:
+                note = _generate(s, BLOCK_PROMPT.format(block=block)).strip()
+                break
+            except Exception as e:  # noqa: BLE001
+                log.warning("bloco %d, tentativa %d falhou: %s", i, attempt + 1, e)
+                time.sleep(2)
+        out.append(f"--- Bloco {i} (notas) ---\n{note or block[:3000]}")
+    return "\n".join(out)
 
 
 def write_script(
@@ -130,25 +196,25 @@ def write_script(
     memory: list[str] | None = None, weekly: dict | None = None,
 ) -> Script:
     words = int(min(750, max(300, len(transcript) / 4)))
+    if len(transcript) > s.map_threshold:
+        transcript = (
+            "(Dia muito movimentado: abaixo estão NOTAS por bloco de horário, não as mensagens "
+            "originais. Os números de mensagens e rankings estão em DADOS.)\n" + condense(transcript, s)
+        )
     stats = stats or {"total": 0, "ranking": []}
     prompt = PROMPT.format(
         a=s.host_a, b=s.host_b, podcast=s.podcast_name, words=words, transcript=transcript,
         group=group_name or "grupo", greeting=greeting_for(hour), top_title=s.top_title,
         sign_off=s.sign_off, facts=build_facts(stats, s.top_title),
         weekly_block=build_weekly(weekly), memory_block=build_memory(memory),
+        tone_block=TONES.get(s.tone, "Tom: animado e descontraído, equilibrado."),
+        summary_block=SUMMARY_BLOCK if s.text_summary else "",
+        summary_schema=',"summary":"..."' if s.text_summary else "",
     )
-    client = genai.Client(api_key=s.gemini_api_key)
     last_err: Exception | None = None
     for attempt in range(3):
         try:
-            resp = client.models.generate_content(
-                model=s.text_model,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json", temperature=1.0
-                ),
-            )
-            return _parse(resp.text or "", s)
+            return _parse(_generate(s, prompt, json_mode=True), s)
         except Exception as e:  # noqa: BLE001
             last_err = e
             log.warning("roteiro: tentativa %d falhou: %s", attempt + 1, e)

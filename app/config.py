@@ -36,6 +36,9 @@ class Settings:
     data_dir: Path
     assets_dir: Path
     public_url: str
+    tone: str
+    text_summary: bool
+    map_threshold: int
     top_title: str
     media_ai: bool
     media_max_per_day: int
@@ -85,6 +88,9 @@ def get_settings() -> Settings:
         alert_number=re.sub(r"\D", "", _env("ALERT_NUMBER", "")),
         weekly_day=int(_env("WEEKLY_DAY", "6")),
         public_url=_env("PUBLIC_URL", ""),
+        tone=_env("TONE", ""),
+        text_summary=False,  # por grupo, no painel
+        map_threshold=int(_env("MAP_THRESHOLD", "30000")),
         top_title=_env("TOP_TITLE", "Mestre da Escrita"),
         sign_off=_env("SIGN_OFF", "E bora pra cima!"),
         bg_music=_env("BG_MUSIC", "1").strip().lower() not in ("0", "false", "nao", "não", "off"),

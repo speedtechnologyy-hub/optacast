@@ -21,7 +21,8 @@ from . import auth, media, pipeline, public
 from .config import get_settings
 from .db import DB
 from .evolution import Evolution
-from .schedule import is_due
+from .script_writer import TONES
+from .schedule import is_due, skipped_today
 from .webhook import parse_event
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -213,6 +214,7 @@ def status():
         since = db.last_sent_window_end(g["jid"]) or int(time.time()) - 24 * 3600
         groups.append({
             "jid": g["jid"], "name": g["name"] or g["jid"], "time": _fmt_time(g),
+            "paused": skipped_today(g, datetime.now(ZoneInfo(S.tz))),
             "pending": db.count_messages_since(g["jid"], since),
             "running": pipeline.is_running(g["jid"]),
         })
@@ -257,6 +259,9 @@ def _view(jid: str, name: str, size, g: dict | None) -> dict:
         "host_a_voice": g.get("host_a_voice", ""), "host_b_name": g.get("host_b_name", ""),
         "host_b_voice": g.get("host_b_voice", ""), "intro_text": g.get("intro_text", ""),
         "running": pipeline.is_running(jid), "feed_token": g.get("feed_token", ""),
+        "skip_days": [int(x) for x in str(g.get("skip_days") or "").split(",") if x.strip().isdigit()],
+        "paused_today": bool(g) and skipped_today({"skip_date": g.get("skip_date", "")}, datetime.now(ZoneInfo(S.tz))),
+        "tone": g.get("tone", ""), "text_summary": bool(g.get("text_summary")),
     }
 
 
@@ -305,6 +310,20 @@ def _clean(body: dict) -> dict:
             if len(v) > n:
                 raise HTTPException(400, f"Texto muito grande em {k}")
             out[k] = v
+    if "skip_days" in body:
+        days = body["skip_days"]
+        if not isinstance(days, list) or any(not isinstance(d, int) or not 0 <= d <= 6 for d in days):
+            raise HTTPException(400, "Dias inválidos")
+        out["skip_days"] = ",".join(str(d) for d in sorted(set(days)))
+    if "tone" in body:
+        tone = str(body["tone"]).strip()
+        if tone and tone not in TONES:
+            raise HTTPException(400, "Tom inválido")
+        out["tone"] = tone
+    if "text_summary" in body:
+        out["text_summary"] = 1 if body["text_summary"] else 0
+    if "pause_today" in body:
+        out["skip_date"] = datetime.now(ZoneInfo(S.tz)).strftime("%Y-%m-%d") if body["pause_today"] else ""
     for k in ("host_a_voice", "host_b_voice"):
         if k in body:
             v = str(body[k]).strip()

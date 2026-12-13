@@ -90,11 +90,23 @@ def fake_turns(transcript, s, *a, **k):
     return [Turn("Caio", "animado", "Fala galera! <laugh>"), Turn("Bia", "curiosa", "O que rolou hoje?")]
 
 
+_prev = [0]
+_final = [("gerado", "erro")]
+
+
+def run(send):
+    """Dispara a geração e lembra qual era o último episódio, para esperar pelo NOVO."""
+    eps = client.get("/api/episodes").json()
+    _prev[0] = eps[0]["id"] if eps else 0
+    _final[0] = ("enviado", "erro") if send else ("gerado", "erro")
+    return client.post(f"/api/groups/{JID}/run?send={'true' if send else 'false'}")
+
+
 def wait_done(timeout=15):
     end = time.time() + timeout
     while time.time() < end:
         eps = client.get("/api/episodes").json()
-        if eps and eps[0]["status"] != "gerando":
+        if eps and eps[0]["id"] > _prev[0] and eps[0]["status"] in _final[0]:
             return eps
         time.sleep(0.2)
     raise AssertionError("episódio não terminou")
@@ -107,13 +119,13 @@ def test_generate_listen_then_send(monkeypatch):
     monkeypatch.setattr(voice, "_gemini_chunk", fake_chunk)
 
     assert client.post("/api/groups/nao@g.us/run").status_code == 404
-    assert client.post(f"/api/groups/{JID}/run?send=false").status_code == 200
+    assert run(False).status_code == 200
     eps = wait_done()
     assert eps[0]["status"] == "gerado" and eps[0]["sent"] is False and eps[0]["audio"]
     assert client.get(eps[0]["audio"]).headers["content-type"] == "audio/mpeg"
     assert fake.sent == []  # teste não manda nada no grupo
 
-    assert client.post(f"/api/groups/{JID}/run?send=true").status_code == 200
+    assert run(True).status_code == 200
     time.sleep(0.3)
     eps = wait_done()
     assert eps[0]["status"] == "enviado" and eps[0]["sent"] is True
@@ -134,13 +146,13 @@ def test_fallback_to_edge_and_error(monkeypatch):
     monkeypatch.setattr(voice.time, "sleep", lambda s: None)
     monkeypatch.setattr(voice, "_gemini_chunk", boom)
     monkeypatch.setattr(voice, "_edge_turn", fake_edge)
-    client.post(f"/api/groups/{JID}/run?send=false")
+    run(False)
     time.sleep(0.3)
     assert wait_done()[0]["engine"] == "edge"
     # falha total vira episódio com erro, sem derrubar nada
     def bad(t, s, *a, **k): raise RuntimeError("sem roteiro")
     monkeypatch.setattr(script_writer, "write_script", bad)
-    client.post(f"/api/groups/{JID}/run?send=false")
+    run(False)
     time.sleep(0.3)
     top = wait_done()[0]
     assert top["status"] == "erro" and "sem roteiro" in top["error"]
@@ -223,11 +235,11 @@ def test_memory_saved_only_after_send_and_reused(monkeypatch):
         return sc
     monkeypatch.setattr(script_writer, "write_script", spy)
     monkeypatch.setattr(voice, "_gemini_chunk", lambda s, t: (tone(main.S.data_dir / "t.wav"), (main.S.data_dir / "t.wav").read_bytes())[1])
-    client.post(f"/api/groups/{JID}/run?send=false"); time.sleep(0.3); wait_done()
+    run(False); time.sleep(0.3); wait_done()
     assert main.db.recent_memory(JID) == []  # teste não grava memória
-    client.post(f"/api/groups/{JID}/run?send=true"); time.sleep(0.3); wait_done()
+    run(True); time.sleep(0.3); wait_done()
     assert main.db.recent_memory(JID) == ["o Beto jura que o café é melhor que o chá"]
-    client.post(f"/api/groups/{JID}/run?send=false"); time.sleep(0.3); wait_done()
+    run(False); time.sleep(0.3); wait_done()
     assert seen[-1] == ["o Beto jura que o café é melhor que o chá"]  # chegou ao roteiro
 
 
@@ -342,3 +354,108 @@ def test_transition_effect_and_loudness(tmp_path):
     assert (tmp_path / "w2" / "sfx.wav").exists() and not (tmp_path / "w1" / "sfx.wav").exists()
     assert dur(tmp_path / "w2" / "full.wav") > dur(tmp_path / "w1" / "full.wav") + 1.0  # 2 efeitos a mais
     assert (tmp_path / "w2" / "ep.ogg").stat().st_size > 0 and (tmp_path / "w2" / "ep.mp3").stat().st_size > 0
+
+
+# ======================================================================
+# Controles por grupo (pausa, dias, tom, resumo em texto) e dias movimentados
+# ======================================================================
+def test_group_controls_and_schedule():
+    r = client.put(f"/api/groups/{JID}", json={"skip_days": [5, 6], "tone": "zoeira", "text_summary": True})
+    assert r.status_code == 200
+    v = r.json()
+    assert v["skip_days"] == [5, 6] and v["tone"] == "zoeira" and v["text_summary"] is True
+    assert client.put(f"/api/groups/{JID}", json={"tone": "bravo"}).status_code == 400
+    assert client.put(f"/api/groups/{JID}", json={"skip_days": [9]}).status_code == 400
+    assert client.put(f"/api/groups/{JID}", json={"skip_days": "x"}).status_code == 400
+    # agenda: sábado (5) não roda, segunda (0) roda
+    g = main.db.get_group(JID)
+    sat, mon = datetime(2026, 12, 12, 18, 50), datetime(2026, 12, 14, 18, 50)
+    g = {**g, "enabled": 1, "post_hour": 18, "post_minute": 45, "last_auto_date": ""}
+    assert not schedule.is_due(g, sat) and schedule.is_due(g, mon)
+    # pausar só hoje
+    assert client.put(f"/api/groups/{JID}", json={"pause_today": True}).json()["paused_today"] is True
+    st = client.get("/api/status").json()
+    assert st["groups"][0]["paused"] is True
+    assert client.put(f"/api/groups/{JID}", json={"pause_today": False}).json()["paused_today"] is False
+    day = main.db.get_group(JID)
+    assert not schedule.is_due({**g, "skip_date": mon.strftime("%Y-%m-%d")}, mon)
+    assert day["tone"] == "zoeira"
+
+
+def test_tone_and_text_summary_reach_prompt_and_group(monkeypatch):
+    captured = {}
+    def fake_generate(s, prompt, json_mode=False):
+        captured["prompt"] = prompt
+        return ('{"turns":[{"speaker":"Caio","style":"x","text":"Fala"},{"speaker":"Bia","style":"y","text":"Oi"}],'
+                '"memory":"m","summary":"• Churrasco sábado\\n• Café vs chá"}')
+    monkeypatch.setattr(script_writer, "_generate", fake_generate)
+    monkeypatch.setattr(voice, "_gemini_chunk", lambda s, t: (tone(main.S.data_dir / "t.wav"), (main.S.data_dir / "t.wav").read_bytes())[1])
+    fake.sent.clear()
+    assert run(True).status_code == 200
+    time.sleep(0.3)
+    eps = wait_done()
+    assert eps[0]["status"] == "enviado"
+    assert "zoeira leve" in captured["prompt"] and '"summary"' in captured["prompt"]
+    kinds = [k for k, *_ in fake.sent]
+    assert kinds == ["text", "audio", "text"]
+    assert fake.sent[-1][2].startswith("📝 *Resumo do dia*") and "Churrasco sábado" in fake.sent[-1][2]
+    # sem a opção ligada, nada de resumo em texto e nada de "summary" no prompt
+    client.put(f"/api/groups/{JID}", json={"text_summary": False, "tone": ""})
+    fake.sent.clear()
+    run(True); time.sleep(0.3); wait_done()
+    assert [k for k, *_ in fake.sent] == ["text", "audio"] and '"summary"' not in captured["prompt"]
+
+
+def test_busy_day_is_condensed_in_blocks(monkeypatch):
+    calls, expect_notes = [], [True]
+    def fake_generate(s, prompt, json_mode=False):
+        calls.append(json_mode)
+        if json_mode:
+            assert ("NOTAS por bloco" in prompt and "--- Bloco 1 (notas)" in prompt) == expect_notes[0]
+            return '{"turns":[{"speaker":"Caio","style":"x","text":"Fala"},{"speaker":"Bia","style":"y","text":"Oi"}],"memory":""}'
+        if "BLOCO-QUEBRADO" in prompt:
+            raise RuntimeError("cota")
+        return "• Ana perguntou do Docker e o Beto respondeu"
+    monkeypatch.setattr(script_writer, "_generate", fake_generate)
+    monkeypatch.setattr(script_writer.time, "sleep", lambda x: None)
+    lines = [f"[10:{i % 60:02d}] Ana: mensagem número {i} " + "x" * 80 for i in range(900)]
+    transcript = "\n".join(lines)
+    assert len(transcript) > main.S.map_threshold
+    blocks = script_writer.split_blocks(transcript)
+    assert len(blocks) >= 4 and all(len(b) <= 18_200 for b in blocks)
+    assert "\n".join(blocks) == transcript  # nada se perde na divisão
+    out = script_writer.write_script(transcript, main.S, "Grupo", {"total": 900, "ranking": [("Ana", 900)]})
+    assert len(out) == 2 and calls.count(False) == len(blocks) and calls[-1] is True
+    # um bloco que falha cai para o texto original truncado, sem derrubar o episódio
+    calls.clear()
+    bad = transcript.replace("número 5 ", "número BLOCO-QUEBRADO ", 1)
+    note = script_writer.condense(bad, main.S)
+    assert "BLOCO-QUEBRADO" in note and "Ana perguntou do Docker" in note
+    # dia pequeno não faz chamadas extras
+    calls.clear(); expect_notes[0] = False
+    script_writer.write_script("[10:00] Ana: oi", main.S, "G", None)
+    assert calls == [True]
+
+
+def test_every_import_is_in_requirements():
+    """Evita o erro "No module named ..." na VPS: tudo que o código importa precisa estar no requirements."""
+    import ast
+    import re
+    import sys
+
+    root = Path(__file__).resolve().parent.parent
+    reqs = {re.split(r"[<>=!\[ ]", ln.strip(), 1)[0].lower().replace("_", "-")
+            for ln in (root / "requirements.txt").read_text().splitlines() if ln.strip() and not ln.startswith("#")}
+    alias = {"google": "google-genai", "edge_tts": "edge-tts"}
+    missing = set()
+    for f in (root / "app").glob("*.py"):
+        for node in ast.walk(ast.parse(f.read_text())):
+            names = [a.name for a in node.names] if isinstance(node, ast.Import) else (
+                [node.module] if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module else [])
+            for n in names:
+                top = n.split(".")[0]
+                if top in sys.stdlib_module_names or top == "app":
+                    continue
+                if alias.get(top, top).lower().replace("_", "-") not in reqs:
+                    missing.add(top)
+    assert not missing, f"faltam no requirements.txt: {missing}"

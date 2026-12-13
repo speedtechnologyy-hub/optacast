@@ -141,7 +141,7 @@ async function dash(){
     </div>
     <div class="card"><h3 style="margin:0 0 6px">Grupos monitorados</h3>
     ${s.groups.map(g=>`<div class="row"><div class="grow"><div class="name">${esc(g.name)}</div>
-      <div class="muted">Próximo episódio às ${g.time} · ${g.pending} mensagens guardadas${g.pending<s.min_messages?` (mínimo ${s.min_messages})`:""}</div></div>
+      <div class="muted">${g.paused?"Pausado hoje":"Próximo episódio às "+g.time} · ${g.pending} mensagens guardadas${g.pending<s.min_messages?` (mínimo ${s.min_messages})`:""}</div></div>
       ${g.running?'<span class="chip warn">Gerando…</span>':""}</div>`).join("")||'<p class="muted">Nada por aqui ainda.</p>'}</div>
     ${act.map(activityCard).join("")}`;
   };
@@ -175,7 +175,7 @@ function drawGroups(){
   <div class="toolbar"><input type="text" id="gq" placeholder="Buscar grupo…" value="${esc(window._q||"")}" style="flex:1;min-width:200px"><button class="btn sec" id="gr">Atualizar lista</button></div>
   <div class="card">${list.map(g=>`<div class="row" data-j="${esc(g.jid)}">
      <label class="sw"><input type="checkbox" ${g.enabled?"checked":""} data-t="${esc(g.jid)}"><span></span></label>
-     <div class="grow"><div class="name">${esc(g.name)}</div><div class="muted">${g.size?g.size+" participantes · ":""}${g.enabled?"Episódio diário às "+g.time:"Desligado"}</div></div>
+     <div class="grow"><div class="name">${esc(g.name)}</div><div class="muted">${g.size?g.size+" participantes · ":""}${g.enabled?(g.paused_today?"Pausado hoje":"Episódio diário às "+g.time):"Desligado"}</div></div>
      ${g.running?'<span class="chip warn">Gerando…</span>':""}
      <button class="btn sec sm" data-c="${esc(g.jid)}">Configurar</button></div>`).join("")||'<p class="muted">Nenhum grupo encontrado.</p>'}</div>`;
   $("#gq").oninput=e=>{window._q=e.target.value;const p=e.target.selectionStart;drawGroups();const i=$("#gq");i.focus();i.setSelectionRange(p,p)};
@@ -198,22 +198,30 @@ function openGroup(jid){
    <div class="two"><div class="f"><label>Apresentador 2</label><input type="text" id="m_bn" value="${esc(g.host_b_name)}" placeholder="${esc(df.host_b_name)}"></div>
    <div class="f"><label>Voz do apresentador 2</label><select id="m_bv">${opts(g.host_b_voice,df.host_b_voice)}</select></div></div>
    <div class="f"><label>Texto que vai junto do áudio (use {podcast} para o nome)</label><textarea id="m_it" placeholder="${esc(df.intro_text)}">${esc(g.intro_text)}</textarea></div>
+   <div class="two"><div class="f"><label>Tom do episódio</label><select id="m_tone">
+     ${[["","Padrão (animado)"],["zoeira","Zoeira"],["serio","Sério"],["informativo","Informativo"]].map(([v,l])=>`<option value="${v}" ${g.tone===v?"selected":""}>${l}</option>`).join("")}</select></div>
+   <div class="f"><label>Resumo em texto</label><label style="display:flex;gap:8px;align-items:center;margin-top:9px;color:var(--ink);font-size:14px"><input type="checkbox" id="m_ts" ${g.text_summary?"checked":""}> Mandar junto com o áudio</label></div></div>
+   <div class="f"><label>Dias sem episódio</label><div id="m_days" style="display:flex;gap:6px;flex-wrap:wrap">
+     ${["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"].map((n,i)=>`<label class="chip" style="cursor:pointer;display:inline-flex;gap:5px;align-items:center"><input type="checkbox" value="${i}" ${(g.skip_days||[]).includes(i)?"checked":""}>${n}</label>`).join("")}</div></div>
    ${g.enabled?`<div class="f"><label>Feed RSS privado (para ouvir no app de podcast)</label>
    <div style="display:flex;gap:8px"><input type="text" id="m_feed" readonly value="${g.feed_token?esc(location.origin+"/feed/"+g.feed_token+".xml"):""}" placeholder="Clique em Gerar link">
    <button class="btn sec sm" id="m_feedbtn" style="flex:none">${g.feed_token?"Copiar":"Gerar link"}</button></div></div>`:""}
    <div class="actions"><button class="btn" id="m_save">Salvar</button>
+   ${g.enabled?`<button class="btn sec" id="m_pause">${g.paused_today?"Retomar hoje":"Pausar hoje"}</button>`:""}
    <button class="btn sec" id="m_test" ${g.enabled?"":"disabled"}>Gerar para ouvir (não envia)</button>
    <button class="btn sec" id="m_send" ${g.enabled?"":"disabled"}>Gerar e enviar agora</button>
    <button class="ghost" id="m_x" style="flex:none">Fechar</button></div>
    ${g.enabled?"":'<p class="muted">Ligue o grupo na lista para poder gerar episódios.</p>'}</div>`;
   const close=()=>{m.classList.add("hidden");m.innerHTML=""};
   $("#m_x").onclick=close;m.onclick=e=>{if(e.target===m)close()};
-  const body=()=>({name:g.name,time:$("#m_time").value,podcast_name:$("#m_pn").value,host_a_name:$("#m_an").value,host_a_voice:$("#m_av").value,host_b_name:$("#m_bn").value,host_b_voice:$("#m_bv").value,intro_text:$("#m_it").value});
+  const body=()=>({name:g.name,time:$("#m_time").value,podcast_name:$("#m_pn").value,host_a_name:$("#m_an").value,host_a_voice:$("#m_av").value,host_b_name:$("#m_bn").value,host_b_voice:$("#m_bv").value,intro_text:$("#m_it").value,tone:$("#m_tone").value,text_summary:$("#m_ts").checked,skip_days:[...document.querySelectorAll("#m_days input:checked")].map(i=>+i.value)});
   const save=async()=>{const r=await api("/api/groups/"+encodeURIComponent(jid),{method:"PUT",body:body()});Object.assign(g,r)};
   $("#m_save").onclick=async()=>{try{await save();toast("Salvo");close();drawGroups()}catch(e){toast(e.message)}};
   const run=send=>async()=>{try{await save();await api("/api/groups/"+encodeURIComponent(jid)+"/run?send="+send,{method:"POST"});
     toast(send?"Gerando e enviando… acompanhe no Histórico":"Gerando… o áudio aparece no Histórico");close();go("history")}catch(e){toast(e.message)}};
   $("#m_test").onclick=run(false);$("#m_send").onclick=run(true);
+  const pb=$("#m_pause");if(pb)pb.onclick=async()=>{try{const r=await api("/api/groups/"+encodeURIComponent(jid),{method:"PUT",body:{pause_today:!g.paused_today}});
+    Object.assign(g,r);pb.textContent=g.paused_today?"Retomar hoje":"Pausar hoje";toast(g.paused_today?"Sem episódio hoje neste grupo":"Episódio de hoje liberado");drawGroups()}catch(e){toast(e.message)}};
   const fb=$("#m_feedbtn");if(fb)fb.onclick=async()=>{try{
     if(!g.feed_token){const r=await api("/api/groups/"+encodeURIComponent(jid)+"/feed",{method:"POST"});g.feed_token=r.token;
       $("#m_feed").value=location.origin+"/feed/"+r.token+".xml";fb.textContent="Copiar";return}

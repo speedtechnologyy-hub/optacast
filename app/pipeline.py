@@ -16,7 +16,7 @@ from .db import DB
 from .evolution import Evolution
 
 log = logging.getLogger("pipeline")
-MAX_TRANSCRIPT = 60_000
+MAX_TRANSCRIPT = 400_000
 _running: set[str] = set()
 _running_lock = threading.Lock()
 
@@ -34,6 +34,8 @@ def effective_settings(s: Settings, g: dict) -> Settings:
     ):
         if g.get(key):
             over[field] = g[key]
+    over["tone"] = g.get("tone") or s.tone
+    over["text_summary"] = bool(g.get("text_summary"))
     return dataclasses.replace(s, **over)
 
 
@@ -132,7 +134,8 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
         out_dir.mkdir(parents=True, exist_ok=True)
         (out_dir / "roteiro.json").write_text(
             json.dumps(
-                {"turns": [t.__dict__ for t in turns], "memory": getattr(turns, "memory", "")},
+                {"turns": [t.__dict__ for t in turns], "memory": getattr(turns, "memory", ""),
+                 "summary": getattr(turns, "summary", "")},
                 ensure_ascii=False, indent=2),
             encoding="utf-8")
         wavs, engine = voice.synthesize(turns, eff, work)
@@ -175,11 +178,20 @@ def send_episode(s: Settings, db: DB, evo: Evolution, ep_id: int) -> None:
             db.ignore_message(mid, jid)
     db.update_episode(ep_id, status="enviado", sent=1, error="")
     db.purge_messages_older_than(ep["window_end"] - s.retention_days * 24 * 3600)
-    try:  # só episódios realmente enviados entram na memória dos próximos
+    try:
         data = json.loads((ogg.parent / "roteiro.json").read_text(encoding="utf-8"))
-        db.add_memory(jid, data.get("memory", "") if isinstance(data, dict) else "")
     except (OSError, ValueError):
-        pass
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    if eff.text_summary and data.get("summary"):  # falhar aqui não desfaz o envio do áudio
+        try:
+            sid = evo.send_text(jid, "📝 *Resumo do dia*\n" + data["summary"])
+            if sid:
+                db.ignore_message(sid, jid)
+        except Exception:  # noqa: BLE001
+            log.exception("não consegui mandar o resumo em texto")
+    db.add_memory(jid, data.get("memory", ""))  # só episódios realmente enviados entram na memória
 
 
 def cleanup_old_episodes(s: Settings, db: DB) -> None:

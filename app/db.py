@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 GROUP_COLUMNS = (
     "enabled", "post_hour", "post_minute", "podcast_name", "host_a_name",
     "host_a_voice", "host_b_name", "host_b_voice", "intro_text",
+    "skip_days", "skip_date", "tone", "text_summary",
 )
 
 
@@ -61,10 +62,14 @@ class DB:
                 CREATE INDEX IF NOT EXISTS idx_mem ON memory(group_jid, created_at);
                 """
             )
-            if version < 3:  # só acrescenta colunas: nada do que já existe é perdido
+            if version < 4:  # só acrescenta colunas: nada do que já existe é perdido
                 for stmt in (
                     "ALTER TABLE episodes ADD COLUMN share_token TEXT NOT NULL DEFAULT ''",
                     "ALTER TABLE groups ADD COLUMN feed_token TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE groups ADD COLUMN skip_days TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE groups ADD COLUMN skip_date TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE groups ADD COLUMN tone TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE groups ADD COLUMN text_summary INTEGER NOT NULL DEFAULT 0",
                 ):
                     try:
                         self._c.execute(stmt)
@@ -74,7 +79,7 @@ class DB:
                 self._c.execute(
                     "UPDATE episodes SET share_token=? WHERE id=?", (secrets.token_urlsafe(12), r["id"])
                 )
-            self._c.execute("PRAGMA user_version=3")
+            self._c.execute("PRAGMA user_version=4")
             self._c.commit()
 
     # ---------- mensagens ----------

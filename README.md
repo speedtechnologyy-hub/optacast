@@ -51,6 +51,11 @@ Os dados (mensagens, episódios, configurações) ficam na pasta `data/` e não 
 - Vinheta e música de fundo: já vêm prontas (geradas por código). Para usar as suas, coloque `intro.mp3`, `outro.mp3` e/ou `fundo.mp3` na pasta `assets/` e atualize. `BG_MUSIC=0` desliga o fundo e `BG_VOLUME` ajusta o volume.
 - Os episódios ficam 14 dias no histórico (`EPISODE_RETENTION_DAYS`).
 
+## Controles por grupo
+
+Em **Grupos → Configurar**: tom do episódio (zoeira, sério, informativo), dias da semana sem episódio, "Pausar hoje" e a opção de mandar um **resumo em texto** junto com o áudio.
+Em dias muito movimentados (acima de `MAP_THRESHOLD` caracteres, padrão 30000) o dia é resumido em blocos antes de montar o episódio, para não ficar superficial.
+
 ## Recursos do episódio
 
 - **Placar e prêmios:** total de mensagens, "Mestre da Escrita" (`TOP_TITLE`) e prêmios extras (Rei dos Áudios, Romancista, Coruja) calculados em código.
