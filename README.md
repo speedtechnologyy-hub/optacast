@@ -53,7 +53,7 @@ Os dados (mensagens, episódios, configurações) ficam na pasta `data/` e não 
 
 ## Mais de um WhatsApp
 
-Na aba **WhatsApp** do painel, "Adicionar outro número" cria uma instância nova na Evolution (só a nova, as existentes não são mexidas), liga o webhook e mostra o QR code. Em **Grupos**, cada grupo fica ligado ao número que o listou, e há um filtro por número. Um mesmo grupo só pode ser ligado por um número. `INTERNAL_URL` (padrão `http://optacast:8000`) é o endereço que a Evolution usa para chamar o OptaCast.
+Na aba **WhatsApp** do painel, "Adicionar outro número" cria uma instância nova na Evolution (só a nova, as existentes não são mexidas), liga o webhook e mostra o QR code. Em **Grupos**, cada grupo fica ligado ao número que o listou, e o painel tem uma troca de número no topo do menu: Dashboard, Grupos e Histórico mostram só o número escolhido. Um mesmo grupo só pode ser ligado por um número. `INTERNAL_URL` (padrão `http://optacast:8000`) é o endereço que a Evolution usa para chamar o OptaCast.
 
 ## Controles por grupo
 

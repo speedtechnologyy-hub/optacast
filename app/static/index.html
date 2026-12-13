@@ -64,8 +64,11 @@ audio{width:100%;margin-top:8px;height:36px}
 .axis{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
 .rk{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:14px}.rk b{min-width:24px;text-align:right}
 .rk .tr{flex:1;height:8px;background:var(--soft);border-radius:99px;overflow:hidden}.rk .tr i{display:block;height:100%;background:var(--brand);border-radius:99px}
+.accts{display:flex;flex-direction:column;gap:6px;margin:0 0 14px}.accts small{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:0 4px}
+.accts button{text-align:left;padding:9px 12px;border-radius:10px;border:1.5px solid var(--line,#ddd);background:transparent;color:inherit;font:inherit;font-size:14px;cursor:pointer}
+.accts button.on{background:var(--soft);color:var(--brand);border-color:var(--brand);font-weight:600}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:12px;z-index:9;font-size:14px}
-@media(max-width:800px){.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;padding:10px;align-items:center}.logo{padding:0 8px 0 4px}nav{display:flex;gap:4px;flex-wrap:wrap;order:3;width:100%}nav button{padding:8px 10px;width:auto}nav button.on{box-shadow:none}.side-foot{margin:0 0 0 auto}main{padding:18px 14px 50px}.two{grid-template-columns:1fr}}
+@media(max-width:800px){.accts{flex-direction:row;flex-wrap:wrap;order:2;width:100%;margin:0}.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;padding:10px;align-items:center}.logo{padding:0 8px 0 4px}nav{display:flex;gap:4px;flex-wrap:wrap;order:3;width:100%}nav button{padding:8px 10px;width:auto}nav button.on{box-shadow:none}.side-foot{margin:0 0 0 auto}main{padding:18px 14px 50px}.two{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -81,6 +84,7 @@ audio{width:100%;margin-top:8px;height:36px}
 <div id="app" class="app hidden">
   <aside>
     <div class="logo"><i>🎙</i><div><b>OptaCast</b><small>Podcast do grupo</small></div></div>
+    <div id="acctbar" class="accts hidden"></div>
     <nav>
       <button data-p="dash" class="on">▦&nbsp; Dashboard</button>
       <button data-p="groups">👥&nbsp; Grupos</button>
@@ -96,7 +100,19 @@ audio{width:100%;margin-top:8px;height:36px}
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let page="dash",timer=null,groupsData=null;
+let page="dash",timer=null,groupsData=null,ACCTS=[],acc=localStorage.getItem("acc")||"";
+const q_=()=>acc?"account="+encodeURIComponent(acc):"";
+const qs=(path,extra="")=>{const p=[extra,q_()].filter(Boolean).join("&");return p?path+(path.includes("?")?"&":"?")+p:path};
+async function loadAccts(){
+  try{ACCTS=await api("/api/accounts")}catch(e){return}
+  if(!ACCTS.some(a=>a.instance===acc))acc=ACCTS[0]?ACCTS[0].instance:"";
+  const bar=$("#acctbar");
+  if(ACCTS.length<2){bar.classList.add("hidden");bar.innerHTML="";acc="";return}
+  if(!acc)acc=ACCTS[0].instance;
+  bar.classList.remove("hidden");
+  bar.innerHTML="<small>WhatsApp</small>"+ACCTS.map(a=>`<button data-i="${esc(a.instance)}" class="${a.instance===acc?"on":""}">📱 ${esc(a.label)}</button>`).join("");
+  bar.querySelectorAll("button").forEach(b=>b.onclick=()=>{acc=b.dataset.i;localStorage.setItem("acc",acc);window._q="";loadAccts();if(page!=="wa")go(page);else go("dash")});
+}
 
 async function api(path,opt={}){
   const r=await fetch(path,{credentials:"same-origin",headers:{"Content-Type":"application/json"},...opt,body:opt.body?JSON.stringify(opt.body):undefined});
@@ -108,7 +124,7 @@ async function api(path,opt={}){
 async function copyText(t){try{await navigator.clipboard.writeText(t)}catch(e){const i=document.createElement("input");i.value=t;document.body.appendChild(i);i.select();document.execCommand("copy");i.remove()}}
 function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3200)}
 function showLogin(){$("#app").classList.add("hidden");$("#login").classList.remove("hidden");clearInterval(timer)}
-function showApp(){$("#login").classList.add("hidden");$("#app").classList.remove("hidden");go(page)}
+function showApp(){$("#login").classList.add("hidden");$("#app").classList.remove("hidden");loadAccts().then(()=>go(page))}
 function fmtDate(ts){return new Date(ts*1000).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}
 const STATE={open:["Conectado",""],connecting:["Conectando…","warn"],close:["Desconectado","bad"],erro:["Sem resposta da Evolution","bad"]};
 function stateChip(s){const [t,c]=STATE[s]||[s,"warn"];return `<span class="chip ${c}">${esc(t)}</span>`}
@@ -129,18 +145,18 @@ function go(p){page=p;clearInterval(timer);
 async function dash(){
   const v=$("#view");
   const draw=async()=>{
-    const [s,act]=await Promise.all([api("/api/status"),api("/api/activity").catch(()=>[])]);
-    v.innerHTML=`<h1>Dashboard</h1><p class="sub">Visão geral do seu podcast diário.</p>
-    ${s.accounts.filter(a=>a.state!=="open").map(a=>`<div class="banner bad">O número <b>${esc(a.label)}</b> não está conectado. Abra a aba <b>WhatsApp</b> e leia o QR code.</div>`).join("")}
+    const [s,act]=await Promise.all([api(qs("/api/status")),api(qs("/api/activity")).catch(()=>[])]);
+    v.innerHTML=`<h1>Dashboard${ACCTS.length>1?" · "+esc((ACCTS.find(a=>a.instance===acc)||{}).label||""):""}</h1><p class="sub">Visão geral do seu podcast diário.</p>
+    ${s.accounts.filter(a=>a.state!=="open"&&(!acc||a.instance===acc)).map(a=>`<div class="banner bad">O número <b>${esc(a.label)}</b> não está conectado. Abra a aba <b>WhatsApp</b> e leia o QR code.</div>`).join("")}
     ${!s.groups.length?`<div class="banner">Nenhum grupo ligado ainda. Vá em <b>Grupos</b> e ative o podcast em um deles.</div>`:""}
     <div class="grid">
-      <div class="card stat"><small>WhatsApp</small><div style="margin-top:10px">${s.accounts.map(a=>`<div style="margin-bottom:4px">${s.accounts.length>1?`<span class="muted">${esc(a.label)}</span> `:""}${stateChip(a.state)}</div>`).join("")}</div></div>
+      <div class="card stat"><small>WhatsApp${s.accounts.length>1?" · "+esc((s.accounts.find(a=>a.instance===acc)||{}).label||""):""}</small><b style="font-size:18px;margin-top:12px">${stateChip((s.accounts.find(a=>a.instance===acc)||s.accounts[0]).state)}</b></div>
       <div class="card stat"><small>Grupos ativos</small><b>${s.groups.length}</b></div>
       <div class="card stat"><small>Episódios enviados</small><b>${s.episodes_sent}</b></div>
       <div class="card stat"><small>Último episódio</small><b style="font-size:18px;margin-top:12px">${s.last_episode?fmtDate(s.last_episode):"—"}</b></div>
     </div>
     <div class="card"><h3 style="margin:0 0 6px">Grupos monitorados</h3>
-    ${s.groups.map(g=>`<div class="row"><div class="grow"><div class="name">${esc(g.name)}${s.accounts.length>1?` <span class="chip">${esc(g.account)}</span>`:""}</div>
+    ${s.groups.map(g=>`<div class="row"><div class="grow"><div class="name">${esc(g.name)}</div>
       <div class="muted">${g.paused?"Pausado hoje":"Próximo episódio às "+g.time} · ${g.pending} mensagens guardadas${g.pending<s.min_messages?` (mínimo ${s.min_messages})`:""}</div></div>
       ${g.running?'<span class="chip warn">Gerando…</span>':""}</div>`).join("")||'<p class="muted">Nada por aqui ainda.</p>'}</div>
     ${act.map(activityCard).join("")}`;
@@ -164,24 +180,22 @@ function activityCard(a){
 /* ---------------- Grupos ---------------- */
 async function groups(refresh=false){
   const v=$("#view");v.innerHTML=`<h1>Grupos</h1><p class="sub">Escolha em quais grupos o podcast diário vai rodar.</p><p class="muted">Carregando…</p>`;
-  try{groupsData=await api("/api/groups"+(refresh?"?refresh=1":""))}catch(e){return}
+  try{groupsData=await api(qs("/api/groups",refresh?"refresh=1":""))}catch(e){return}
   drawGroups();
 }
 function drawGroups(){
   const d=groupsData,v=$("#view"),q=(window._q||"").toLowerCase();
-  const multi=d.accounts.length>1,fa=window._acc||"";
-  const list=d.groups.filter(g=>g.name.toLowerCase().includes(q)&&(!fa||g.account===fa));
-  v.innerHTML=`<h1>Grupos</h1><p class="sub">Escolha em quais grupos o podcast diário vai rodar. O bot só guarda mensagens dos grupos ligados.</p>
+  const list=d.groups.filter(g=>g.name.toLowerCase().includes(q));
+  v.innerHTML=`<h1>Grupos${ACCTS.length>1?" · "+esc((ACCTS.find(a=>a.instance===acc)||{}).label||""):""}</h1><p class="sub">Escolha em quais grupos o podcast diário vai rodar. O bot só guarda mensagens dos grupos ligados.</p>
   ${d.error?`<div class="banner bad">${esc(d.error)}</div>`:""}
-  <div class="toolbar"><input type="text" id="gq" placeholder="Buscar grupo…" value="${esc(window._q||"")}" style="flex:1;min-width:200px">${multi?`<select id="ga" style="max-width:220px"><option value="">Todos os números</option>${d.accounts.map(a=>`<option value="${esc(a.instance)}" ${fa===a.instance?"selected":""}>${esc(a.label)}</option>`).join("")}</select>`:""}<button class="btn sec" id="gr">Atualizar lista</button></div>
+  <div class="toolbar"><input type="text" id="gq" placeholder="Buscar grupo…" value="${esc(window._q||"")}" style="flex:1;min-width:200px"><button class="btn sec" id="gr">Atualizar lista</button></div>
   <div class="card">${list.map(g=>`<div class="row" data-j="${esc(g.jid)}">
      <label class="sw"><input type="checkbox" ${g.enabled?"checked":""} data-t="${esc(g.jid)}"><span></span></label>
-     <div class="grow"><div class="name">${esc(g.name)}${multi?` <span class="chip">${esc(g.account_label)}</span>`:""}</div><div class="muted">${g.size?g.size+" participantes · ":""}${g.enabled?(g.paused_today?"Pausado hoje":"Episódio diário às "+g.time):"Desligado"}</div></div>
+     <div class="grow"><div class="name">${esc(g.name)}</div><div class="muted">${g.size?g.size+" participantes · ":""}${g.enabled?(g.paused_today?"Pausado hoje":"Episódio diário às "+g.time):"Desligado"}</div></div>
      ${g.running?'<span class="chip warn">Gerando…</span>':""}
      <button class="btn sec sm" data-c="${esc(g.jid)}">Configurar</button></div>`).join("")||'<p class="muted">Nenhum grupo encontrado.</p>'}</div>`;
   $("#gq").oninput=e=>{window._q=e.target.value;const p=e.target.selectionStart;drawGroups();const i=$("#gq");i.focus();i.setSelectionRange(p,p)};
   $("#gr").onclick=()=>groups(true);
-  if($("#ga"))$("#ga").onchange=e=>{window._acc=e.target.value;drawGroups()};
   v.querySelectorAll("[data-t]").forEach(i=>i.onchange=async()=>{
     const g=groupsData.groups.find(x=>x.jid===i.dataset.t);
     try{const r=await api("/api/groups/"+encodeURIComponent(g.jid),{method:"PUT",body:{enabled:i.checked,name:g.name,account:g.account}});Object.assign(g,r);toast(i.checked?"Podcast ligado neste grupo":"Podcast desligado");drawGroups()}
@@ -236,8 +250,8 @@ async function history_(){
   const v=$("#view");
   const draw=async()=>{
     if([...v.querySelectorAll("audio")].some(a=>!a.paused))return;
-    const eps=await api("/api/episodes");
-    v.innerHTML=`<h1>Histórico</h1><p class="sub">Episódios gerados. Os mais antigos são apagados automaticamente.</p>
+    const eps=await api(qs("/api/episodes"));
+    v.innerHTML=`<h1>Histórico${ACCTS.length>1?" · "+esc((ACCTS.find(a=>a.instance===acc)||{}).label||""):""}</h1><p class="sub">Episódios gerados. Os mais antigos são apagados automaticamente.</p>
     <div class="card">${eps.map(e=>{const [t,c]=EP[e.status]||[e.status,"warn"];return `<div class="row" style="align-items:flex-start"><div class="grow">
       <div class="name">${esc(e.group)}</div>
       <div class="muted">${fmtDate(e.created_at)} · ${e.messages} mensagens${e.engine?" · voz "+(e.engine==="gemini"?"Gemini":"Edge"):""}${e.trigger==="auto"?" · automático":""}</div>
@@ -258,7 +272,7 @@ async function wa(){
   const accts=await api("/api/accounts");
   v.innerHTML=`<h1>WhatsApp</h1><p class="sub">Os números que o podcast usa para ler e postar nos grupos. Cada grupo fica ligado a um número.</p>
   ${accts.map((a,i)=>`<div class="card" style="margin-bottom:14px" data-a="${esc(a.instance)}"><div class="row" style="border:0"><div class="grow"><div class="name">${esc(a.label)}</div><div class="muted" data-st>Verificando…</div></div>
-   <button class="btn sec sm" data-qr>Gerar QR code</button>${a.default?"":'<button class="btn sec sm" data-rm style="margin-left:6px">Remover</button>'}</div><div data-box></div></div>`).join("")}
+   <button class="btn sec sm" data-ren style="margin-right:6px">Renomear</button><button class="btn sec sm" data-qr>Gerar QR code</button>${a.default?"":'<button class="btn sec sm" data-rm style="margin-left:6px">Remover</button>'}</div><div data-box></div></div>`).join("")}
   <div class="card"><h3 style="margin:0 0 6px">Adicionar outro número</h3>
    <p class="muted" style="margin:0 0 10px">Dê um apelido (ex.: Comercial). Vou criar o número novo na Evolution e mostrar o QR code para conectar. O número que já funciona não é alterado.</p>
    <div class="toolbar" style="margin:0"><input type="text" id="na" placeholder="Apelido do número" maxlength="40" style="flex:1;min-width:180px"><button class="btn" id="nab">Adicionar</button></div><div id="nbox"></div></div>
@@ -273,11 +287,13 @@ async function wa(){
   timer=setInterval(()=>check().catch(()=>{}),3000);
   v.querySelectorAll("[data-qr]").forEach(b=>b.onclick=async()=>{try{const r=await api("/api/connect/qr?instance="+encodeURIComponent(inst(b)),{method:"POST"});
     b.closest("[data-a]").querySelector("[data-box]").innerHTML=qrHtml(r)}catch(e){toast(e.message)}});
+  v.querySelectorAll("[data-ren]").forEach(b=>b.onclick=async()=>{const cur=b.closest("[data-a]").querySelector(".name").textContent;const n=prompt("Novo apelido para este número:",cur);if(!n||!n.trim())return;
+    try{await api("/api/accounts/"+encodeURIComponent(inst(b)),{method:"PUT",body:{label:n.trim()}});clearInterval(timer);await loadAccts();wa()}catch(e){toast(e.message)}});
   v.querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{if(!confirm("Tirar este número do painel? (Ele continua existindo na Evolution.)"))return;
-    try{await api("/api/accounts/"+encodeURIComponent(inst(b)),{method:"DELETE"});clearInterval(timer);wa()}catch(e){toast(e.message)}});
+    try{await api("/api/accounts/"+encodeURIComponent(inst(b)),{method:"DELETE"});clearInterval(timer);await loadAccts();wa()}catch(e){toast(e.message)}});
   $("#nab").onclick=async()=>{const label=$("#na").value.trim();if(!label)return toast("Digite um apelido");
     $("#nab").disabled=true;try{const r=await api("/api/accounts",{method:"POST",body:{label}});toast("Número criado. Leia o QR code.");
-      clearInterval(timer);await wa();const c=v.querySelector(`[data-a="${CSS.escape(r.instance)}"]`);if(c)c.querySelector("[data-box]").innerHTML=qrHtml(r)}
+      clearInterval(timer);await loadAccts();await wa();const c=v.querySelector(`[data-a="${CSS.escape(r.instance)}"]`);if(c)c.querySelector("[data-box]").innerHTML=qrHtml(r)}
     catch(e){toast(e.message);$("#nab").disabled=false}};
 }
 

@@ -51,9 +51,19 @@ def _evo(instance: str | None = None):
 
 def _accounts() -> list[dict]:
     """Todos os números: o principal (do .env) primeiro, depois os cadastrados no painel."""
-    main_acc = {"instance": S.evolution_instance, "label": "Número principal", "default": True}
+    stored = {a["instance"]: a["label"] for a in db.list_accounts()}
+    main_acc = {"instance": S.evolution_instance, "label": stored.get(S.evolution_instance, "Número principal"),
+                "default": True}
     return [main_acc] + [{**a, "default": False} for a in db.list_accounts()
                          if a["instance"] != S.evolution_instance]
+
+
+def _of(g: dict | None) -> str:
+    return (g or {}).get("account") or S.evolution_instance
+
+
+def _scope(account: str | None) -> str | None:
+    return _known(account) if account else None
 
 
 def _label(instance: str | None) -> str:
@@ -224,7 +234,8 @@ def _fmt_time(g: dict) -> str:
 
 
 @app.get("/api/status", dependencies=[Depends(require_login)])
-def status():
+def status(account: str | None = None):
+    scope = _scope(account)
     accounts = []
     for a in _accounts():
         try:
@@ -236,7 +247,7 @@ def status():
     state = accounts[0]["state"]
     groups = []
     for g in db.list_groups():
-        if not g["enabled"]:
+        if not g["enabled"] or (scope and _of(g) != scope):
             continue
         since = db.last_sent_window_end(g["jid"]) or int(time.time()) - 24 * 3600
         groups.append({
@@ -246,7 +257,9 @@ def status():
             "pending": db.count_messages_since(g["jid"], since),
             "running": pipeline.is_running(g["jid"]),
         })
-    eps = db.list_episodes(limit=500)
+    amap = {g["jid"]: _of(g) for g in db.list_groups()}
+    eps = [e for e in db.list_episodes(limit=500)
+           if not scope or amap.get(e["group_jid"], S.evolution_instance) == scope]
     return {
         "connection": state, "accounts": accounts, "groups": groups, "min_messages": S.min_messages,
         "episodes_total": len(eps), "episodes_sent": sum(1 for e in eps if e["sent"]),
@@ -310,12 +323,24 @@ def add_account(body: dict = Body(...)):
     return {"instance": name, "label": label, "default": False, **res}
 
 
+@app.put("/api/accounts/{instance}", dependencies=[Depends(require_login)])
+def rename_account(instance: str, body: dict = Body(...)):
+    _known(instance)
+    label = str(body.get("label") or "").strip()[:40]
+    if not label:
+        raise HTTPException(400, "Dê um apelido para o número")
+    if label.lower() in {a["label"].lower() for a in _accounts() if a["instance"] != instance}:
+        raise HTTPException(400, "Já existe um número com esse apelido")
+    db.add_account(instance, label)
+    return {"instance": instance, "label": label}
+
+
 @app.delete("/api/accounts/{instance}", dependencies=[Depends(require_login)])
 def remove_account(instance: str):
     if instance == S.evolution_instance:
         raise HTTPException(400, "O número principal não pode ser removido")
     _known(instance)
-    if any(g["enabled"] and g.get("account") == instance for g in db.list_groups()):
+    if any(g["enabled"] and _of(g) == instance for g in db.list_groups()):
         raise HTTPException(400, "Desligue os grupos deste número antes de remover")
     db.remove_account(instance)  # só tira do painel; a instância na Evolution fica como está
     return {"ok": True}
@@ -346,12 +371,15 @@ def _view(jid: str, name: str, size, g: dict | None, account: str = "") -> dict:
 
 
 @app.get("/api/groups", dependencies=[Depends(require_login)])
-def groups(refresh: bool = False):
+def groups(refresh: bool = False, account: str | None = None):
+    scope = _scope(account)
     errors = []
     saved = {g["jid"]: g for g in db.list_groups()}
     accts = _accounts()
     out, seen = [], set()
     for a in accts:
+        if scope and a["instance"] != scope:
+            continue
         try:
             wa = _wa_groups(a["instance"], refresh)
         except Exception as e:  # noqa: BLE001
@@ -368,7 +396,7 @@ def groups(refresh: bool = False):
             seen.add(jid)
             out.append(_view(jid, w.get("subject") or jid, w.get("size"), sv, a["instance"]))
     for jid, g in saved.items():  # grupos salvos que a Evolution não listou agora
-        if jid not in seen:
+        if jid not in seen and (not scope or _of(g) == scope):
             out.append(_view(jid, g["name"] or jid, None, g, g.get("account") or ""))
     out.sort(key=lambda x: (not x["enabled"], x["name"].lower()))
     return {
@@ -459,10 +487,11 @@ def make_feed(jid: str):
 
 
 @app.get("/api/activity", dependencies=[Depends(require_login)])
-def activity():
+def activity(account: str | None = None):
+    scope = _scope(account)
     out = []
     for g in db.list_groups():
-        if g["enabled"]:
+        if g["enabled"] and (not scope or _of(g) == scope):
             out.append({"jid": g["jid"], "name": g["name"] or g["jid"], **db.activity(g["jid"], 7, S.tz)})
     return out
 
@@ -480,8 +509,11 @@ def _ep_view(e: dict) -> dict:
 
 
 @app.get("/api/episodes", dependencies=[Depends(require_login)])
-def episodes(group: str | None = None):
-    return [_ep_view(e) for e in db.list_episodes(group)]
+def episodes(group: str | None = None, account: str | None = None):
+    scope = _scope(account)
+    amap = {g["jid"]: _of(g) for g in db.list_groups()}
+    return [_ep_view(e) for e in db.list_episodes(group)
+            if not scope or amap.get(e["group_jid"], S.evolution_instance) == scope]
 
 
 @app.get("/api/episodes/{ep_id}/audio", dependencies=[Depends(require_login)])

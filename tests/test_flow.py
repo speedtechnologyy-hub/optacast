@@ -498,6 +498,18 @@ def test_second_number_flow(monkeypatch):
     assert [a["label"] for a in st["accounts"]] == ["Número principal", "Comercial"]
     assert next(g for g in st["groups"] if g["jid"] == g2)["account"] == "Comercial"
 
+    # cada número tem a sua visão separada
+    only_c = client.get("/api/status?account=OptaCast-Comercial").json()
+    assert [g["jid"] for g in only_c["groups"]] == [g2]
+    only_p = client.get("/api/status?account=OptaCast").json()
+    assert g2 not in [g["jid"] for g in only_p["groups"]]
+    assert client.get("/api/status?account=xx").status_code == 404
+    assert [g["jid"] for g in client.get("/api/groups?account=OptaCast-Comercial").json()["groups"] if g["enabled"]] == [g2]
+    assert g2 not in [g["jid"] for g in client.get("/api/groups?account=OptaCast").json()["groups"]]
+    assert client.put("/api/accounts/OptaCast-Comercial", json={"label": "Zap Comercial"}).status_code == 200
+    assert client.put("/api/accounts/OptaCast", json={"label": "Pessoal"}).status_code == 200
+    assert [a["label"] for a in client.get("/api/accounts").json()] == ["Pessoal", "Zap Comercial"]
+
     assert client.delete("/api/accounts/OptaCast-Comercial").status_code == 400  # ainda tem grupo ligado
     client.put(f"/api/groups/{g2}", json={"enabled": False})
     assert client.delete("/api/accounts/OptaCast-Comercial").status_code == 200
