@@ -27,12 +27,17 @@ class Evolution:
         data = r.json()
         return data if isinstance(data, list) else []
 
-    def find_group_jid(self, name: str) -> str | None:
-        wanted = name.strip().lower()
-        for g in self.groups():
-            if str(g.get("subject", "")).strip().lower() == wanted:
-                return g.get("id")
-        return None
+    def connection_state(self) -> str:
+        r = self.http.get(f"/instance/connectionState/{self.s.evolution_instance}")
+        r.raise_for_status()
+        d = r.json()
+        return (d.get("instance") or {}).get("state") or d.get("state") or "unknown"
+
+    def connect_qr(self) -> dict:
+        r = self.http.get(f"/instance/connect/{self.s.evolution_instance}")
+        r.raise_for_status()
+        d = r.json()
+        return {"base64": d.get("base64"), "pairingCode": d.get("pairingCode")}
 
     def send_text(self, jid: str, text: str) -> str | None:
         r = self.http.post(

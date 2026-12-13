@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OptaCast</title>
+<style>
+:root{--bg:#f0f5f1;--card:#fff;--ink:#14231b;--muted:#69796f;--line:#e1eae4;--brand:#0f6b4a;--brand-ink:#fff;--soft:#e4f3ea;--warn:#fff6dc;--warn-ink:#7a5b00;--bad:#b4381f;--bad-soft:#fde9e4;--shadow:0 1px 2px rgba(15,60,40,.06),0 6px 20px rgba(15,60,40,.05)}
+[data-theme=dark]{--bg:#0e1612;--card:#16221b;--ink:#e6f1ea;--muted:#8aa093;--line:#243429;--brand:#2fb47d;--brand-ink:#052315;--soft:#1b3326;--warn:#3a3114;--warn-ink:#f1d27a;--bad:#ff8a6b;--bad-soft:#3a1d16;--shadow:none}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+button,input,select,textarea{font:inherit;color:inherit}
+.hidden{display:none!important}
+.app{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
+aside{background:var(--card);border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
+.logo{display:flex;gap:10px;align-items:center;padding:4px 10px 18px}
+.logo i{width:38px;height:38px;border-radius:11px;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;font-style:normal;font-size:19px}
+.logo b{display:block;font-size:16px}.logo small{color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+nav button{display:flex;gap:11px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:11px 12px;border-radius:11px;color:var(--muted);cursor:pointer;font-weight:500}
+nav button:hover{background:var(--soft);color:var(--ink)}
+nav button.on{background:var(--soft);color:var(--brand);font-weight:600;box-shadow:inset 3px 0 0 var(--brand)}
+.side-foot{margin-top:auto;display:flex;gap:8px}
+.ghost{border:1px solid var(--line);background:none;border-radius:10px;padding:9px 12px;cursor:pointer;flex:1}
+.ghost:hover{background:var(--soft)}
+main{padding:28px 32px 60px;max-width:1100px;width:100%}
+h1{margin:0 0 4px;font-size:26px}.sub{color:var(--muted);margin:0 0 22px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-bottom:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
+.stat small{color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:11px}
+.stat b{display:block;font-size:30px;margin-top:6px}
+.chip{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:600;background:var(--soft);color:var(--brand)}
+.chip.bad{background:var(--bad-soft);color:var(--bad)}.chip.warn{background:var(--warn);color:var(--warn-ink)}
+.row{display:flex;align-items:center;gap:14px;padding:14px 4px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}.row .grow{flex:1;min-width:0}
+.row .name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.muted{color:var(--muted);font-size:13px}
+.btn{border:0;background:var(--brand);color:var(--brand-ink);padding:10px 16px;border-radius:11px;font-weight:600;cursor:pointer}
+.btn:hover{filter:brightness(1.08)}.btn:disabled{opacity:.5;cursor:default}
+.btn.sec{background:var(--soft);color:var(--brand)}.btn.danger{background:var(--bad-soft);color:var(--bad)}
+.btn.sm{padding:6px 12px;font-size:13px}
+.toolbar{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+input[type=text],input[type=password],input[type=time],select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+textarea{min-height:110px;resize:vertical}
+.sw{position:relative;width:44px;height:25px;flex:none}.sw input{opacity:0;position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer;z-index:1}
+.sw span{position:absolute;inset:0;background:var(--line);border-radius:99px;transition:.15s}
+.sw span:after{content:"";position:absolute;left:3px;top:3px;width:19px;height:19px;border-radius:50%;background:#fff;transition:.15s}
+.sw input:checked+span{background:var(--brand)}.sw input:checked+span:after{left:22px}
+.banner{background:var(--warn);color:var(--warn-ink);padding:11px 14px;border-radius:12px;margin-bottom:16px;font-size:14px}
+.banner.bad{background:var(--bad-soft);color:var(--bad)}
+.modal{position:fixed;inset:0;background:rgba(5,20,12,.55);display:grid;place-items:center;padding:16px;z-index:5}
+.modal .box{background:var(--card);border-radius:18px;width:min(560px,100%);max-height:92vh;overflow:auto;padding:22px}
+.modal h2{margin:0 0 14px;font-size:19px}
+.f{margin-bottom:12px}.f label{display:block;font-size:13px;color:var(--muted);margin-bottom:5px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.qr{display:grid;place-items:center;padding:16px}.qr img{width:260px;max-width:100%;border-radius:12px;background:#fff;padding:8px}
+audio{width:100%;margin-top:8px;height:36px}
+.login{min-height:100vh;display:grid;place-items:center;padding:20px}
+.login .card{width:min(380px,100%);padding:28px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:12px;z-index:9;font-size:14px}
+@media(max-width:800px){.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;padding:10px;align-items:center}.logo{padding:0 8px 0 4px}nav{display:flex;gap:4px;flex-wrap:wrap;order:3;width:100%}nav button{padding:8px 10px;width:auto}nav button.on{box-shadow:none}.side-foot{margin:0 0 0 auto}main{padding:18px 14px 50px}.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="login" class="login hidden">
+  <form class="card" id="loginForm">
+    <div class="logo" style="padding:0 0 14px"><i>🎙</i><div><b>OptaCast</b><small>Podcast do grupo</small></div></div>
+    <div class="f"><label>Senha do painel</label><input type="password" id="pw" autocomplete="current-password" autofocus></div>
+    <div class="muted" id="loginErr" style="color:var(--bad);min-height:20px"></div>
+    <button class="btn" style="width:100%;margin-top:6px">Entrar</button>
+  </form>
+</div>
+
+<div id="app" class="app hidden">
+  <aside>
+    <div class="logo"><i>🎙</i><div><b>OptaCast</b><small>Podcast do grupo</small></div></div>
+    <nav>
+      <button data-p="dash" class="on">▦&nbsp; Dashboard</button>
+      <button data-p="groups">👥&nbsp; Grupos</button>
+      <button data-p="history">🕘&nbsp; Histórico</button>
+      <button data-p="wa">🔗&nbsp; WhatsApp</button>
+    </nav>
+    <div class="side-foot"><button class="ghost" id="theme">🌙</button><button class="ghost" id="logout">Sair</button></div>
+  </aside>
+  <main id="view"></main>
+</div>
+<div id="modal" class="modal hidden"></div>
+
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let page="dash",timer=null,groupsData=null;
+
+async function api(path,opt={}){
+  const r=await fetch(path,{credentials:"same-origin",headers:{"Content-Type":"application/json"},...opt,body:opt.body?JSON.stringify(opt.body):undefined});
+  if(r.status===401&&path!=="/api/login"){showLogin();throw new Error("login")}
+  let d=null;try{d=await r.json()}catch(e){}
+  if(!r.ok)throw new Error((d&&(d.error||d.detail))||("Erro "+r.status));
+  return d;
+}
+function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3200)}
+function showLogin(){$("#app").classList.add("hidden");$("#login").classList.remove("hidden");clearInterval(timer)}
+function showApp(){$("#login").classList.add("hidden");$("#app").classList.remove("hidden");go(page)}
+function fmtDate(ts){return new Date(ts*1000).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}
+const STATE={open:["Conectado",""],connecting:["Conectando…","warn"],close:["Desconectado","bad"],erro:["Sem resposta da Evolution","bad"]};
+function stateChip(s){const [t,c]=STATE[s]||[s,"warn"];return `<span class="chip ${c}">${esc(t)}</span>`}
+
+$("#loginForm").onsubmit=async e=>{e.preventDefault();$("#loginErr").textContent="";
+  try{await api("/api/login",{method:"POST",body:{password:$("#pw").value}});$("#pw").value="";showApp()}catch(err){$("#loginErr").textContent=err.message}};
+$("#logout").onclick=async()=>{await api("/api/logout",{method:"POST"}).catch(()=>{});showLogin()};
+$("#theme").onclick=()=>{const d=document.documentElement;const n=d.dataset.theme==="dark"?"light":"dark";d.dataset.theme=n;localStorage.setItem("theme",n);$("#theme").textContent=n==="dark"?"☀️":"🌙"};
+{const t=localStorage.getItem("theme");if(t){document.documentElement.dataset.theme=t;$("#theme").textContent=t==="dark"?"☀️":"🌙"}}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go(b.dataset.p));
+
+function go(p){page=p;clearInterval(timer);
+  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.p===p));
+  ({dash:dash,groups:groups,history:history_,wa:wa})[p]();
+}
+
+/* ---------------- Dashboard ---------------- */
+async function dash(){
+  const v=$("#view");
+  const draw=async()=>{
+    const s=await api("/api/status");
+    v.innerHTML=`<h1>Dashboard</h1><p class="sub">Visão geral do seu podcast diário.</p>
+    ${s.connection!=="open"?`<div class="banner bad">O número do bot não está conectado. Abra a aba <b>WhatsApp</b> e leia o QR code.</div>`:""}
+    ${!s.groups.length?`<div class="banner">Nenhum grupo ligado ainda. Vá em <b>Grupos</b> e ative o podcast em um deles.</div>`:""}
+    <div class="grid">
+      <div class="card stat"><small>WhatsApp</small><b style="font-size:18px;margin-top:12px">${stateChip(s.connection)}</b></div>
+      <div class="card stat"><small>Grupos ativos</small><b>${s.groups.length}</b></div>
+      <div class="card stat"><small>Episódios enviados</small><b>${s.episodes_sent}</b></div>
+      <div class="card stat"><small>Último episódio</small><b style="font-size:18px;margin-top:12px">${s.last_episode?fmtDate(s.last_episode):"—"}</b></div>
+    </div>
+    <div class="card"><h3 style="margin:0 0 6px">Grupos monitorados</h3>
+    ${s.groups.map(g=>`<div class="row"><div class="grow"><div class="name">${esc(g.name)}</div>
+      <div class="muted">Próximo episódio às ${g.time} · ${g.pending} mensagens guardadas${g.pending<s.min_messages?` (mínimo ${s.min_messages})`:""}</div></div>
+      ${g.running?'<span class="chip warn">Gerando…</span>':""}</div>`).join("")||'<p class="muted">Nada por aqui ainda.</p>'}</div>`;
+  };
+  await draw().catch(()=>{});timer=setInterval(()=>draw().catch(()=>{}),8000);
+}
+
+/* ---------------- Grupos ---------------- */
+async function groups(refresh=false){
+  const v=$("#view");v.innerHTML=`<h1>Grupos</h1><p class="sub">Escolha em quais grupos o podcast diário vai rodar.</p><p class="muted">Carregando…</p>`;
+  try{groupsData=await api("/api/groups"+(refresh?"?refresh=1":""))}catch(e){return}
+  drawGroups();
+}
+function drawGroups(){
+  const d=groupsData,v=$("#view"),q=(window._q||"").toLowerCase();
+  const list=d.groups.filter(g=>g.name.toLowerCase().includes(q));
+  v.innerHTML=`<h1>Grupos</h1><p class="sub">Escolha em quais grupos o podcast diário vai rodar. O bot só guarda mensagens dos grupos ligados.</p>
+  ${d.error?`<div class="banner bad">${esc(d.error)}</div>`:""}
+  <div class="toolbar"><input type="text" id="gq" placeholder="Buscar grupo…" value="${esc(window._q||"")}" style="flex:1;min-width:200px"><button class="btn sec" id="gr">Atualizar lista</button></div>
+  <div class="card">${list.map(g=>`<div class="row" data-j="${esc(g.jid)}">
+     <label class="sw"><input type="checkbox" ${g.enabled?"checked":""} data-t="${esc(g.jid)}"><span></span></label>
+     <div class="grow"><div class="name">${esc(g.name)}</div><div class="muted">${g.size?g.size+" participantes · ":""}${g.enabled?"Episódio diário às "+g.time:"Desligado"}</div></div>
+     ${g.running?'<span class="chip warn">Gerando…</span>':""}
+     <button class="btn sec sm" data-c="${esc(g.jid)}">Configurar</button></div>`).join("")||'<p class="muted">Nenhum grupo encontrado.</p>'}</div>`;
+  $("#gq").oninput=e=>{window._q=e.target.value;const p=e.target.selectionStart;drawGroups();const i=$("#gq");i.focus();i.setSelectionRange(p,p)};
+  $("#gr").onclick=()=>groups(true);
+  v.querySelectorAll("[data-t]").forEach(i=>i.onchange=async()=>{
+    const g=groupsData.groups.find(x=>x.jid===i.dataset.t);
+    try{const r=await api("/api/groups/"+encodeURIComponent(g.jid),{method:"PUT",body:{enabled:i.checked,name:g.name}});Object.assign(g,r);toast(i.checked?"Podcast ligado neste grupo":"Podcast desligado");drawGroups()}
+    catch(e){i.checked=!i.checked;toast(e.message)}});
+  v.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>openGroup(b.dataset.c));
+}
+function openGroup(jid){
+  const d=groupsData,g=d.groups.find(x=>x.jid===jid),df=d.defaults;
+  const opts=(sel,def)=>`<option value="">Padrão (${esc(d.voices[def]||def)})</option>`+Object.entries(d.voices).map(([k,l])=>`<option value="${k}" ${sel===k?"selected":""}>${esc(l)}</option>`).join("");
+  const m=$("#modal");m.classList.remove("hidden");
+  m.innerHTML=`<div class="box"><h2>${esc(g.name)}</h2>
+   <div class="two"><div class="f"><label>Horário do episódio</label><input type="time" id="m_time" value="${g.time}"></div>
+   <div class="f"><label>Nome do podcast</label><input type="text" id="m_pn" value="${esc(g.podcast_name)}" placeholder="${esc(df.podcast_name)}"></div></div>
+   <div class="two"><div class="f"><label>Apresentador 1</label><input type="text" id="m_an" value="${esc(g.host_a_name)}" placeholder="${esc(df.host_a_name)}"></div>
+   <div class="f"><label>Voz do apresentador 1</label><select id="m_av">${opts(g.host_a_voice,df.host_a_voice)}</select></div></div>
+   <div class="two"><div class="f"><label>Apresentador 2</label><input type="text" id="m_bn" value="${esc(g.host_b_name)}" placeholder="${esc(df.host_b_name)}"></div>
+   <div class="f"><label>Voz do apresentador 2</label><select id="m_bv">${opts(g.host_b_voice,df.host_b_voice)}</select></div></div>
+   <div class="f"><label>Texto que vai junto do áudio (use {podcast} para o nome)</label><textarea id="m_it" placeholder="${esc(df.intro_text)}">${esc(g.intro_text)}</textarea></div>
+   <div class="actions"><button class="btn" id="m_save">Salvar</button>
+   <button class="btn sec" id="m_test" ${g.enabled?"":"disabled"}>Gerar para ouvir (não envia)</button>
+   <button class="btn sec" id="m_send" ${g.enabled?"":"disabled"}>Gerar e enviar agora</button>
+   <button class="ghost" id="m_x" style="flex:none">Fechar</button></div>
+   ${g.enabled?"":'<p class="muted">Ligue o grupo na lista para poder gerar episódios.</p>'}</div>`;
+  const close=()=>{m.classList.add("hidden");m.innerHTML=""};
+  $("#m_x").onclick=close;m.onclick=e=>{if(e.target===m)close()};
+  const body=()=>({name:g.name,time:$("#m_time").value,podcast_name:$("#m_pn").value,host_a_name:$("#m_an").value,host_a_voice:$("#m_av").value,host_b_name:$("#m_bn").value,host_b_voice:$("#m_bv").value,intro_text:$("#m_it").value});
+  const save=async()=>{const r=await api("/api/groups/"+encodeURIComponent(jid),{method:"PUT",body:body()});Object.assign(g,r)};
+  $("#m_save").onclick=async()=>{try{await save();toast("Salvo");close();drawGroups()}catch(e){toast(e.message)}};
+  const run=send=>async()=>{try{await save();await api("/api/groups/"+encodeURIComponent(jid)+"/run?send="+send,{method:"POST"});
+    toast(send?"Gerando e enviando… acompanhe no Histórico":"Gerando… o áudio aparece no Histórico");close();go("history")}catch(e){toast(e.message)}};
+  $("#m_test").onclick=run(false);$("#m_send").onclick=run(true);
+}
+
+/* ---------------- Histórico ---------------- */
+const EP={enviado:["Enviado",""],gerado:["Só gerado","warn"],gerando:["Gerando…","warn"],erro:["Erro","bad"]};
+async function history_(){
+  const v=$("#view");
+  const draw=async()=>{
+    if([...v.querySelectorAll("audio")].some(a=>!a.paused))return;
+    const eps=await api("/api/episodes");
+    v.innerHTML=`<h1>Histórico</h1><p class="sub">Episódios gerados. Os mais antigos são apagados automaticamente.</p>
+    <div class="card">${eps.map(e=>{const [t,c]=EP[e.status]||[e.status,"warn"];return `<div class="row" style="align-items:flex-start"><div class="grow">
+      <div class="name">${esc(e.group)}</div>
+      <div class="muted">${fmtDate(e.created_at)} · ${e.messages} mensagens${e.engine?" · voz "+(e.engine==="gemini"?"Gemini":"Edge"):""}${e.trigger==="auto"?" · automático":""}</div>
+      ${e.error?`<div class="muted" style="color:var(--bad)">${esc(e.error)}</div>`:""}
+      ${e.audio?`<audio controls preload="none" src="${e.audio}"></audio>`:""}</div>
+      <span class="chip ${c}">${t}</span>
+      ${!e.sent&&e.status!=="gerando"?`<button class="btn danger sm" data-d="${e.id}">Apagar</button>`:""}</div>`}).join("")||'<p class="muted">Nenhum episódio ainda.</p>'}</div>`;
+    v.querySelectorAll("[data-d]").forEach(b=>b.onclick=async()=>{await api("/api/episodes/"+b.dataset.d,{method:"DELETE"}).catch(e=>toast(e.message));draw()});
+  };
+  await draw().catch(()=>{});timer=setInterval(()=>draw().catch(()=>{}),6000);
+}
+
+/* ---------------- WhatsApp ---------------- */
+async function wa(){
+  const v=$("#view");
+  v.innerHTML=`<h1>WhatsApp</h1><p class="sub">Conecte o número do bot. É por ele que o podcast lê e posta nos grupos.</p>
+  <div class="card"><div class="row" style="border:0"><div class="grow"><div class="name">Status da instância</div><div class="muted" id="wst">Verificando…</div></div>
+  <button class="btn" id="wqr">Gerar QR code</button></div><div id="wbox"></div></div>
+  <p class="muted" style="margin-top:12px">No celular do número do bot: WhatsApp → Aparelhos conectados → Conectar um aparelho.</p>`;
+  const check=async()=>{const s=await api("/api/connect/state");$("#wst").innerHTML=stateChip(s.state);
+    if(s.state==="open"){$("#wbox").innerHTML='<p class="muted" style="padding:0 4px">Tudo certo, número conectado ✓</p>'}return s.state};
+  await check().catch(()=>{});
+  timer=setInterval(()=>check().catch(()=>{}),3000);
+  $("#wqr").onclick=async()=>{try{const r=await api("/api/connect/qr",{method:"POST"});
+    $("#wbox").innerHTML=r.base64?`<div class="qr"><img alt="QR code" src="${esc(r.base64)}"></div>`:`<p class="muted" style="padding:0 4px">${r.pairingCode?"Código: "+esc(r.pairingCode):"Já conectado ou sem QR agora."}</p>`}catch(e){toast(e.message)}};
+}
+
+api("/api/me").then(showApp).catch(()=>showLogin());
+</script>
+</body>
+</html>

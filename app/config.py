@@ -12,9 +12,8 @@ class Settings:
     evolution_url: str
     evolution_api_key: str
     evolution_instance: str
-    group_jid: str
-    group_name: str
     webhook_secret: str
+    panel_password: str
     gemini_api_key: str
     text_model: str
     tts_model: str
@@ -31,6 +30,7 @@ class Settings:
     post_minute: int
     min_messages: int
     retention_days: int
+    episode_retention_days: int
     intro_text: str
     data_dir: Path
     assets_dir: Path
@@ -42,13 +42,12 @@ def get_settings() -> Settings:
         evolution_url=_env("EVOLUTION_URL").rstrip("/"),
         evolution_api_key=_env("EVOLUTION_API_KEY"),
         evolution_instance=_env("EVOLUTION_INSTANCE"),
-        group_jid=_env("GROUP_JID"),
-        group_name=_env("GROUP_NAME"),
         webhook_secret=_env("WEBHOOK_SECRET"),
+        panel_password=_env("PANEL_PASSWORD"),
         gemini_api_key=_env("GEMINI_API_KEY"),
         text_model=_env("GEMINI_TEXT_MODEL", "gemini-3.8-flash"),
         tts_model=_env("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts"),
-        podcast_name=_env("PODCAST_NAME", "Podcast do Grupo"),
+        podcast_name=_env("PODCAST_NAME", "Papo do Dia"),
         host_a=_env("HOST_A_NAME", "Caio"),
         host_a_voice=_env("HOST_A_VOICE", "Puck"),
         host_a_edge=_env("HOST_A_EDGE_VOICE", "pt-BR-AntonioNeural"),
@@ -61,7 +60,14 @@ def get_settings() -> Settings:
         post_minute=int(_env("POST_MINUTE", "0")),
         min_messages=int(_env("MIN_MESSAGES", "5")),
         retention_days=int(_env("RETENTION_DAYS", "7")),
-        intro_text=_env("INTRO_TEXT", "🎙 {podcast}").replace("\\n", "\n"),
+        episode_retention_days=int(_env("EPISODE_RETENTION_DAYS", "14")),
+        intro_text=_env(
+            "INTRO_TEXT",
+            "🎙 *A HORA MAIS AGUARDADA DO DIA CHEGOU!* 🎙\n\n✨ {podcast} ✨\n\n"
+            "🔥 O que rolou de mais importante no grupo hoje\n"
+            "💬 As melhores discussões e insights\n"
+            "📊 Resumo completo para quem perdeu alguma coisa",
+        ).replace("\\n", "\n"),
         data_dir=Path(_env("DATA_DIR", str(base / "data"))),
         assets_dir=Path(_env("ASSETS_DIR", str(base / "assets"))),
     )

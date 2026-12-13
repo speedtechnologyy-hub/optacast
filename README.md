@@ -1,47 +1,49 @@
 # OptaCast
 
-Todo dia às 19:00 lê as conversas de um grupo do WhatsApp, a IA escreve uma conversa entre dois apresentadores, gera a voz e posta o áudio no grupo. Tudo com ferramentas grátis.
+Todo dia, no horário que você escolher, o OptaCast lê as conversas de um grupo do WhatsApp, a IA escreve uma conversa entre dois apresentadores, gera a voz e posta o áudio no grupo. Tem painel web para tudo: conectar o número, escolher os grupos, horários, vozes e ouvir os episódios.
 
 ```
-Evolution API --webhook--> este app (guarda msgs) --19:00--> Gemini (roteiro) --> Gemini TTS (voz) --> Evolution API (posta no grupo)
+Evolution API --webhook--> OptaCast (guarda msgs dos grupos ligados)
+OptaCast --no horário--> Gemini (roteiro) --> Gemini TTS (voz) --> Evolution API (posta no grupo)
 ```
 
 ## Instalar na VPS
 
-1. **Evolution:** crie uma instância nova (ex.: `podcast`) e conecte o número do bot (QR code). Não use a mesma instância de outros projetos.
+1. **Evolution:** crie uma instância só para o OptaCast e anote o nome (as letras maiúsculas e minúsculas importam).
 2. **Chave do Gemini:** pegue grátis em aistudio.google.com.
 3. Na VPS:
    ```
    git clone https://github.com/speedtechnologyy-hub/optacast && cd optacast
    cp .env.example .env
-   nano .env        # preencha EVOLUTION_*, GEMINI_API_KEY e WEBHOOK_SECRET
+   nano .env
    docker compose up -d --build
    ```
-4. **Webhook:** na instância da Evolution, ative o webhook com o evento `MESSAGES_UPSERT` apontando para
+   Preencha `EVOLUTION_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE`, `GEMINI_API_KEY`, `WEBHOOK_SECRET` e `PANEL_PASSWORD` (senhas só com letras e números).
+4. **Webhook:** na instância da Evolution, ative o webhook com o evento `MESSAGES_UPSERT` (só esse) e a URL
    `http://IP_DA_VPS:8000/webhook/SEU_WEBHOOK_SECRET`
-   (se a Evolution roda em Docker na mesma VPS e não alcançar o IP, use `http://host.docker.internal:8000/...` ou `http://172.17.0.1:8000/...`).
-5. **Escolher o grupo:** ponha o bot no grupo e abra no navegador
-   `http://IP_DA_VPS:8000/groups/SEU_WEBHOOK_SECRET`
-   Copie o `jid` do grupo para `GROUP_JID` no `.env` (ou escreva o nome exato em `GROUP_NAME`) e rode `docker compose up -d`.
+5. **Painel:** abra `http://IP_DA_VPS:8000`, entre com o `PANEL_PASSWORD` e siga:
+   - **WhatsApp:** gere o QR code e leia com o número do bot.
+   - **Grupos:** ligue o podcast nos grupos que quiser e use *Configurar* para horário, nome, vozes e texto de chamada.
+   - **Gerar para ouvir (não envia):** confira o resultado em **Histórico** antes de deixar no automático.
 
-O bot só guarda mensagens a partir do momento em que `GROUP_JID` está definido e só do grupo escolhido. Elas ficam 7 dias.
-
-## Testar sem postar
+## Atualizar
 
 ```
-curl -X POST "http://IP_DA_VPS:8000/run/SEU_WEBHOOK_SECRET"
+cd optacast && git pull && docker compose up -d --build
 ```
-Gera o episódio em `data/episodes/AAAA-MM-DD/` (`episodio.ogg`, `episodio.mp3` e `roteiro.json`) e **não** manda no grupo. Para mandar de verdade na hora: `?dry=false`.
+Os dados (mensagens, episódios, configurações) ficam na pasta `data/` e não se perdem.
 
-## Ajustes úteis
+## Como funciona
 
-- **Vozes:** mude `HOST_*_VOICE` no `.env` (vozes do Gemini: Puck, Kore, Charon, Zephyr, Achird, Sulafat…).
-- **Vinheta:** coloque `intro.mp3` e/ou `outro.mp3` na pasta `assets/` e rode `docker compose up -d --build`.
-- **Menos de 5 mensagens no dia:** não gera episódio (`MIN_MESSAGES`).
-- **Cota grátis do Gemini TTS é pequena.** Se acabar, o app troca sozinho para a voz grátis do Edge TTS no episódio inteiro.
+- O bot só guarda mensagens dos grupos **ligados** no painel, por 7 dias.
+- Se o grupo tiver menos de 5 mensagens no período, não gera episódio nesse dia (`MIN_MESSAGES`).
+- O episódio automático cobre desde o último envio até o horário marcado.
+- A cota grátis do Gemini TTS é pequena. Se acabar, o episódio inteiro é refeito com a voz grátis do Edge TTS.
+- Vinheta: coloque `intro.mp3` e/ou `outro.mp3` na pasta `assets/` e atualize.
+- Os episódios ficam 14 dias no histórico (`EPISODE_RETENTION_DAYS`).
 
 ## Cuidados
 
-- Use um chip/instância só do bot. A Evolution não é a API oficial do WhatsApp e o número pode ser bloqueado.
+- Use um número/instância só do bot. A Evolution não é a API oficial do WhatsApp e o número pode ser bloqueado.
 - Avise o grupo de que um resumo diário é gerado.
-- Não deixe a porta 8000 aberta para todo mundo sem necessidade: a senha do webhook protege as rotas, mas feche no firewall o que não for usar.
+- O painel usa HTTP simples. Para uso mais seguro, ponha um subdomínio com HTTPS na frente (proxy reverso) e feche a porta 8000 no firewall.
