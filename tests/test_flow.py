@@ -211,7 +211,7 @@ def test_stats_and_awards():
     st = pipeline.compute_stats(rows, tz=z)
     assert st["total"] == 12 and st["ranking"][0] == ("Ana", 5)
     names = {a[0]: a[1] for a in st["awards"]}
-    assert names == {"Rei dos Áudios": "Beto", "Romancista": "Caio", "Coruja": "Duda"}
+    assert names == {"Rei dos Áudios": "Beto", "Coruja": "Duda"}
     facts = script_writer.build_facts(st, "Mestre da Escrita")
     assert "Mestre da Escrita (quem mais falou): Ana com 5 mensagens" in facts and "Rei dos Áudios" in facts
 
@@ -554,3 +554,35 @@ def test_tts_model_fallback(monkeypatch):
     import pytest
     with pytest.raises(RuntimeError, match="429"):
         voice._gemini_chunk(main.S, [Turn("A", "x", "oi")])
+
+
+def test_music_upload_and_use(tmp_path):
+    client.post("/api/login", json={"password": "senhaPainel1"})
+    assert client.get("/api/music").json() == {"custom": False}
+    wav = tmp_path / "m.wav"
+    tone(wav, seconds=12, freq=220)
+    r = client.post("/api/music", content=wav.read_bytes(), headers={"Content-Type": "application/octet-stream"})
+    assert r.status_code == 200 and r.json()["custom"] and r.json()["seconds"] >= 11
+    assert client.get("/api/music/audio").status_code == 200
+    short = tmp_path / "s.wav"
+    tone(short, seconds=2)
+    assert client.post("/api/music", content=short.read_bytes()).status_code == 400
+    assert client.post("/api/music", content=b"isso nao e audio").status_code == 400
+    assert client.get("/api/music").json()["custom"] is True  # a anterior continua valendo
+
+    from app import audio
+    work = tmp_path / "w"; work.mkdir()
+    a, b = work / "a.wav", work / "b.wav"
+    tone(a, 1.5); tone(b, 1.5, 330)
+    segs = voice.Segments([a, b]); segs.sfx_before = [False, True]
+    ogg, mp3 = audio.build_episode(segs, work, [main.S.data_dir / "assets", main.S.assets_dir], tmp_path / "ep")
+    assert ogg.exists() and mp3.exists()
+
+    assert client.delete("/api/music").json() == {"custom": False}
+    assert client.get("/api/music/audio").status_code == 404
+
+
+def test_spoken_name_saved_without_emoji():
+    client.post("/api/login", json={"password": "senhaPainel1"})
+    r = client.put(f"/api/groups/{JID}", json={"spoken_name": "galera do Fênix 🪓"})
+    assert r.status_code == 200 and r.json()["spoken_name"] == "galera do Fênix"

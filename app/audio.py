@@ -29,11 +29,14 @@ def concat_wavs(parts: list[Path], dst: Path, gap_seconds: float = 0.2) -> Path:
     return dst
 
 
-def find_asset(assets_dir: Path, stem: str) -> Path | None:
-    for ext in (".mp3", ".wav", ".ogg", ".m4a"):
-        p = assets_dir / f"{stem}{ext}"
-        if p.exists():
-            return p
+def find_asset(assets_dir, stem: str) -> Path | None:
+    """Procura vinheta/fundo em uma ou mais pastas (a primeira que tiver o arquivo vence)."""
+    dirs = assets_dir if isinstance(assets_dir, (list, tuple)) else [assets_dir]
+    for d in dirs:
+        for ext in (".mp3", ".wav", ".ogg", ".m4a"):
+            p = Path(d) / f"{stem}{ext}"
+            if p.exists():
+                return p
     return None
 
 
@@ -120,6 +123,9 @@ def build_episode(
     music *= 1.0 - 0.75 * duck  # vinhetas abaixam um pouco sob a voz
     if bg_music:
         bed = asset("fundo", jingle.make_bed)
+        rms = float(np.sqrt((bed ** 2).mean())) or 1.0
+        bed = bed * (0.11 / rms)  # nivela músicas de qualquer volume
+        bed = np.clip(bed, -1.0, 1.0)
         loop = np.tile(bed, total // len(bed) + 1)[:total]
         fade = np.ones(total, dtype="float32")
         f = int(1.5 * RATE)

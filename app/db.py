@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 GROUP_COLUMNS = (
     "enabled", "post_hour", "post_minute", "podcast_name", "host_a_name",
     "host_a_voice", "host_b_name", "host_b_voice", "intro_text",
-    "skip_days", "skip_date", "tone", "text_summary", "account",
+    "skip_days", "skip_date", "tone", "text_summary", "account", "spoken_name",
 )
 
 
@@ -84,11 +84,16 @@ class DB:
                     self._c.execute("ALTER TABLE groups ADD COLUMN account TEXT NOT NULL DEFAULT ''")
                 except sqlite3.OperationalError:
                     pass
+            if version < 6:
+                try:
+                    self._c.execute("ALTER TABLE groups ADD COLUMN spoken_name TEXT NOT NULL DEFAULT ''")
+                except sqlite3.OperationalError:
+                    pass
             for r in self._c.execute("SELECT id FROM episodes WHERE share_token=''").fetchall():
                 self._c.execute(
                     "UPDATE episodes SET share_token=? WHERE id=?", (secrets.token_urlsafe(12), r["id"])
                 )
-            self._c.execute("PRAGMA user_version=5")
+            self._c.execute("PRAGMA user_version=6")
             self._c.commit()
 
     # ---------- mensagens ----------

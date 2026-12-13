@@ -55,13 +55,6 @@ def compute_stats(rows, top: int = 3, tz: str = "America/Sao_Paulo") -> dict:
         if n >= 2:
             awards.append(("Rei dos Áudios", who, f"{n} áudios"))
 
-    longest = max(
-        ((len(text), who) for who, text, _ts in rows if not text.startswith("[")),
-        default=(0, ""),
-    )
-    if longest[0] >= 250:
-        awards.append(("Romancista", longest[1], "mandou o maior textão do dia"))
-
     night = Counter(
         who for who, _t, ts in rows if datetime.fromtimestamp(ts, zone).hour < 6
     )
@@ -131,7 +124,7 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
             raise RuntimeError("Nenhuma mensagem guardada ainda para este grupo.")
         now = datetime.now(ZoneInfo(s.tz))
         turns = script_writer.write_script(
-            format_transcript(rows, s.tz), eff, g["name"], compute_stats(rows, tz=s.tz),
+            format_transcript(rows, s.tz), eff, g.get("spoken_name") or g["name"], compute_stats(rows, tz=s.tz),
             now.hour, db.recent_memory(jid), _weekly(s, db, jid, now, end),
         )
         safe = re.sub(r"[^0-9A-Za-z]+", "_", jid)
@@ -146,7 +139,7 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
             encoding="utf-8")
         wavs, engine = voice.synthesize(turns, eff, work)
         ogg, mp3 = audio.build_episode(
-            wavs, work, s.assets_dir, out_dir / "episodio", s.bg_music, s.bg_volume
+            wavs, work, [s.data_dir / "assets", s.assets_dir], out_dir / "episodio", s.bg_music, s.bg_volume
         )
         note = f"Voz do Gemini falhou, usei a reserva. Motivo: {voice.last_error[0]}" if engine == "edge" else ""
         db.update_episode(ep_id, engine=engine, ogg_path=str(ogg), mp3_path=str(mp3), status="gerado", error=note)

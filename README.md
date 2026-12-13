@@ -48,6 +48,8 @@ Os dados (mensagens, episódios, configurações) ficam na pasta `data/` e não 
 - Se o grupo tiver menos de 5 mensagens no período, não gera episódio nesse dia (`MIN_MESSAGES`).
 - O episódio automático cobre desde o último envio até o horário marcado.
 - A cota grátis do Gemini TTS é pequena. Se acabar, o episódio inteiro é refeito com a voz grátis do Edge TTS.
+- Música de fundo própria: no **Dashboard**, em "Música de fundo", envie um MP3 (de uma biblioteca livre, como Pixabay Music ou YouTube Audio Library; confira a licença). O volume é nivelado sozinho e "Voltar ao padrão" restaura a música gerada pelo sistema.
+- Nome falado do grupo: em Grupos → Configurar, "Como chamar o grupo no podcast".
 - Vinheta e música de fundo: já vêm prontas (geradas por código). Para usar as suas, coloque `intro.mp3`, `outro.mp3` e/ou `fundo.mp3` na pasta `assets/` e atualize. `BG_MUSIC=0` desliga o fundo e `BG_VOLUME` ajusta o volume.
 - Os episódios ficam 14 dias no histórico (`EPISODE_RETENTION_DAYS`).
 

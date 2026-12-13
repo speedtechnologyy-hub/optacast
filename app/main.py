@@ -3,6 +3,7 @@ import hmac
 from urllib.parse import quote
 import logging
 import re
+import subprocess
 import threading
 import time
 from contextlib import asynccontextmanager
@@ -367,6 +368,7 @@ def _view(jid: str, name: str, size, g: dict | None, account: str = "") -> dict:
         "skip_days": [int(x) for x in str(g.get("skip_days") or "").split(",") if x.strip().isdigit()],
         "paused_today": bool(g) and skipped_today({"skip_date": g.get("skip_date", "")}, datetime.now(ZoneInfo(S.tz))),
         "tone": g.get("tone", ""), "text_summary": bool(g.get("text_summary")),
+        "spoken_name": g.get("spoken_name", ""),
     }
 
 
@@ -436,6 +438,12 @@ def _clean(body: dict) -> dict:
         if tone and tone not in TONES:
             raise HTTPException(400, "Tom inválido")
         out["tone"] = tone
+    if "spoken_name" in body:
+        from .script_writer import strip_emoji
+        v = strip_emoji(str(body["spoken_name"]).strip())
+        if len(v) > 60:
+            raise HTTPException(400, "Nome falado muito grande")
+        out["spoken_name"] = v
     if "account" in body:
         acct = str(body["account"] or "")
         if acct and acct not in {a["instance"] for a in _accounts()}:
@@ -484,6 +492,73 @@ def make_feed(jid: str):
     if not db.get_group(jid):
         raise HTTPException(404, "Ative o grupo antes")
     return {"token": db.ensure_feed_token(jid)}
+
+
+MUSIC_MAX = 25 * 1024 * 1024
+
+
+def _music_path() -> Path:
+    return S.data_dir / "assets" / "fundo.mp3"
+
+
+def _music_info(p: Path | None = None) -> dict:
+    p = p or _music_path()
+    if not p.exists():
+        return {"custom": False}
+    try:
+        out = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(p)],
+            capture_output=True, text=True, timeout=20).stdout.strip()
+        secs = int(float(out))
+    except Exception:  # noqa: BLE001
+        secs = 0
+    return {"custom": True, "seconds": secs}
+
+
+@app.get("/api/music", dependencies=[Depends(require_login)])
+def music_info():
+    return _music_info()
+
+
+@app.get("/api/music/audio", dependencies=[Depends(require_login)])
+def music_audio():
+    if not _music_path().exists():
+        raise HTTPException(404)
+    return FileResponse(_music_path(), media_type="audio/mpeg")
+
+
+@app.post("/api/music", dependencies=[Depends(require_login)])
+async def music_upload(request: Request):
+    data = await request.body()
+    if not data:
+        raise HTTPException(400, "Arquivo vazio")
+    if len(data) > MUSIC_MAX:
+        raise HTTPException(400, "Arquivo grande demais (máximo 25 MB)")
+    dest = _music_path()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    src = dest.with_name("upload.tmp")
+    tmp = dest.with_name("novo.mp3")
+    src.write_bytes(data)
+    try:
+        r = subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-vn", "-ac", "1", "-ar", "24000",
+             "-c:a", "libmp3lame", "-b:a", "128k", str(tmp)],
+            capture_output=True, text=True, timeout=120)
+        if r.returncode != 0 or not tmp.exists():
+            raise HTTPException(400, "Não consegui ler esse arquivo. Envie um MP3, WAV, M4A ou OGG.")
+        if _music_info(tmp).get("seconds", 0) < 10:
+            raise HTTPException(400, "A música precisa ter pelo menos 10 segundos")
+        tmp.replace(dest)  # só troca a música anterior depois de tudo validado
+    finally:
+        src.unlink(missing_ok=True)
+        tmp.unlink(missing_ok=True)
+    return _music_info()
+
+
+@app.delete("/api/music", dependencies=[Depends(require_login)])
+def music_remove():
+    _music_path().unlink(missing_ok=True)
+    return {"custom": False}
 
 
 @app.post("/api/tts-test", dependencies=[Depends(require_login)])
