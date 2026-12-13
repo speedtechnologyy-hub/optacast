@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 GROUP_COLUMNS = (
     "enabled", "post_hour", "post_minute", "podcast_name", "host_a_name",
     "host_a_voice", "host_b_name", "host_b_voice", "intro_text",
-    "skip_days", "skip_date", "tone", "text_summary",
+    "skip_days", "skip_date", "tone", "text_summary", "account",
 )
 
 
@@ -75,11 +75,20 @@ class DB:
                         self._c.execute(stmt)
                     except sqlite3.OperationalError:
                         pass
+            self._c.execute(
+                "CREATE TABLE IF NOT EXISTS accounts(instance TEXT PRIMARY KEY, label TEXT NOT NULL, "
+                "created_at INTEGER NOT NULL)"
+            )
+            if version < 5:
+                try:  # '' = número principal (o do .env)
+                    self._c.execute("ALTER TABLE groups ADD COLUMN account TEXT NOT NULL DEFAULT ''")
+                except sqlite3.OperationalError:
+                    pass
             for r in self._c.execute("SELECT id FROM episodes WHERE share_token=''").fetchall():
                 self._c.execute(
                     "UPDATE episodes SET share_token=? WHERE id=?", (secrets.token_urlsafe(12), r["id"])
                 )
-            self._c.execute("PRAGMA user_version=4")
+            self._c.execute("PRAGMA user_version=5")
             self._c.commit()
 
     # ---------- mensagens ----------
@@ -139,6 +148,29 @@ class DB:
     def enabled_jids(self) -> set[str]:
         with self._lock:
             return {r["jid"] for r in self._c.execute("SELECT jid FROM groups WHERE enabled=1")}
+
+    def enabled_map(self) -> dict[str, str]:
+        """jid -> número (instância) dos grupos ligados; '' = o principal."""
+        with self._lock:
+            return {r["jid"]: r["account"] for r in self._c.execute("SELECT jid,account FROM groups WHERE enabled=1")}
+
+    # ---------- números (contas de WhatsApp) ----------
+    def list_accounts(self) -> list[dict]:
+        with self._lock:
+            return [dict(r) for r in self._c.execute("SELECT * FROM accounts ORDER BY created_at")]
+
+    def add_account(self, instance: str, label: str) -> None:
+        with self._lock:
+            self._c.execute(
+                "INSERT OR REPLACE INTO accounts(instance,label,created_at) VALUES(?,?,?)",
+                (instance, label, int(time.time())),
+            )
+            self._c.commit()
+
+    def remove_account(self, instance: str) -> None:
+        with self._lock:
+            self._c.execute("DELETE FROM accounts WHERE instance=?", (instance,))
+            self._c.commit()
 
     def save_group(self, jid: str, name: str | None = None, **fields) -> dict:
         with self._lock:

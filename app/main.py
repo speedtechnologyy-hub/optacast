@@ -1,5 +1,6 @@
 import asyncio
 import hmac
+from urllib.parse import quote
 import logging
 import re
 import threading
@@ -39,8 +40,25 @@ VOICES = {
     "Zephyr": "Zephyr · brilhante", "Leda": "Leda · jovem", "Aoede": "Aoede · leve",
     "Sulafat": "Sulafat · acolhedora",
 }
-_wa_cache: dict = {"ts": 0.0, "groups": []}
+_wa_cache: dict[str, dict] = {}  # instância -> {"ts", "groups"}
 _fails: dict[str, list[float]] = {}
+
+
+def _evo(instance: str | None = None):
+    """Cliente da Evolution para um número; vazio = o principal."""
+    return evo.for_instance(instance or S.evolution_instance)
+
+
+def _accounts() -> list[dict]:
+    """Todos os números: o principal (do .env) primeiro, depois os cadastrados no painel."""
+    main_acc = {"instance": S.evolution_instance, "label": "Número principal", "default": True}
+    return [main_acc] + [{**a, "default": False} for a in db.list_accounts()
+                         if a["instance"] != S.evolution_instance]
+
+
+def _label(instance: str | None) -> str:
+    inst = instance or S.evolution_instance
+    return next((a["label"] for a in _accounts() if a["instance"] == inst), inst)
 _media_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="media")
 
 
@@ -145,12 +163,17 @@ async def webhook(secret: str, request: Request, rest: str = ""):
         payload = await request.json()
     except Exception:  # noqa: BLE001
         return {"ok": False}
-    enabled = db.enabled_jids()
+    amap = db.enabled_map()
+    inst = str(payload.get("instance") or "")
     for m in parse_event(payload, S.owner_name):
-        if m.group_jid in enabled:  # só guarda grupos ligados no painel
-            db.add_message(m.msg_id, m.group_jid, m.sender, m.text, m.ts)
-            if media.worth_processing(S, m):
-                _media_pool.submit(media.process, S, db, evo, m)
+        if m.group_jid not in amap:  # só guarda grupos ligados no painel
+            continue
+        acct = amap[m.group_jid] or S.evolution_instance
+        if inst and inst != acct:  # o mesmo grupo visto por outro número: ignora (evita duplicar)
+            continue
+        db.add_message(m.msg_id, m.group_jid, m.sender, m.text, m.ts)
+        if media.worth_processing(S, m):
+            _media_pool.submit(media.process, S, db, _evo(acct), m)
     return {"ok": True}
 
 
@@ -202,11 +225,15 @@ def _fmt_time(g: dict) -> str:
 
 @app.get("/api/status", dependencies=[Depends(require_login)])
 def status():
-    try:
-        state = evo.connection_state()
-    except Exception as e:  # noqa: BLE001
-        log.warning("estado da conexão: %s", e)
-        state = "erro"
+    accounts = []
+    for a in _accounts():
+        try:
+            st = _evo(a["instance"]).connection_state()
+        except Exception as e:  # noqa: BLE001
+            log.warning("estado da conexão (%s): %s", a["instance"], e)
+            st = "erro"
+        accounts.append({"instance": a["instance"], "label": a["label"], "state": st})
+    state = accounts[0]["state"]
     groups = []
     for g in db.list_groups():
         if not g["enabled"]:
@@ -214,45 +241,98 @@ def status():
         since = db.last_sent_window_end(g["jid"]) or int(time.time()) - 24 * 3600
         groups.append({
             "jid": g["jid"], "name": g["name"] or g["jid"], "time": _fmt_time(g),
+            "account": _label(g.get("account")),
             "paused": skipped_today(g, datetime.now(ZoneInfo(S.tz))),
             "pending": db.count_messages_since(g["jid"], since),
             "running": pipeline.is_running(g["jid"]),
         })
     eps = db.list_episodes(limit=500)
     return {
-        "connection": state, "groups": groups, "min_messages": S.min_messages,
+        "connection": state, "accounts": accounts, "groups": groups, "min_messages": S.min_messages,
         "episodes_total": len(eps), "episodes_sent": sum(1 for e in eps if e["sent"]),
         "last_episode": eps[0]["created_at"] if eps else None,
     }
 
 
 @app.get("/api/connect/state", dependencies=[Depends(require_login)])
-def connect_state():
+def connect_state(instance: str | None = None):
     try:
-        return {"state": evo.connection_state()}
+        return {"state": _evo(_known(instance)).connection_state()}
+    except HTTPException:
+        raise
     except Exception:  # noqa: BLE001
         return {"state": "erro"}
 
 
 @app.post("/api/connect/qr", dependencies=[Depends(require_login)])
-def connect_qr():
+def connect_qr(instance: str | None = None):
     try:
-        return evo.connect_qr()
+        return _evo(_known(instance)).connect_qr()
+    except HTTPException:
+        raise
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, f"Não consegui falar com a Evolution: {e}")
 
 
+def _known(instance: str | None) -> str:
+    inst = instance or S.evolution_instance
+    if inst not in {a["instance"] for a in _accounts()}:
+        raise HTTPException(404, "Número desconhecido")
+    return inst
+
+
+@app.get("/api/accounts", dependencies=[Depends(require_login)])
+def accounts():
+    return [{"instance": a["instance"], "label": a["label"], "default": a["default"]} for a in _accounts()]
+
+
+@app.post("/api/accounts", dependencies=[Depends(require_login)])
+def add_account(body: dict = Body(...)):
+    label = str(body.get("label") or "").strip()[:40]
+    if not label:
+        raise HTTPException(400, "Dê um apelido para o número (ex.: Comercial)")
+    if len(_accounts()) >= 5:
+        raise HTTPException(400, "Limite de 5 números")
+    if label.lower() in {a["label"].lower() for a in _accounts()}:
+        raise HTTPException(400, "Já existe um número com esse apelido")
+    slug = re.sub(r"[^A-Za-z0-9]+", "", label)[:20] or "num"
+    name = f"OptaCast-{slug}"
+    taken = {a["instance"] for a in _accounts()}
+    n = 2
+    while name in taken:
+        name, n = f"OptaCast-{slug}{n}", n + 1
+    hook = f"{S.internal_url}/webhook/{quote(S.webhook_secret, safe='')}"
+    try:
+        res = evo.create_instance(name, hook)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"A Evolution não criou o número: {e}")
+    db.add_account(name, label)
+    return {"instance": name, "label": label, "default": False, **res}
+
+
+@app.delete("/api/accounts/{instance}", dependencies=[Depends(require_login)])
+def remove_account(instance: str):
+    if instance == S.evolution_instance:
+        raise HTTPException(400, "O número principal não pode ser removido")
+    _known(instance)
+    if any(g["enabled"] and g.get("account") == instance for g in db.list_groups()):
+        raise HTTPException(400, "Desligue os grupos deste número antes de remover")
+    db.remove_account(instance)  # só tira do painel; a instância na Evolution fica como está
+    return {"ok": True}
+
+
 # ---------------------------------------------------------------- grupos
-def _wa_groups(refresh: bool) -> list[dict]:
-    if refresh or time.time() - _wa_cache["ts"] > 120 or not _wa_cache["groups"]:
-        _wa_cache["groups"] = evo.groups()
-        _wa_cache["ts"] = time.time()
-    return _wa_cache["groups"]
+def _wa_groups(instance: str, refresh: bool) -> list[dict]:
+    c = _wa_cache.get(instance)
+    if refresh or not c or time.time() - c["ts"] > 120 or not c["groups"]:
+        c = _wa_cache[instance] = {"groups": _evo(instance).groups(), "ts": time.time()}
+    return c["groups"]
 
 
-def _view(jid: str, name: str, size, g: dict | None) -> dict:
+def _view(jid: str, name: str, size, g: dict | None, account: str = "") -> dict:
     g = g or {}
     return {
+        "account": account or S.evolution_instance, "account_label": _label(account),
         "jid": jid, "name": name, "size": size, "enabled": bool(g.get("enabled")),
         "time": _fmt_time(g) if g else f"{S.post_hour:02d}:{S.post_minute:02d}",
         "podcast_name": g.get("podcast_name", ""), "host_a_name": g.get("host_a_name", ""),
@@ -267,25 +347,33 @@ def _view(jid: str, name: str, size, g: dict | None) -> dict:
 
 @app.get("/api/groups", dependencies=[Depends(require_login)])
 def groups(refresh: bool = False):
-    error = None
-    try:
-        wa = _wa_groups(refresh)
-    except Exception as e:  # noqa: BLE001
-        wa, error = [], f"Não consegui listar os grupos: {e}"
+    errors = []
     saved = {g["jid"]: g for g in db.list_groups()}
+    accts = _accounts()
     out, seen = [], set()
-    for w in wa:
-        jid = w.get("id")
-        if not jid:
+    for a in accts:
+        try:
+            wa = _wa_groups(a["instance"], refresh)
+        except Exception as e:  # noqa: BLE001
+            who = f" ({a['label']})" if len(accts) > 1 else ""
+            errors.append(f"Não consegui listar os grupos{who}: {e}")
             continue
-        seen.add(jid)
-        out.append(_view(jid, w.get("subject") or jid, w.get("size"), saved.get(jid)))
+        for w in wa:
+            jid = w.get("id")
+            if not jid or jid in seen:
+                continue
+            sv = saved.get(jid)
+            if sv and (sv.get("account") or S.evolution_instance) != a["instance"]:
+                continue  # grupo já ligado por outro número
+            seen.add(jid)
+            out.append(_view(jid, w.get("subject") or jid, w.get("size"), sv, a["instance"]))
     for jid, g in saved.items():  # grupos salvos que a Evolution não listou agora
         if jid not in seen:
-            out.append(_view(jid, g["name"] or jid, None, g))
+            out.append(_view(jid, g["name"] or jid, None, g, g.get("account") or ""))
     out.sort(key=lambda x: (not x["enabled"], x["name"].lower()))
     return {
-        "groups": out, "error": error, "voices": VOICES,
+        "groups": out, "error": " ".join(errors) or None, "voices": VOICES,
+        "accounts": [{"instance": a["instance"], "label": a["label"]} for a in accts],
         "defaults": {
             "time": f"{S.post_hour:02d}:{S.post_minute:02d}", "podcast_name": S.podcast_name,
             "host_a_name": S.host_a, "host_a_voice": S.host_a_voice,
@@ -320,6 +408,11 @@ def _clean(body: dict) -> dict:
         if tone and tone not in TONES:
             raise HTTPException(400, "Tom inválido")
         out["tone"] = tone
+    if "account" in body:
+        acct = str(body["account"] or "")
+        if acct and acct not in {a["instance"] for a in _accounts()}:
+            raise HTTPException(400, "Número desconhecido")
+        out["account"] = "" if acct == S.evolution_instance else acct
     if "text_summary" in body:
         out["text_summary"] = 1 if body["text_summary"] else 0
     if "pause_today" in body:
@@ -338,14 +431,14 @@ def save_group(jid: str, body: dict = Body(...)):
     fields = _clean(body)
     name = str(body.get("name") or "")[:120]
     if not name:
-        known = next((w.get("subject") for w in _wa_cache["groups"] if w.get("id") == jid), "")
+        known = next((w.get("subject") for c in _wa_cache.values() for w in c["groups"] if w.get("id") == jid), "")
         name = known or ""
     g = db.save_group(jid, name or None, **fields)
     a = (g["host_a_name"] or S.host_a).lower()
     b = (g["host_b_name"] or S.host_b).lower()
     if a == b:
         raise HTTPException(400, "Os dois apresentadores precisam ter nomes diferentes")
-    return _view(jid, g["name"] or jid, None, g)
+    return _view(jid, g["name"] or jid, None, g, g.get("account") or "")
 
 
 @app.post("/api/groups/{jid}/run", dependencies=[Depends(require_login)])

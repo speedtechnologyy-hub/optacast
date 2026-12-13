@@ -89,7 +89,7 @@ def run_episode(s: Settings, db: DB, evo: Evolution, jid: str, send: bool,
             return {"status": "ja_rodando"}
         _running.add(jid)
     try:
-        return _run(s, db, evo, g, send, trigger, force)
+        return _run(s, db, evo.for_instance(g.get("account")), g, send, trigger, force)
     finally:
         with _running_lock:
             _running.discard(jid)
@@ -170,6 +170,7 @@ def send_episode(s: Settings, db: DB, evo: Evolution, ep_id: int) -> None:
     jid = ep["group_jid"]
     g = db.get_group(jid) or {}
     eff = effective_settings(s, g)
+    evo = evo.for_instance(g.get("account"))
     ogg, mp3 = Path(ep["ogg_path"]), Path(ep["mp3_path"])
     text_id = evo.send_text(jid, eff.intro_text.replace("{podcast}", eff.podcast_name))
     audio_id = evo.send_audio(jid, ogg, mp3)

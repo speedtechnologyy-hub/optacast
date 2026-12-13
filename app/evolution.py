@@ -10,17 +10,43 @@ log = logging.getLogger("evolution")
 
 
 class Evolution:
-    def __init__(self, s: Settings):
+    def __init__(self, s: Settings, instance: str | None = None, http: httpx.Client | None = None):
         self.s = s
-        self.http = httpx.Client(
+        self.instance = instance or s.evolution_instance
+        self.http = http or httpx.Client(
             base_url=s.evolution_url,
             headers={"apikey": s.evolution_api_key},
             timeout=120,
         )
 
+    def for_instance(self, instance: str | None) -> "Evolution":
+        """Mesmo servidor, outro número (instância). Sem nome = o número principal."""
+        if not instance or instance == self.instance:
+            return self
+        return Evolution(self.s, instance, self.http)
+
+    def create_instance(self, name: str, webhook_url: str) -> dict:
+        """Cria SÓ a instância nova (nunca mexe nas existentes) e liga o webhook de mensagens."""
+        r = self.http.post(
+            "/instance/create",
+            json={"instanceName": name, "integration": "WHATSAPP-BAILEYS", "qrcode": True},
+        )
+        r.raise_for_status()
+        d = r.json()
+        hook = {"enabled": True, "url": webhook_url, "events": ["MESSAGES_UPSERT"]}
+        w = self.http.post(f"/webhook/set/{name}", json={"webhook": {**hook, "webhookByEvents": False,
+                                                                       "webhookBase64": False}})
+        if not w.is_success:
+            w = self.http.post(f"/webhook/set/{name}", json={**hook, "webhookByEvents": False,
+                                                              "webhookBase64": False})
+        if not w.is_success:
+            log.warning("webhook da instância %s não foi aplicado (%s): %s", name, w.status_code, w.text[:200])
+        qr = d.get("qrcode") or {}
+        return {"base64": qr.get("base64"), "pairingCode": qr.get("pairingCode"), "webhook_ok": w.is_success}
+
     def groups(self) -> list[dict]:
         r = self.http.get(
-            f"/group/fetchAllGroups/{self.s.evolution_instance}",
+            f"/group/fetchAllGroups/{self.instance}",
             params={"getParticipants": "false"},
         )
         r.raise_for_status()
@@ -28,13 +54,13 @@ class Evolution:
         return data if isinstance(data, list) else []
 
     def connection_state(self) -> str:
-        r = self.http.get(f"/instance/connectionState/{self.s.evolution_instance}")
+        r = self.http.get(f"/instance/connectionState/{self.instance}")
         r.raise_for_status()
         d = r.json()
         return (d.get("instance") or {}).get("state") or d.get("state") or "unknown"
 
     def connect_qr(self) -> dict:
-        r = self.http.get(f"/instance/connect/{self.s.evolution_instance}")
+        r = self.http.get(f"/instance/connect/{self.instance}")
         r.raise_for_status()
         d = r.json()
         return {"base64": d.get("base64"), "pairingCode": d.get("pairingCode")}
@@ -42,7 +68,7 @@ class Evolution:
     def media_base64(self, msg_id: str) -> tuple[bytes, str]:
         """Baixa a mídia (áudio/imagem) de uma mensagem já recebida. Devolve (bytes, mimetype)."""
         r = self.http.post(
-            f"/chat/getBase64FromMediaMessage/{self.s.evolution_instance}",
+            f"/chat/getBase64FromMediaMessage/{self.instance}",
             json={"message": {"key": {"id": msg_id}}, "convertToMp4": False},
         )
         r.raise_for_status()
@@ -55,7 +81,7 @@ class Evolution:
     def owner_jid(self) -> str | None:
         """Número do próprio bot (para avisos ao dono)."""
         try:
-            r = self.http.get("/instance/fetchInstances", params={"instanceName": self.s.evolution_instance})
+            r = self.http.get("/instance/fetchInstances", params={"instanceName": self.instance})
             r.raise_for_status()
             data = r.json()
             item = data[0] if isinstance(data, list) and data else {}
@@ -66,7 +92,7 @@ class Evolution:
 
     def send_text(self, jid: str, text: str) -> str | None:
         r = self.http.post(
-            f"/message/sendText/{self.s.evolution_instance}",
+            f"/message/sendText/{self.instance}",
             json={"number": jid, "text": text},
         )
         r.raise_for_status()
@@ -76,7 +102,7 @@ class Evolution:
         """Tenta como mensagem de voz; se a sua versão da API recusar, manda como arquivo mp3."""
         b64 = base64.b64encode(ogg.read_bytes()).decode()
         r = self.http.post(
-            f"/message/sendWhatsAppAudio/{self.s.evolution_instance}",
+            f"/message/sendWhatsAppAudio/{self.instance}",
             json={"number": jid, "audio": b64, "encoding": True},
         )
         if r.is_success:
@@ -84,7 +110,7 @@ class Evolution:
         log.warning("sendWhatsAppAudio falhou (%s): %s", r.status_code, r.text[:200])
         b64 = base64.b64encode(mp3.read_bytes()).decode()
         r = self.http.post(
-            f"/message/sendMedia/{self.s.evolution_instance}",
+            f"/message/sendMedia/{self.instance}",
             json={
                 "number": jid,
                 "mediatype": "audio",

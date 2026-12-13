@@ -51,6 +51,10 @@ Os dados (mensagens, episódios, configurações) ficam na pasta `data/` e não 
 - Vinheta e música de fundo: já vêm prontas (geradas por código). Para usar as suas, coloque `intro.mp3`, `outro.mp3` e/ou `fundo.mp3` na pasta `assets/` e atualize. `BG_MUSIC=0` desliga o fundo e `BG_VOLUME` ajusta o volume.
 - Os episódios ficam 14 dias no histórico (`EPISODE_RETENTION_DAYS`).
 
+## Mais de um WhatsApp
+
+Na aba **WhatsApp** do painel, "Adicionar outro número" cria uma instância nova na Evolution (só a nova, as existentes não são mexidas), liga o webhook e mostra o QR code. Em **Grupos**, cada grupo fica ligado ao número que o listou, e há um filtro por número. Um mesmo grupo só pode ser ligado por um número. `INTERNAL_URL` (padrão `http://optacast:8000`) é o endereço que a Evolution usa para chamar o OptaCast.
+
 ## Controles por grupo
 
 Em **Grupos → Configurar**: tom do episódio (zoeira, sério, informativo), dias da semana sem episódio, "Pausar hoje" e a opção de mandar um **resumo em texto** junto com o áudio.

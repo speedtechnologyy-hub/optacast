@@ -32,6 +32,7 @@ class FakeEvo:
         self.sent = []
     def groups(self):
         return [{"id": JID, "subject": "Galera do Podcast", "size": 12}, {"id": "999@g.us", "subject": "Outro grupo", "size": 3}]
+    def for_instance(self, name): self.last_instance = name; return self
     def connection_state(self): return "open"
     def connect_qr(self): return {"base64": "data:image/png;base64,AAAA", "pairingCode": None}
     def send_text(self, jid, text): self.sent.append(("text", jid, text)); return "T1"
@@ -464,3 +465,40 @@ def test_every_import_is_in_requirements():
 def test_strip_emoji_from_group_name():
     from app.script_writer import strip_emoji
     assert strip_emoji("WYD FENIX 🪓 Bate Papo e TRETAS 🔪") == "WYD FENIX Bate Papo e TRETAS"
+
+
+def test_second_number_flow(monkeypatch):
+    client.post("/api/login", json={"password": "senhaPainel1"})
+    created = {}
+
+    def fake_create(name, url):
+        created.update(name=name, url=url)
+        return {"base64": "data:image/png;base64,BBBB", "pairingCode": None, "webhook_ok": True}
+
+    fake.create_instance = fake_create
+    r = client.post("/api/accounts", json={"label": "Comercial"})
+    assert r.status_code == 200 and r.json()["instance"] == "OptaCast-Comercial"
+    assert created["url"] == "http://optacast:8000/webhook/segredo"
+    assert client.post("/api/accounts", json={"label": "comercial"}).status_code == 400
+    labels = [a["label"] for a in client.get("/api/accounts").json()]
+    assert labels == ["Número principal", "Comercial"]
+
+    g2 = "777@g.us"
+    r = client.put(f"/api/groups/{g2}", json={"enabled": True, "name": "Grupo comercial", "account": "OptaCast-Comercial"})
+    assert r.status_code == 200 and r.json()["account"] == "OptaCast-Comercial"
+    assert client.put(f"/api/groups/{g2}", json={"account": "naoexiste"}).status_code == 400
+
+    # mensagem vinda do número certo é guardada; do número errado, ignorada
+    hook({**event("m-ok", "oi do comercial", jid=g2), "instance": "OptaCast-Comercial"})
+    hook({**event("m-no", "duplicada", jid=g2), "instance": "OptaCast"})
+    texts = [t for _, t, _ in main.db.messages_between(g2, 0, int(time.time()) + 10)]
+    assert texts == ["oi do comercial"]
+
+    st = client.get("/api/status").json()
+    assert [a["label"] for a in st["accounts"]] == ["Número principal", "Comercial"]
+    assert next(g for g in st["groups"] if g["jid"] == g2)["account"] == "Comercial"
+
+    assert client.delete("/api/accounts/OptaCast-Comercial").status_code == 400  # ainda tem grupo ligado
+    client.put(f"/api/groups/{g2}", json={"enabled": False})
+    assert client.delete("/api/accounts/OptaCast-Comercial").status_code == 200
+    assert client.delete("/api/accounts/OptaCast").status_code == 400

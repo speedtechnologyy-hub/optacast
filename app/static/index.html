@@ -131,16 +131,16 @@ async function dash(){
   const draw=async()=>{
     const [s,act]=await Promise.all([api("/api/status"),api("/api/activity").catch(()=>[])]);
     v.innerHTML=`<h1>Dashboard</h1><p class="sub">Visão geral do seu podcast diário.</p>
-    ${s.connection!=="open"?`<div class="banner bad">O número do bot não está conectado. Abra a aba <b>WhatsApp</b> e leia o QR code.</div>`:""}
+    ${s.accounts.filter(a=>a.state!=="open").map(a=>`<div class="banner bad">O número <b>${esc(a.label)}</b> não está conectado. Abra a aba <b>WhatsApp</b> e leia o QR code.</div>`).join("")}
     ${!s.groups.length?`<div class="banner">Nenhum grupo ligado ainda. Vá em <b>Grupos</b> e ative o podcast em um deles.</div>`:""}
     <div class="grid">
-      <div class="card stat"><small>WhatsApp</small><b style="font-size:18px;margin-top:12px">${stateChip(s.connection)}</b></div>
+      <div class="card stat"><small>WhatsApp</small><div style="margin-top:10px">${s.accounts.map(a=>`<div style="margin-bottom:4px">${s.accounts.length>1?`<span class="muted">${esc(a.label)}</span> `:""}${stateChip(a.state)}</div>`).join("")}</div></div>
       <div class="card stat"><small>Grupos ativos</small><b>${s.groups.length}</b></div>
       <div class="card stat"><small>Episódios enviados</small><b>${s.episodes_sent}</b></div>
       <div class="card stat"><small>Último episódio</small><b style="font-size:18px;margin-top:12px">${s.last_episode?fmtDate(s.last_episode):"—"}</b></div>
     </div>
     <div class="card"><h3 style="margin:0 0 6px">Grupos monitorados</h3>
-    ${s.groups.map(g=>`<div class="row"><div class="grow"><div class="name">${esc(g.name)}</div>
+    ${s.groups.map(g=>`<div class="row"><div class="grow"><div class="name">${esc(g.name)}${s.accounts.length>1?` <span class="chip">${esc(g.account)}</span>`:""}</div>
       <div class="muted">${g.paused?"Pausado hoje":"Próximo episódio às "+g.time} · ${g.pending} mensagens guardadas${g.pending<s.min_messages?` (mínimo ${s.min_messages})`:""}</div></div>
       ${g.running?'<span class="chip warn">Gerando…</span>':""}</div>`).join("")||'<p class="muted">Nada por aqui ainda.</p>'}</div>
     ${act.map(activityCard).join("")}`;
@@ -169,20 +169,22 @@ async function groups(refresh=false){
 }
 function drawGroups(){
   const d=groupsData,v=$("#view"),q=(window._q||"").toLowerCase();
-  const list=d.groups.filter(g=>g.name.toLowerCase().includes(q));
+  const multi=d.accounts.length>1,fa=window._acc||"";
+  const list=d.groups.filter(g=>g.name.toLowerCase().includes(q)&&(!fa||g.account===fa));
   v.innerHTML=`<h1>Grupos</h1><p class="sub">Escolha em quais grupos o podcast diário vai rodar. O bot só guarda mensagens dos grupos ligados.</p>
   ${d.error?`<div class="banner bad">${esc(d.error)}</div>`:""}
-  <div class="toolbar"><input type="text" id="gq" placeholder="Buscar grupo…" value="${esc(window._q||"")}" style="flex:1;min-width:200px"><button class="btn sec" id="gr">Atualizar lista</button></div>
+  <div class="toolbar"><input type="text" id="gq" placeholder="Buscar grupo…" value="${esc(window._q||"")}" style="flex:1;min-width:200px">${multi?`<select id="ga" style="max-width:220px"><option value="">Todos os números</option>${d.accounts.map(a=>`<option value="${esc(a.instance)}" ${fa===a.instance?"selected":""}>${esc(a.label)}</option>`).join("")}</select>`:""}<button class="btn sec" id="gr">Atualizar lista</button></div>
   <div class="card">${list.map(g=>`<div class="row" data-j="${esc(g.jid)}">
      <label class="sw"><input type="checkbox" ${g.enabled?"checked":""} data-t="${esc(g.jid)}"><span></span></label>
-     <div class="grow"><div class="name">${esc(g.name)}</div><div class="muted">${g.size?g.size+" participantes · ":""}${g.enabled?(g.paused_today?"Pausado hoje":"Episódio diário às "+g.time):"Desligado"}</div></div>
+     <div class="grow"><div class="name">${esc(g.name)}${multi?` <span class="chip">${esc(g.account_label)}</span>`:""}</div><div class="muted">${g.size?g.size+" participantes · ":""}${g.enabled?(g.paused_today?"Pausado hoje":"Episódio diário às "+g.time):"Desligado"}</div></div>
      ${g.running?'<span class="chip warn">Gerando…</span>':""}
      <button class="btn sec sm" data-c="${esc(g.jid)}">Configurar</button></div>`).join("")||'<p class="muted">Nenhum grupo encontrado.</p>'}</div>`;
   $("#gq").oninput=e=>{window._q=e.target.value;const p=e.target.selectionStart;drawGroups();const i=$("#gq");i.focus();i.setSelectionRange(p,p)};
   $("#gr").onclick=()=>groups(true);
+  if($("#ga"))$("#ga").onchange=e=>{window._acc=e.target.value;drawGroups()};
   v.querySelectorAll("[data-t]").forEach(i=>i.onchange=async()=>{
     const g=groupsData.groups.find(x=>x.jid===i.dataset.t);
-    try{const r=await api("/api/groups/"+encodeURIComponent(g.jid),{method:"PUT",body:{enabled:i.checked,name:g.name}});Object.assign(g,r);toast(i.checked?"Podcast ligado neste grupo":"Podcast desligado");drawGroups()}
+    try{const r=await api("/api/groups/"+encodeURIComponent(g.jid),{method:"PUT",body:{enabled:i.checked,name:g.name,account:g.account}});Object.assign(g,r);toast(i.checked?"Podcast ligado neste grupo":"Podcast desligado");drawGroups()}
     catch(e){i.checked=!i.checked;toast(e.message)}});
   v.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>openGroup(b.dataset.c));
 }
@@ -214,7 +216,7 @@ function openGroup(jid){
    ${g.enabled?"":'<p class="muted">Ligue o grupo na lista para poder gerar episódios.</p>'}</div>`;
   const close=()=>{m.classList.add("hidden");m.innerHTML=""};
   $("#m_x").onclick=close;m.onclick=e=>{if(e.target===m)close()};
-  const body=()=>({name:g.name,time:$("#m_time").value,podcast_name:$("#m_pn").value,host_a_name:$("#m_an").value,host_a_voice:$("#m_av").value,host_b_name:$("#m_bn").value,host_b_voice:$("#m_bv").value,intro_text:$("#m_it").value,tone:$("#m_tone").value,text_summary:$("#m_ts").checked,skip_days:[...document.querySelectorAll("#m_days input:checked")].map(i=>+i.value)});
+  const body=()=>({name:g.name,account:g.account,time:$("#m_time").value,podcast_name:$("#m_pn").value,host_a_name:$("#m_an").value,host_a_voice:$("#m_av").value,host_b_name:$("#m_bn").value,host_b_voice:$("#m_bv").value,intro_text:$("#m_it").value,tone:$("#m_tone").value,text_summary:$("#m_ts").checked,skip_days:[...document.querySelectorAll("#m_days input:checked")].map(i=>+i.value)});
   const save=async()=>{const r=await api("/api/groups/"+encodeURIComponent(jid),{method:"PUT",body:body()});Object.assign(g,r)};
   $("#m_save").onclick=async()=>{try{await save();toast("Salvo");close();drawGroups()}catch(e){toast(e.message)}};
   const run=send=>async()=>{try{await save();await api("/api/groups/"+encodeURIComponent(jid)+"/run?send="+send,{method:"POST"});
@@ -253,16 +255,30 @@ async function history_(){
 /* ---------------- WhatsApp ---------------- */
 async function wa(){
   const v=$("#view");
-  v.innerHTML=`<h1>WhatsApp</h1><p class="sub">Conecte o número do bot. É por ele que o podcast lê e posta nos grupos.</p>
-  <div class="card"><div class="row" style="border:0"><div class="grow"><div class="name">Status da instância</div><div class="muted" id="wst">Verificando…</div></div>
-  <button class="btn" id="wqr">Gerar QR code</button></div><div id="wbox"></div></div>
-  <p class="muted" style="margin-top:12px">No celular do número do bot: WhatsApp → Aparelhos conectados → Conectar um aparelho.</p>`;
-  const check=async()=>{const s=await api("/api/connect/state");$("#wst").innerHTML=stateChip(s.state);
-    if(s.state==="open"){$("#wbox").innerHTML='<p class="muted" style="padding:0 4px">Tudo certo, número conectado ✓</p>'}return s.state};
+  const accts=await api("/api/accounts");
+  v.innerHTML=`<h1>WhatsApp</h1><p class="sub">Os números que o podcast usa para ler e postar nos grupos. Cada grupo fica ligado a um número.</p>
+  ${accts.map((a,i)=>`<div class="card" style="margin-bottom:14px" data-a="${esc(a.instance)}"><div class="row" style="border:0"><div class="grow"><div class="name">${esc(a.label)}</div><div class="muted" data-st>Verificando…</div></div>
+   <button class="btn sec sm" data-qr>Gerar QR code</button>${a.default?"":'<button class="btn sec sm" data-rm style="margin-left:6px">Remover</button>'}</div><div data-box></div></div>`).join("")}
+  <div class="card"><h3 style="margin:0 0 6px">Adicionar outro número</h3>
+   <p class="muted" style="margin:0 0 10px">Dê um apelido (ex.: Comercial). Vou criar o número novo na Evolution e mostrar o QR code para conectar. O número que já funciona não é alterado.</p>
+   <div class="toolbar" style="margin:0"><input type="text" id="na" placeholder="Apelido do número" maxlength="40" style="flex:1;min-width:180px"><button class="btn" id="nab">Adicionar</button></div><div id="nbox"></div></div>
+  <p class="muted" style="margin-top:12px">No celular do número: WhatsApp → Aparelhos conectados → Conectar um aparelho.</p>`;
+  const qrHtml=r=>r.base64?`<div class="qr"><img alt="QR code" src="${esc(r.base64)}"></div>`:`<p class="muted" style="padding:0 4px">${r.pairingCode?"Código: "+esc(r.pairingCode):"Já conectado ou sem QR agora."}</p>`;
+  const inst=el=>el.closest("[data-a]").dataset.a;
+  const check=async()=>{for(const c of v.querySelectorAll("[data-a]")){
+    const s=await api("/api/connect/state?instance="+encodeURIComponent(c.dataset.a)).catch(()=>({state:"erro"}));
+    c.querySelector("[data-st]").innerHTML=stateChip(s.state);
+    if(s.state==="open")c.querySelector("[data-box]").innerHTML='<p class="muted" style="padding:0 4px">Tudo certo, número conectado ✓</p>'}};
   await check().catch(()=>{});
   timer=setInterval(()=>check().catch(()=>{}),3000);
-  $("#wqr").onclick=async()=>{try{const r=await api("/api/connect/qr",{method:"POST"});
-    $("#wbox").innerHTML=r.base64?`<div class="qr"><img alt="QR code" src="${esc(r.base64)}"></div>`:`<p class="muted" style="padding:0 4px">${r.pairingCode?"Código: "+esc(r.pairingCode):"Já conectado ou sem QR agora."}</p>`}catch(e){toast(e.message)}};
+  v.querySelectorAll("[data-qr]").forEach(b=>b.onclick=async()=>{try{const r=await api("/api/connect/qr?instance="+encodeURIComponent(inst(b)),{method:"POST"});
+    b.closest("[data-a]").querySelector("[data-box]").innerHTML=qrHtml(r)}catch(e){toast(e.message)}});
+  v.querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{if(!confirm("Tirar este número do painel? (Ele continua existindo na Evolution.)"))return;
+    try{await api("/api/accounts/"+encodeURIComponent(inst(b)),{method:"DELETE"});clearInterval(timer);wa()}catch(e){toast(e.message)}});
+  $("#nab").onclick=async()=>{const label=$("#na").value.trim();if(!label)return toast("Digite um apelido");
+    $("#nab").disabled=true;try{const r=await api("/api/accounts",{method:"POST",body:{label}});toast("Número criado. Leia o QR code.");
+      clearInterval(timer);await wa();const c=v.querySelector(`[data-a="${CSS.escape(r.instance)}"]`);if(c)c.querySelector("[data-box]").innerHTML=qrHtml(r)}
+    catch(e){toast(e.message);$("#nab").disabled=false}};
 }
 
 api("/api/me").then(showApp).catch(()=>showLogin());
