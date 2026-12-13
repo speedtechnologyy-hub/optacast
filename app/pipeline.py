@@ -36,6 +36,13 @@ def effective_settings(s: Settings, g: dict) -> Settings:
     return dataclasses.replace(s, **over)
 
 
+def compute_stats(rows, top: int = 3) -> dict:
+    from collections import Counter
+
+    c = Counter(who for who, _text, _ts in rows)
+    return {"total": len(rows), "ranking": c.most_common(top)}
+
+
 def format_transcript(rows, tz: str) -> str:
     zone = ZoneInfo(tz)
     lines = [f"[{datetime.fromtimestamp(ts, zone):%H:%M}] {who}: {text}" for who, text, ts in rows]
@@ -76,7 +83,10 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
     try:
         if not rows:
             raise RuntimeError("Nenhuma mensagem guardada ainda para este grupo.")
-        turns = script_writer.write_script(format_transcript(rows, s.tz), eff)
+        turns = script_writer.write_script(
+            format_transcript(rows, s.tz), eff, g["name"], compute_stats(rows),
+            datetime.now(ZoneInfo(s.tz)).hour,
+        )
         safe = re.sub(r"[^0-9A-Za-z]+", "_", jid)
         out_dir = s.data_dir / "episodes" / safe / f"{datetime.now(ZoneInfo(s.tz)):%Y%m%d-%H%M%S}"
         work = out_dir / "work"

@@ -85,7 +85,7 @@ def test_groups_and_webhook():
     assert st["connection"] == "open" and st["groups"][0]["pending"] == 3 and st["groups"][0]["time"] == "18:45"
 
 
-def fake_turns(transcript, s):
+def fake_turns(transcript, s, *a, **k):
     assert s.host_a_voice == "Charon"  # configuração do grupo chegou até o roteiro
     return [Turn("Caio", "animado", "Fala galera! <laugh>"), Turn("Bia", "curiosa", "O que rolou hoje?")]
 
@@ -138,7 +138,7 @@ def test_fallback_to_edge_and_error(monkeypatch):
     time.sleep(0.3)
     assert wait_done()[0]["engine"] == "edge"
     # falha total vira episódio com erro, sem derrubar nada
-    def bad(t, s): raise RuntimeError("sem roteiro")
+    def bad(t, s, *a, **k): raise RuntimeError("sem roteiro")
     monkeypatch.setattr(script_writer, "write_script", bad)
     client.post(f"/api/groups/{JID}/run?send=false")
     time.sleep(0.3)
