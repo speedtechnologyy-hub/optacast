@@ -2,6 +2,8 @@
 import time
 from dataclasses import dataclass
 
+from .textutil import clean_sender
+
 
 @dataclass
 class ParsedMessage:
@@ -76,10 +78,10 @@ def parse_event(payload: dict, owner_name: str = "Eu") -> list[ParsedMessage]:
         if not text:
             continue
         if key.get("fromMe"):
-            sender = item.get("pushName") or owner_name
+            sender = clean_sender(item.get("pushName") or "") or owner_name
         else:
             part = key.get("participant") or ""
-            sender = item.get("pushName") or part.split("@")[0] or "alguém"
+            sender = clean_sender(item.get("pushName") or "") or part.split("@")[0] or "alguém"
         msg = item.get("message") or {}
         media, seconds, size = "", 0, 0
         if isinstance(msg.get("audioMessage"), dict):

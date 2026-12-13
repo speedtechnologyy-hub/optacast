@@ -628,3 +628,18 @@ def test_fix_names_restores_spelling():
     # palavras comuns diferentes não são mexidas
     sc = script_writer.Script([Turn("A", "x", "Sempre fica bom")])
     assert script_writer.fix_names(sc, ["Ian", "Felipe"], "x")[0].text == "Sempre fica bom"
+
+
+def test_clean_sender():
+    from app.textutil import clean_sender
+    assert clean_sender("Felipe -") == "Felipe"
+    assert clean_sender("Paulo Eugenio 😎") == "Paulo Eugenio"
+    assert clean_sender("~ Ana_ 🔥") == "Ana"
+    assert clean_sender("Jool") == "Jool"
+
+
+def test_placar_guard():
+    stats = {"total": 89, "ranking": [("Felipe", 20)]}
+    ok = script_writer.Script([Turn("A", "x", "Tivemos 89 mensagens e o Felipe mandou bem")])
+    lost = script_writer.Script([Turn("A", "x", "Grupo movimentado hoje")])
+    assert script_writer._placar_ok(ok, stats) and not script_writer._placar_ok(lost, stats)

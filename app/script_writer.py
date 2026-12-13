@@ -10,6 +10,8 @@ from google.genai import types
 
 from .config import Settings
 
+from .textutil import strip_emoji  # noqa: E402
+
 log = logging.getLogger("script")
 
 
@@ -26,11 +28,6 @@ class Script(list):
 
     memory: str = ""
     summary: str = ""
-
-
-_EMOJI = re.compile(
-    "[\U0001F000-\U0001FAFF\u2600-\u27BF\u2300-\u23FF\u2B00-\u2BFF\uFE0F\u200D\u20E3\U000E0000-\U000E007F]+"
-)
 
 
 def speakable(text: str) -> str:
@@ -50,11 +47,6 @@ def speakable(text: str) -> str:
     return strip_emoji(text)
 
 
-def strip_emoji(text: str) -> str:
-    """Tira emojis e símbolos (a voz ficaria lendo "machado", "faca"...) e arruma os espaços."""
-    return re.sub(r"\s{2,}", " ", _EMOJI.sub(" ", text or "")).strip()
-
-
 PROMPT = """Você escreve o roteiro de um podcast diário em português do Brasil que resume as últimas 24 horas de um grupo de WhatsApp chamado "{group}".
 
 Apresentadores (exatamente estes nomes): {a} e {b}. Eles são parceiros de estúdio, como numa conversa de verdade. {tone_block}
@@ -69,7 +61,7 @@ ESTRUTURA OBRIGATÓRIA do episódio (siga esta ordem):
 Regras:
 - REGRA Nº 1, FIDELIDADE: conte SÓ o que está escrito na transcrição. Nada de inventar detalhes, motivos, lugares, piadas, números ou desfechos que ninguém disse. Não complete lacunas com suposição e não "traduza" nem expanda gírias e termos do jogo: use as palavras que as pessoas usaram (se disseram "infernal", não vire "masmorra infernal"). Se não entendeu bem o que foi dito, pule o assunto. Os apresentadores podem opinar e brincar, mas sem afirmar fatos novos.
 - Escreva os nomes das pessoas EXATAMENTE como aparecem na transcrição, sem "corrigir" ou trocar por nomes parecidos.
-- Fale das pessoas pelo primeiro nome que aparece na transcrição.
+- Fale das pessoas só pelo primeiro nome (ex.: "Vinicius Zawierucha" vira "Vinicius"), exceto nome composto de uso comum (ex.: "Paulo Eugênio"). Nunca leia símbolos, emojis ou traços que acompanham o nome.
 - Comentários e reações dos apresentadores devem ser sobre o que as pessoas disseram, com leve humor e provocações carinhosas quando couber, sem ofender ninguém.
 - Soe humano e com personalidade: os dois conversam de verdade. Em cada destaque, um conta e o outro REAGE com algo específico sobre aquele assunto (surpresa, piada leve, provocação carinhosa, uma pergunta curta), não só "Boa!" ou "Exatamente." Varie as reações, nunca repita a mesma. Nada de ler lista seca nem tom de locutor de rádio.
 - Escreva para ser FALADO: números por extenso quando curtos, "10kk" vira "dez milhões", sem siglas soltas difíceis de ler (se a gíria do grupo for essencial, explique de leve ou use só uma vez), sem emojis, hashtags ou links.
@@ -267,13 +259,22 @@ def fix_names(script: "Script", names: list[str], transcript: str) -> "Script":
 
 VERIFY_PROMPT = """Você é um checador de fatos de um podcast. Abaixo estão a TRANSCRIÇÃO real de um grupo de WhatsApp e o ROTEIRO (JSON) que os apresentadores vão falar.
 
+FONTES VÁLIDAS: a transcrição e os DADOS do dia (total de mensagens, ranking, prêmios) abaixo. Os DADOS são verdadeiros e calculados por código.
+
 Revise cada fala do roteiro:
+0. NÃO REMOVA a estrutura do episódio: saudação com o nome do grupo, boas-vindas ao podcast, PLACAR (total de mensagens e ranking/"{top_title}" conforme os DADOS), prêmios dos DADOS, "Frase do dia", "Passando para o restante dos acontecimentos" e o fechamento com a despedida. Se faltar o placar ou a saudação com o nome do grupo, RESTAURE usando os DADOS.
 1. Tudo que for dito sobre o que as pessoas falaram ou fizeram precisa estar na transcrição. Apague ou reescreva o que for invenção, exagero, motivo suposto, piada atribuída a alguém, lugar, número ou desfecho que não aparece.
 2. Os nomes das pessoas devem estar escritos exatamente como na transcrição.
 3. Gírias e termos do jogo ficam como foram escritos (não expanda nem "traduza").
 4. Mantenha o tom, o humor e as reações dos apresentadores. Opiniões e brincadeiras dos apresentadores são permitidas, desde que não afirmem fatos novos.
 5. Mantenha a estrutura: os mesmos campos speaker, style, transition, o "memory"{summary_note}. Se uma fala só tinha invenção, troque por algo curto e verdadeiro ou remova.
 Devolva SOMENTE o JSON completo e corrigido, no mesmo formato.
+
+GRUPO (nome para falar): {group}
+PESSOAS (grafia correta): {people}
+
+DADOS DO DIA:
+{facts}
 
 TRANSCRIÇÃO:
 {transcript}
@@ -283,7 +284,8 @@ ROTEIRO:
 """
 
 
-def verify_script(script: Script, transcript: str, s: Settings) -> Script:
+def verify_script(script: Script, transcript: str, s: Settings, facts: str = "", group: str = "",
+                  names: list[str] | None = None) -> Script:
     """Segunda passada: corta o que o roteiro inventou. Se algo falhar, fica o roteiro original."""
     payload = {
         "turns": [
@@ -298,7 +300,8 @@ def verify_script(script: Script, transcript: str, s: Settings) -> Script:
             s,
             VERIFY_PROMPT.format(
                 transcript=transcript, script=json.dumps(payload, ensure_ascii=False),
-                summary_note=' e o "summary"' if script.summary else "",
+                facts=facts or "(nenhum)", group=group or "grupo", people=", ".join(names or []) or "(ver transcrição)",
+                top_title=s.top_title, summary_note=' e o "summary"' if script.summary else "",
             ),
             json_mode=True, temperature=0.2,
         )
@@ -314,6 +317,18 @@ def verify_script(script: Script, transcript: str, s: Settings) -> Script:
     except Exception as e:  # noqa: BLE001
         log.warning("revisão de fatos falhou (%s); mantendo o roteiro original", e)
         return script
+
+
+def _placar_ok(script: "Script", stats: dict) -> bool:
+    """O placar (total de mensagens e o líder do ranking) precisa continuar no roteiro."""
+    if not stats or not stats.get("total"):
+        return True
+    text = " ".join(t.text for t in script)
+    top = stats["ranking"][0][0].split()[0].lower() if stats.get("ranking") else ""
+    if str(stats["total"]) not in text:
+        log.warning("a revisão apagou o placar; mantendo o roteiro sem revisão")
+        return False
+    return not top or top in text.lower()
 
 
 def write_script(
@@ -341,7 +356,11 @@ def write_script(
     for attempt in range(3):
         try:
             script = _parse(_generate(s, prompt, json_mode=True), s)
-            script = verify_script(script, full_transcript, s)
+            checked = verify_script(
+                script, full_transcript, s, facts=build_facts(stats, s.top_title),
+                group=strip_emoji(group_name) or "grupo", names=names,
+            )
+            script = checked if _placar_ok(checked, stats) else script  # revisão não pode apagar o placar
             return fix_names(script, names or [], full_transcript)
         except Exception as e:  # noqa: BLE001
             last_err = e

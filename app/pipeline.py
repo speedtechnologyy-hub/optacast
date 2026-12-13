@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 from . import audio, script_writer, voice
 from .config import Settings
 from .db import DB
+from .textutil import clean_sender
 from .evolution import Evolution
 
 log = logging.getLogger("pipeline")
@@ -67,6 +68,11 @@ def compute_stats(rows, top: int = 3, tz: str = "America/Sao_Paulo") -> dict:
     return {"total": len(rows), "ranking": total.most_common(top), "awards": awards}
 
 
+def clean_rows(rows):
+    """Mensagens antigas guardadas com apelido sujo (emoji, "Felipe -") ficam limpas no roteiro."""
+    return [(clean_sender(who) or who, text, ts) for who, text, ts in rows]
+
+
 def format_transcript(rows, tz: str) -> str:
     zone = ZoneInfo(tz)
     lines = [f"[{datetime.fromtimestamp(ts, zone):%H:%M}] {who}: {text}" for who, text, ts in rows]
@@ -112,7 +118,7 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
     # automático continua de onde o último parou; manual sempre olha as últimas 24h
     last = db.last_sent_window_end(jid) if trigger == "auto" else None
     start = last or end - 24 * 3600
-    rows = db.messages_between(jid, start, end)
+    rows = clean_rows(db.messages_between(jid, start, end))
     if len(rows) < s.min_messages and not force:
         log.info("%s: só %d mensagens; sem episódio.", g["name"], len(rows))
         return {"status": "poucas_mensagens", "mensagens": len(rows)}
