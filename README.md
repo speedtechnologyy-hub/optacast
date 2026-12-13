@@ -20,8 +20,17 @@ OptaCast --no horário--> Gemini (roteiro) --> Gemini TTS (voz) --> Evolution AP
    ```
    Preencha `EVOLUTION_URL`, `EVOLUTION_API_KEY`, `EVOLUTION_INSTANCE`, `GEMINI_API_KEY`, `WEBHOOK_SECRET` e `PANEL_PASSWORD` (senhas só com letras e números).
 4. **Webhook:** na instância da Evolution, ative o webhook com o evento `MESSAGES_UPSERT` (só esse) e a URL
-   `http://IP_DA_VPS:8000/webhook/SEU_WEBHOOK_SECRET`
-5. **Painel:** abra `http://IP_DA_VPS:8000`, entre com o `PANEL_PASSWORD` e siga:
+   `http://optacast:8000/webhook/SEU_WEBHOOK_SECRET`
+   (o OptaCast entra na mesma rede Docker da Evolution, por isso o endereço interno `optacast` funciona).
+5. **HTTPS do painel (Caddy):** no `Caddyfile` da Evolution, acrescente
+   ```
+   cast.seudominio.com {
+       reverse_proxy optacast:8000
+   }
+   ```
+   e recarregue: `docker exec evolution_caddy caddy reload --config /etc/caddy/Caddyfile`.
+   O DNS de `cast.seudominio.com` precisa apontar para a VPS.
+6. **Painel:** abra `https://cast.seudominio.com`, entre com o `PANEL_PASSWORD` e siga:
    - **WhatsApp:** gere o QR code e leia com o número do bot.
    - **Grupos:** ligue o podcast nos grupos que quiser e use *Configurar* para horário, nome, vozes e texto de chamada.
    - **Gerar para ouvir (não envia):** confira o resultado em **Histórico** antes de deixar no automático.
@@ -46,4 +55,4 @@ Os dados (mensagens, episódios, configurações) ficam na pasta `data/` e não 
 
 - Use um número/instância só do bot. A Evolution não é a API oficial do WhatsApp e o número pode ser bloqueado.
 - Avise o grupo de que um resumo diário é gerado.
-- O painel usa HTTP simples. Para uso mais seguro, ponha um subdomínio com HTTPS na frente (proxy reverso) e feche a porta 8000 no firewall.
+- A porta 8000 só abre dentro da própria VPS; o acesso de fora é pelo HTTPS do Caddy.

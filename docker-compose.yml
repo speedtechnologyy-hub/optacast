@@ -4,8 +4,16 @@ services:
     restart: unless-stopped
     env_file: .env
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"   # só para testar dentro da própria VPS
     volumes:
       - ./data:/data
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+    networks:
+      default: {}
+      evolution:
+        aliases:
+          - optacast
+
+networks:
+  evolution:
+    external: true
+    name: evolution_evolution_net
