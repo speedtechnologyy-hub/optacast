@@ -355,7 +355,9 @@ def write_script(
     last_err: Exception | None = None
     for attempt in range(3):
         try:
+            log.info("roteiro: pedindo ao Gemini (tentativa %d)", attempt + 1)
             script = _parse(_generate(s, prompt, json_mode=True), s)
+            log.info("roteiro: escrito (%d falas); revisando fatos", len(script))
             checked = verify_script(
                 script, full_transcript, s, facts=build_facts(stats, s.top_title),
                 group=strip_emoji(group_name) or "grupo", names=names,

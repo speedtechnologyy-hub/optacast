@@ -589,12 +589,13 @@ def activity(account: str | None = None):
 def _ep_view(e: dict) -> dict:
     if e["status"] == "gerando" and not pipeline.is_running(e["group_jid"]):
         e = {**e, "status": "erro", "error": "Travou ou foi interrompido. Apague e gere de novo."}
+    stage_txt = pipeline.stage(e["group_jid"]) if e["status"] == "gerando" else ""
     has_audio = bool(e["mp3_path"]) and Path(e["mp3_path"]).exists()
     return {
         "id": e["id"], "group": e["group_name"] or e["group_jid"], "jid": e["group_jid"],
         "created_at": e["created_at"], "messages": e["messages"], "engine": e["engine"],
         "status": e["status"], "error": e["error"], "sent": bool(e["sent"]),
-        "trigger": e["trigger"], "audio": f"/api/episodes/{e['id']}/audio" if has_audio else None,
+        "stage": stage_txt, "trigger": e["trigger"], "audio": f"/api/episodes/{e['id']}/audio" if has_audio else None,
         "share_token": e.get("share_token", "") if has_audio else "",
     }
 

@@ -279,7 +279,7 @@ async function history_(){
       <div class="muted">${fmtDate(e.created_at)} · ${e.messages} mensagens${e.engine?" · voz "+(e.engine==="gemini"?"Gemini":"Edge"):""}${e.trigger==="auto"?" · automático":""}</div>
       ${e.error?`<div class="muted" style="color:var(--bad)">${esc(e.error)}</div>`:""}
       ${e.audio?`<audio controls preload="none" src="${e.audio}"></audio>`:""}</div>
-      <span class="chip ${c}">${t}</span>
+      <span class="chip ${c}">${t}${e.stage?" · "+esc(e.stage):""}</span>
       ${e.audio?`<button class="btn sec sm" data-r="${e.id}">Ver roteiro</button>`:""}
       ${e.share_token?`<button class="btn sec sm" data-s="${esc(e.share_token)}">Copiar link</button>`:""}
       ${!e.sent&&e.status!=="gerando"?`<button class="btn danger sm" data-d="${e.id}">Apagar</button>`:""}</div>`}).join("")||'<p class="muted">Nenhum episódio ainda.</p>'}</div>`;

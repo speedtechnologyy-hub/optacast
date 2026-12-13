@@ -112,7 +112,9 @@ def _edge_turn(s: Settings, turn: Turn, out_path: Path) -> None:
 def _with_gemini(s: Settings, turns: list[Turn], work: Path) -> Segments:
     wavs = Segments()
     wavs.sfx_before = []
-    for i, chunk in enumerate(_chunks(turns)):
+    parts = _chunks(turns)
+    for i, chunk in enumerate(parts):
+        log.info("voz Gemini: bloco %d de %d", i + 1, len(parts))
         last: Exception | None = None
         for attempt in range(2):
             try:

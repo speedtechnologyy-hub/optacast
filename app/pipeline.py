@@ -18,12 +18,24 @@ from .evolution import Evolution
 
 log = logging.getLogger("pipeline")
 MAX_TRANSCRIPT = 400_000
-_running: set[str] = set()
+_running: dict[str, float] = {}  # jid -> quando começou
+_stage: dict[str, str] = {}  # jid -> etapa atual (aparece no painel)
 _running_lock = threading.Lock()
+STALE_AFTER = 600  # segundos: depois disso uma geração é considerada travada e libera nova tentativa
 
 
 def is_running(jid: str) -> bool:
-    return jid in _running
+    t = _running.get(jid)
+    return t is not None and time.time() - t < STALE_AFTER
+
+
+def stage(jid: str) -> str:
+    return _stage.get(jid, "")
+
+
+def _set_stage(jid: str, text: str) -> None:
+    _stage[jid] = text
+    log.info("[%s] etapa: %s", jid, text)
 
 
 def effective_settings(s: Settings, g: dict) -> Settings:
@@ -85,14 +97,17 @@ def run_episode(s: Settings, db: DB, evo: Evolution, jid: str, send: bool,
     if not g:
         return {"status": "grupo_desconhecido"}
     with _running_lock:
-        if jid in _running:
+        if is_running(jid):
             return {"status": "ja_rodando"}
-        _running.add(jid)
+        if jid in _running:
+            log.warning("[%s] geração anterior travou há mais de %ds; liberando nova tentativa", jid, STALE_AFTER)
+        _running[jid] = time.time()
     try:
         return _run(s, db, evo.for_instance(g.get("account")), g, send, trigger, force)
     finally:
         with _running_lock:
-            _running.discard(jid)
+            _running.pop(jid, None)
+            _stage.pop(jid, None)
 
 
 def _weekly(s: Settings, db: DB, jid: str, now: datetime, end: int) -> dict | None:
@@ -130,6 +145,7 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
         if not rows:
             raise RuntimeError("Nenhuma mensagem guardada ainda para este grupo.")
         now = datetime.now(ZoneInfo(s.tz))
+        _set_stage(jid, "escrevendo o roteiro")
         turns = script_writer.write_script(
             format_transcript(rows, s.tz), eff, g.get("spoken_name") or g["name"], compute_stats(rows, tz=s.tz),
             now.hour, db.recent_memory(jid), _weekly(s, db, jid, now, end),
@@ -145,7 +161,9 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
                  "summary": getattr(turns, "summary", "")},
                 ensure_ascii=False, indent=2),
             encoding="utf-8")
+        _set_stage(jid, "gravando as vozes")
         wavs, engine = voice.synthesize(turns, eff, work)
+        _set_stage(jid, "montando o áudio")
         ogg, mp3 = audio.build_episode(
             wavs, work, [s.data_dir / "assets", s.assets_dir], out_dir / "episodio", s.bg_music, s.bg_volume
         )
