@@ -88,6 +88,8 @@ Regras:
 - Tamanho: NO MÁXIMO {words} palavras no total (episódio de uns 2 minutos). Seja enxuto: 3 destaques no máximo, cada um em poucas falas, e o "restante dos acontecimentos" em no máximo 4 itens bem curtos. Sem enrolação.
 - "style" é uma direção curta de como falar (ex.: "animado", "curioso", "mais calmo", "rindo").
 
+PESSOAS DO GRUPO (grafia correta dos nomes, use exatamente assim): {people}
+
 DADOS do dia (use exatamente):
 {facts}
 {weekly_block}{memory_block}{summary_block}
@@ -227,6 +229,42 @@ def condense(transcript: str, s: Settings) -> str:
     return "\n".join(out)
 
 
+def _dist(a: str, b: str) -> int:
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def fix_names(script: "Script", names: list[str], transcript: str) -> "Script":
+    """Garante a grafia dos nomes: palavra que NÃO existe na transcrição mas é quase igual ao nome
+    de alguém do grupo (ex.: "Joel" no lugar de "Jool") volta a ser escrita como a pessoa aparece."""
+    known: dict[str, str] = {}
+    for full in names:
+        for w in re.findall(r"[^\W\d_]{3,}", full):
+            known.setdefault(w.lower(), w)
+    vocab = {w.lower() for w in re.findall(r"[^\W\d_]+", transcript)}
+    if not known:
+        return script
+
+    def swap(m: re.Match) -> str:
+        w = m.group(0)
+        lw = w.lower()
+        if lw in vocab or lw in known or len(lw) < 4 or not w[0].isupper():
+            return w
+        best = min(known, key=lambda k: _dist(lw, k))
+        if best[0] == lw[0] and _dist(lw, best) <= (1 if len(lw) <= 5 else 2):
+            return known[best]
+        return w
+
+    for t in script:
+        t.text = re.sub(r"[^\W\d_]+", swap, t.text)
+    return script
+
+
 VERIFY_PROMPT = """Você é um checador de fatos de um podcast. Abaixo estão a TRANSCRIÇÃO real de um grupo de WhatsApp e o ROTEIRO (JSON) que os apresentadores vão falar.
 
 Revise cada fala do roteiro:
@@ -280,7 +318,7 @@ def verify_script(script: Script, transcript: str, s: Settings) -> Script:
 
 def write_script(
     transcript: str, s: Settings, group_name: str = "", stats: dict | None = None, hour: int = 19,
-    memory: list[str] | None = None, weekly: dict | None = None,
+    memory: list[str] | None = None, weekly: dict | None = None, names: list[str] | None = None,
 ) -> Script:
     full_transcript = transcript
     words = int(min(s.max_words, max(200, len(transcript) / 8)))
@@ -292,7 +330,7 @@ def write_script(
     stats = stats or {"total": 0, "ranking": []}
     prompt = PROMPT.format(
         a=s.host_a, b=s.host_b, podcast=s.podcast_name, words=words, transcript=transcript,
-        group=strip_emoji(group_name) or "grupo", greeting=greeting_for(hour), top_title=s.top_title,
+        people=", ".join(names or []) or "(veja a transcrição)", group=strip_emoji(group_name) or "grupo", greeting=greeting_for(hour), top_title=s.top_title,
         sign_off=s.sign_off, facts=build_facts(stats, s.top_title),
         weekly_block=build_weekly(weekly), memory_block=build_memory(memory),
         tone_block=TONES.get(s.tone, "Tom: animado e descontraído, equilibrado."),
@@ -303,7 +341,8 @@ def write_script(
     for attempt in range(3):
         try:
             script = _parse(_generate(s, prompt, json_mode=True), s)
-            return verify_script(script, full_transcript, s)
+            script = verify_script(script, full_transcript, s)
+            return fix_names(script, names or [], full_transcript)
         except Exception as e:  # noqa: BLE001
             last_err = e
             log.warning("roteiro: tentativa %d falhou: %s", attempt + 1, e)

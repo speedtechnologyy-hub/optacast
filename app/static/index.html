@@ -280,8 +280,13 @@ async function history_(){
       ${e.error?`<div class="muted" style="color:var(--bad)">${esc(e.error)}</div>`:""}
       ${e.audio?`<audio controls preload="none" src="${e.audio}"></audio>`:""}</div>
       <span class="chip ${c}">${t}</span>
+      ${e.audio?`<button class="btn sec sm" data-r="${e.id}">Ver roteiro</button>`:""}
       ${e.share_token?`<button class="btn sec sm" data-s="${esc(e.share_token)}">Copiar link</button>`:""}
       ${!e.sent&&e.status!=="gerando"?`<button class="btn danger sm" data-d="${e.id}">Apagar</button>`:""}</div>`}).join("")||'<p class="muted">Nenhum episódio ainda.</p>'}</div>`;
+    v.querySelectorAll("[data-r]").forEach(b=>b.onclick=async()=>{try{const d=await api("/api/episodes/"+b.dataset.r+"/script");
+      const m=$("#modal");m.classList.remove("hidden");
+      m.innerHTML=`<div class="box"><h2>Roteiro do episódio</h2>${d.turns.map(t=>`<p style="margin:8px 0"><b>${esc(t.speaker)}:</b> ${esc(t.text)}</p>`).join("")}<div style="text-align:right;margin-top:14px"><button class="btn sec" id="rclose">Fechar</button></div></div>`;
+      $("#rclose").onclick=()=>m.classList.add("hidden")}catch(e){toast(e.message)}});
     v.querySelectorAll("[data-s]").forEach(b=>b.onclick=async()=>{await copyText(location.origin+"/e/"+b.dataset.s);toast("Link do episódio copiado")});
     v.querySelectorAll("[data-d]").forEach(b=>b.onclick=async()=>{await api("/api/episodes/"+b.dataset.d,{method:"DELETE"}).catch(e=>toast(e.message));draw()});
   };

@@ -616,3 +616,15 @@ def test_verify_script_fallbacks(monkeypatch):
     monkeypatch.setattr(script_writer, "_generate", lambda *a, **k: ok)
     out = script_writer.verify_script(sc, "t", s)
     assert out[0].text == "corrigida 0" and out.memory == "m"
+
+
+def test_fix_names_restores_spelling():
+    sc = script_writer.Script([Turn("A", "x", "O Joel pediu ajuda e o Felipe riu. Jool voltou.")])
+    out = script_writer.fix_names(sc, ["Jool Silva", "Felipe", "Ian Corleone"], "[10:00] Jool Silva: me ajuda\n[10:01] Felipe: kkk")
+    assert out[0].text == "O Jool pediu ajuda e o Felipe riu. Jool voltou."
+    # palavra que existe na transcrição nunca é trocada
+    sc = script_writer.Script([Turn("A", "x", "O Joel falou")])
+    assert script_writer.fix_names(sc, ["Jool"], "Joel: oi Jool")[0].text == "O Joel falou"
+    # palavras comuns diferentes não são mexidas
+    sc = script_writer.Script([Turn("A", "x", "Sempre fica bom")])
+    assert script_writer.fix_names(sc, ["Ian", "Felipe"], "x")[0].text == "Sempre fica bom"

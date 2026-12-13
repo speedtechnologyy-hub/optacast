@@ -1,5 +1,6 @@
 import asyncio
 import hmac
+import json
 from urllib.parse import quote
 import logging
 import re
@@ -608,6 +609,17 @@ def episode_audio(ep_id: int):
     if not e or not e["mp3_path"] or not Path(e["mp3_path"]).exists():
         raise HTTPException(404)
     return FileResponse(e["mp3_path"], media_type="audio/mpeg")
+
+
+@app.get("/api/episodes/{ep_id}/script", dependencies=[Depends(require_login)])
+def episode_script(ep_id: int):
+    e = db.get_episode(ep_id)
+    folder = Path(e["mp3_path"]).parent if e and e["mp3_path"] else None
+    f = folder / "roteiro.json" if folder else None
+    if not f or not f.exists():
+        raise HTTPException(404, "Roteiro não disponível para este episódio")
+    data = json.loads(f.read_text(encoding="utf-8"))
+    return {"turns": data.get("turns", []) if isinstance(data, dict) else data}
 
 
 @app.delete("/api/episodes/{ep_id}", dependencies=[Depends(require_login)])

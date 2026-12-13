@@ -127,6 +127,7 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
         turns = script_writer.write_script(
             format_transcript(rows, s.tz), eff, g.get("spoken_name") or g["name"], compute_stats(rows, tz=s.tz),
             now.hour, db.recent_memory(jid), _weekly(s, db, jid, now, end),
+            sorted({who for who, _t, _ts in rows}),
         )
         safe = re.sub(r"[^0-9A-Za-z]+", "_", jid)
         out_dir = s.data_dir / "episodes" / safe / f"{now:%Y%m%d-%H%M%S}"
