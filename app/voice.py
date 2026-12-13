@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .audio import to_wav
 from .config import Settings
-from .script_writer import Turn, strip_emoji
+from .script_writer import Turn, speakable
 
 log = logging.getLogger("voice")
 
@@ -122,7 +122,7 @@ def synthesize(turns: list[Turn], s: Settings, work: Path) -> tuple[list[Path], 
     """Devolve (lista de wavs em ordem, motor usado). Nunca mistura os dois motores."""
     work.mkdir(parents=True, exist_ok=True)
     for t in turns:
-        t.text = strip_emoji(t.text) or "..."
+        t.text = speakable(t.text) or "..."
     try:
         wavs, engine = _with_gemini(s, turns, work), "gemini"
     except Exception as e:  # noqa: BLE001

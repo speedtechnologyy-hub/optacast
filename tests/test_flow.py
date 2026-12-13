@@ -514,3 +514,10 @@ def test_second_number_flow(monkeypatch):
     client.put(f"/api/groups/{g2}", json={"enabled": False})
     assert client.delete("/api/accounts/OptaCast-Comercial").status_code == 200
     assert client.delete("/api/accounts/OptaCast").status_code == 400
+
+
+def test_speakable_numbers_and_emoji():
+    from app.script_writer import speakable
+    assert speakable("cobrou 10kk por vaga 🪓") == "cobrou dez milhões por vaga"
+    assert speakable("1kk e 5k") == "um milhão e cinco mil"
+    assert speakable("PHA 2ª fase") == "PHA 2ª fase"

@@ -101,6 +101,12 @@ def _weekly(s: Settings, db: DB, jid: str, now: datetime, end: int) -> dict | No
     rows = db.messages_between(jid, end - 7 * 86400, end)
     if len(rows) < s.min_messages:
         return None
+    # só faz resumão com histórico de verdade: vários dias e bem mais que o dia de hoje
+    zone = ZoneInfo(s.tz)
+    days = {datetime.fromtimestamp(ts, zone).date() for _, _, ts in rows}
+    today = sum(1 for _, _, ts in rows if ts >= end - 86400)
+    if len(days) < 3 or len(rows) < today * 1.5:
+        return None
     st = compute_stats(rows, top=3, tz=s.tz)
     return {"total": st["total"], "ranking": st["ranking"]}
 
