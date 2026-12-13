@@ -162,6 +162,12 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
     return {"status": "enviado", "episodio": ep_id, "voz": engine}
 
 
+def render_intro(eff: Settings, g: dict, fallback_name: str = "") -> str:
+    """Texto que vai junto do áudio. Variáveis: {podcast} e {grupo} (nome falado, ou o nome do grupo)."""
+    group = g.get("spoken_name") or g.get("name") or fallback_name
+    return eff.intro_text.replace("{podcast}", eff.podcast_name).replace("{grupo}", group)
+
+
 def send_episode(s: Settings, db: DB, evo: Evolution, ep_id: int) -> None:
     """Manda o texto + áudio de um episódio já gerado para o grupo (pode ser repetido se falhar)."""
     ep = db.get_episode(ep_id)
@@ -172,7 +178,7 @@ def send_episode(s: Settings, db: DB, evo: Evolution, ep_id: int) -> None:
     eff = effective_settings(s, g)
     evo = evo.for_instance(g.get("account"))
     ogg, mp3 = Path(ep["ogg_path"]), Path(ep["mp3_path"])
-    text_id = evo.send_text(jid, eff.intro_text.replace("{podcast}", eff.podcast_name))
+    text_id = evo.send_text(jid, render_intro(eff, g, ep.get("group_name", "")))
     audio_id = evo.send_audio(jid, ogg, mp3)
     for mid in (text_id, audio_id):
         if mid:

@@ -586,3 +586,12 @@ def test_spoken_name_saved_without_emoji():
     client.post("/api/login", json={"password": "senhaPainel1"})
     r = client.put(f"/api/groups/{JID}", json={"spoken_name": "galera do Fênix 🪓"})
     assert r.status_code == 200 and r.json()["spoken_name"] == "galera do Fênix"
+
+
+def test_intro_variables():
+    from app import pipeline
+    eff = main.S
+    import dataclasses
+    eff = dataclasses.replace(eff, intro_text="🎙️ {podcast} do {grupo}!", podcast_name="Papo do Dia")
+    assert pipeline.render_intro(eff, {"name": "Grupo X"}) == "🎙️ Papo do Dia do Grupo X!"
+    assert pipeline.render_intro(eff, {"name": "Grupo X", "spoken_name": "galera do X"}) == "🎙️ Papo do Dia do galera do X!"
