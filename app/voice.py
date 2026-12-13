@@ -4,16 +4,19 @@ import base64
 import logging
 import re
 import subprocess
+import threading
 import time
 from pathlib import Path
 
-from .audio import to_wav
+from .audio import split_at_pauses, to_wav
 from .config import Settings
 from .script_writer import Turn, speakable
 
 log = logging.getLogger("voice")
 
 CHUNK_CHARS = 2200
+ONE_SHOT_CHARS = 7000  # até aqui, o episódio inteiro vai em UM pedido de voz (gasta menos cota)
+HARD_TIMEOUT = 110  # segundos: prazo final por pedido, aconteça o que acontecer dentro do SDK
 DEFAULT_STYLE = "conversa natural e descontraída entre amigos"
 
 
@@ -76,12 +79,38 @@ def _gemini_call(client, model: str, turns: list[Turn], s: Settings) -> bytes:
     return base64.b64decode(interaction.output_audio.data)
 
 
+def _with_deadline(fn, seconds: float):
+    """Roda fn em outra thread e desiste depois de `seconds` (a thread presa fica para trás)."""
+    box: dict = {}
+
+    def run():
+        try:
+            box["v"] = fn()
+        except BaseException as e:  # noqa: BLE001
+            box["e"] = e
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(seconds)
+    if t.is_alive():
+        raise TimeoutError(f"a voz do Gemini não respondeu em {int(seconds)} s")
+    if "e" in box:
+        raise box["e"]
+    return box["v"]
+
+
 def _gemini_chunk(s: Settings, turns: list[Turn]) -> bytes:
+    return _with_deadline(lambda: _gemini_chunk_inner(s, turns), HARD_TIMEOUT)
+
+
+def _gemini_chunk_inner(s: Settings, turns: list[Turn]) -> bytes:
     from google import genai
     from google.genai import types
 
     # a voz do Gemini só existe na API v1beta
-    client = genai.Client(api_key=s.gemini_api_key, http_options=types.HttpOptions(api_version="v1beta", timeout=90_000))
+    client = genai.Client(api_key=s.gemini_api_key, http_options=types.HttpOptions(
+        api_version="v1beta", timeout=90_000, retry_options=types.HttpRetryOptions(attempts=1)
+    ))
     models = list(dict.fromkeys([*_good_model, s.tts_model, *_TTS_FALLBACKS]))
     last: Exception | None = None
     for model in models:
@@ -120,7 +149,8 @@ def _gemini_blocked(err: Exception | None) -> bool:
 def _with_gemini(s: Settings, turns: list[Turn], work: Path) -> Segments:
     wavs = Segments()
     wavs.sfx_before = []
-    parts = _chunks(turns)
+    total = sum(len(t.text) for t in turns)
+    parts = [turns] if total <= ONE_SHOT_CHARS else _chunks(turns)
     for i, chunk in enumerate(parts):
         log.info("voz Gemini: bloco %d de %d", i + 1, len(parts))
         last: Exception | None = None
@@ -131,8 +161,19 @@ def _with_gemini(s: Settings, turns: list[Turn], work: Path) -> Segments:
                 raw = _gemini_chunk(s, chunk)
                 src = work / f"g{i}.raw"
                 src.write_bytes(raw)
-                wavs.append(to_wav(src, work / f"g{i}.wav"))
-                wavs.sfx_before.append(bool(chunk[0].transition) and i > 0)
+                wav = to_wav(src, work / f"g{i}.wav")
+                if len(parts) == 1:  # episódio inteiro: corta nas pausas onde entram os efeitos
+                    cuts, acc = [], 0
+                    for t in turns:
+                        if t.transition and acc > 0:
+                            cuts.append(acc / max(1, total))
+                        acc += len(t.text)
+                    segs = split_at_pauses(wav, cuts, work)
+                    wavs.extend(segs)
+                    wavs.sfx_before = [False] + [True] * (len(segs) - 1)
+                else:
+                    wavs.append(wav)
+                    wavs.sfx_before.append(bool(chunk[0].transition) and i > 0)
                 last = None
                 break
             except Exception as e:  # noqa: BLE001

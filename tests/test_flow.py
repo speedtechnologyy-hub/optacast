@@ -666,3 +666,44 @@ def test_gemini_quota_fails_fast(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError):
         voice._with_gemini(main.S, [Turn("A", "x", "oi")], tmp_path)
     assert len(calls) == 1  # cota esgotada: não insiste
+
+
+def test_split_at_pauses(tmp_path):
+    from app import audio
+    # 3 falas de 4 s separadas por silêncios de 0,5 s, em um único arquivo
+    sr, parts = 24000, []
+    for i in range(3):
+        parts += [(8000 * math.sin(2 * math.pi * 300 * j / sr)) for j in range(4 * sr)]
+        if i < 2:
+            parts += [0.0] * (sr // 2)
+    p = tmp_path / "all.wav"
+    with wave.open(str(p), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+        w.writeframes(b"".join(struct.pack("<h", int(v)) for v in parts))
+    total = len(parts) / sr  # 13 s
+    segs = audio.split_at_pauses(p, [4.25 / total + 0.03, 8.75 / total - 0.03], tmp_path)  # estimativa um pouco errada
+    assert len(segs) == 3
+    lens = [wave.open(str(s)).getnframes() / sr for s in segs]
+    assert all(3.9 <= l <= 4.9 for l in lens), lens  # cortou dentro dos silêncios, sem partir a fala
+    assert audio.split_at_pauses(p, [0.001], tmp_path) == [p]  # corte inválido: devolve inteiro
+
+
+def test_gemini_one_request_per_episode(monkeypatch, tmp_path):
+    calls = []
+    def fake(s, turns):
+        calls.append(len(turns))
+        w = tmp_path / "x.wav"; tone(w, seconds=12)
+        return w.read_bytes()
+    monkeypatch.setattr(voice, "_gemini_chunk", fake)
+    turns = [Turn("A", "x", "primeira parte", True), Turn("B", "x", "reage"), Turn("A", "x", "segunda", True),
+             Turn("B", "x", "outra"), Turn("A", "x", "terceira", True)]
+    segs = voice._with_gemini(main.S, turns, tmp_path)
+    assert calls == [5]  # um pedido só
+    assert len(segs) == len(segs.sfx_before) and segs.sfx_before[0] is False
+
+
+def test_deadline_gives_up(monkeypatch):
+    import time as _t
+    import pytest
+    with pytest.raises(TimeoutError):
+        voice._with_deadline(lambda: _t.sleep(5), 0.3)

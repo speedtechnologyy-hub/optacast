@@ -40,6 +40,43 @@ def find_asset(assets_dir, stem: str) -> Path | None:
     return None
 
 
+def split_at_pauses(wav: Path, fractions: list[float], work: Path, window: float = 1.4) -> list[Path]:
+    """Divide uma fala longa em trechos, cortando na pausa mais próxima de cada posição estimada.
+
+    `fractions` são posições (0 a 1) do começo de cada trecho novo. Devolve len(fractions)+1 arquivos.
+    Se algo der errado, devolve o arquivo inteiro (sem efeitos de transição, mas sem estragar o áudio).
+    """
+    import numpy as np
+
+    x = _read(wav)
+    n = len(x)
+    k = max(1, int(RATE * 0.05))
+    env = np.convolve(np.abs(x), np.ones(k) / k, mode="same")
+    cuts: list[int] = []
+    for f in fractions:
+        c, w = int(f * n), int(window * RATE)
+        lo, hi = max(0, c - w), min(n, c + w)
+        if hi - lo < k * 4:
+            continue
+        pos = lo + int(np.argmin(env[lo:hi]))
+        if (not cuts or pos - cuts[-1] > 2 * RATE) and pos > 2 * RATE and n - pos > 2 * RATE:
+            cuts.append(pos)
+    if not cuts:
+        return [wav]
+    out: list[Path] = []
+    bounds = [0, *cuts, n]
+    for i in range(len(bounds) - 1):
+        seg = x[bounds[i]: bounds[i + 1]]
+        dst = work / f"{wav.stem}_p{i}.wav"
+        with wave.open(str(dst), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(RATE)
+            w.writeframes((np.clip(seg, -1, 1) * 32767).astype("<i2").tobytes())
+        out.append(dst)
+    return out
+
+
 def _assemble_speech(wavs, marks, sfx):
     """Junta os trechos de fala; antes de um assunto novo entra o efeito sonoro."""
     import numpy as np
