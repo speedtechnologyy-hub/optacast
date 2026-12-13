@@ -486,6 +486,12 @@ def make_feed(jid: str):
     return {"token": db.ensure_feed_token(jid)}
 
 
+@app.post("/api/tts-test", dependencies=[Depends(require_login)])
+def tts_test():
+    from . import voice
+    return voice.check_gemini(S)
+
+
 @app.get("/api/activity", dependencies=[Depends(require_login)])
 def activity(account: str | None = None):
     scope = _scope(account)

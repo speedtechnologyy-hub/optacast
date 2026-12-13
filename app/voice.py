@@ -17,6 +17,9 @@ CHUNK_CHARS = 2200
 DEFAULT_STYLE = "conversa natural e descontraída entre amigos"
 
 
+last_error = [""]  # motivo da última queda do Gemini para o Edge (aparece no painel)
+
+
 class Segments(list):
     """Lista de wavs em ordem; `sfx_before[i]` diz se toca o efeito de transição antes do trecho i."""
 
@@ -123,10 +126,12 @@ def synthesize(turns: list[Turn], s: Settings, work: Path) -> tuple[list[Path], 
     work.mkdir(parents=True, exist_ok=True)
     for t in turns:
         t.text = speakable(t.text) or "..."
+    last_error[0] = ""
     try:
         wavs, engine = _with_gemini(s, turns, work), "gemini"
     except Exception as e:  # noqa: BLE001
         log.warning("Gemini TTS falhou (%s). Usando Edge TTS.", e)
+        last_error[0] = f"{type(e).__name__}: {e}"[:260]
         wavs, engine = _with_edge(s, turns, work), "edge"
     return _speed_up(s, wavs, work), engine
 
@@ -144,3 +149,15 @@ def _speed_up(s: Settings, wavs: Segments, work: Path) -> Segments:
              "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(dst)], check=True)
         out.append(dst)
     return out
+
+
+def check_gemini(s: Settings) -> dict:
+    """Pede uma fala curta ao Gemini e devolve {"ok": True} ou o motivo da falha."""
+    try:
+        raw = _gemini_chunk(s, [
+            Turn(s.host_a, "animado", "Boa noite, galera! Bem-vindos a mais um episódio."),
+            Turn(s.host_b, "curioso", "Hoje o papo foi animado, hein?"),
+        ])
+        return {"ok": len(raw) > 1000}
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"[:400]}

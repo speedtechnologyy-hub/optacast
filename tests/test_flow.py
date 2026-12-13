@@ -521,3 +521,13 @@ def test_speakable_numbers_and_emoji():
     assert speakable("cobrou 10kk por vaga 🪓") == "cobrou dez milhões por vaga"
     assert speakable("1kk e 5k") == "um milhão e cinco mil"
     assert speakable("PHA 2ª fase") == "PHA 2ª fase"
+
+
+def test_tts_check_reports_reason(monkeypatch):
+    client.post("/api/login", json={"password": "senhaPainel1"})
+    def boom(s, turns): raise RuntimeError("429 RESOURCE_EXHAUSTED quota")
+    monkeypatch.setattr(voice, "_gemini_chunk", boom)
+    r = client.post("/api/tts-test").json()
+    assert r["ok"] is False and "429" in r["error"]
+    monkeypatch.setattr(voice, "_gemini_chunk", lambda s, t: b"x" * 5000)
+    assert client.post("/api/tts-test").json() == {"ok": True}

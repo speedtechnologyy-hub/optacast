@@ -155,6 +155,7 @@ async function dash(){
       <div class="card stat"><small>Episódios enviados</small><b>${s.episodes_sent}</b></div>
       <div class="card stat"><small>Último episódio</small><b style="font-size:18px;margin-top:12px">${s.last_episode?fmtDate(s.last_episode):"—"}</b></div>
     </div>
+    <div class="card" style="margin-bottom:14px"><div class="row" style="border:0"><div class="grow"><div class="name">Voz do Gemini</div><div class="muted" id="ttsr">${esc(window._tts||"Teste se a voz natural está funcionando.")}</div></div><button class="btn sec sm" id="ttsb">Testar voz</button></div></div>
     <div class="card"><h3 style="margin:0 0 6px">Grupos monitorados</h3>
     ${s.groups.map(g=>`<div class="row"><div class="grow"><div class="name">${esc(g.name)}</div>
       <div class="muted">${g.paused?"Pausado hoje":"Próximo episódio às "+g.time} · ${g.pending} mensagens guardadas${g.pending<s.min_messages?` (mínimo ${s.min_messages})`:""}</div></div>
@@ -163,6 +164,8 @@ async function dash(){
   };
   await draw().catch(()=>{});timer=setInterval(()=>draw().catch(()=>{}),8000);
 }
+document.addEventListener("click",async e=>{if(e.target.id!=="ttsb")return;const b=e.target,r=$("#ttsr");b.disabled=true;r.textContent="Testando…";
+  try{const d=await api("/api/tts-test",{method:"POST"});window._tts=d.ok?"✓ Voz do Gemini funcionando":"✗ Falhou: "+(d.error||"sem áudio");r.textContent=window._tts}catch(err){window._tts="✗ "+err.message;r.textContent=window._tts}b.disabled=false});
 
 function activityCard(a){
   const mx=Math.max(1,...a.days.map(d=>d.n)),hm=Math.max(1,...a.hours);

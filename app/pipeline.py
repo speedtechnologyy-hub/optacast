@@ -148,7 +148,8 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
         ogg, mp3 = audio.build_episode(
             wavs, work, s.assets_dir, out_dir / "episodio", s.bg_music, s.bg_volume
         )
-        db.update_episode(ep_id, engine=engine, ogg_path=str(ogg), mp3_path=str(mp3), status="gerado")
+        note = f"Voz do Gemini falhou, usei a reserva. Motivo: {voice.last_error[0]}" if engine == "edge" else ""
+        db.update_episode(ep_id, engine=engine, ogg_path=str(ogg), mp3_path=str(mp3), status="gerado", error=note)
     except Exception as e:  # noqa: BLE001
         log.exception("Falha ao gerar episódio")
         db.update_episode(ep_id, status="erro", error=str(e)[:300])
