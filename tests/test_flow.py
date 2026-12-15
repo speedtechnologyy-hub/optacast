@@ -386,7 +386,7 @@ def test_group_controls_and_schedule():
 def test_tone_and_text_summary_reach_prompt_and_group(monkeypatch):
     captured = {}
     def fake_generate(s, prompt, json_mode=False, temperature=None, timeout_s=100):
-        captured["prompt"] = prompt
+        captured.setdefault("prompt", prompt)  # o 1º pedido é o do roteiro; o 2º é a revisão de fatos
         return ('{"turns":[{"speaker":"Caio","style":"x","text":"Fala"},{"speaker":"Bia","style":"y","text":"Oi"}],'
                 '"memory":"m","summary":"• Churrasco sábado\\n• Café vs chá"}')
     monkeypatch.setattr(script_writer, "_generate", fake_generate)
@@ -402,7 +402,7 @@ def test_tone_and_text_summary_reach_prompt_and_group(monkeypatch):
     assert fake.sent[-1][2].startswith("📝 *Resumo do dia*") and "Churrasco sábado" in fake.sent[-1][2]
     # sem a opção ligada, nada de resumo em texto e nada de "summary" no prompt
     client.put(f"/api/groups/{JID}", json={"text_summary": False, "tone": ""})
-    fake.sent.clear()
+    fake.sent.clear(); captured.clear()
     run(True); time.sleep(0.3); wait_done()
     assert [k for k, *_ in fake.sent] == ["text", "audio"] and '"summary"' not in captured["prompt"]
 
@@ -411,6 +411,8 @@ def test_busy_day_is_condensed_in_blocks(monkeypatch):
     calls, expect_notes = [], [True]
     def fake_generate(s, prompt, json_mode=False, temperature=None, timeout_s=100):
         calls.append(json_mode)
+        if json_mode and "checador de fatos" in prompt:
+            return '{"turns":[{"speaker":"Caio","style":"x","text":"Fala"},{"speaker":"Bia","style":"y","text":"Oi"}],"memory":""}'
         if json_mode:
             assert ("NOTAS por bloco" in prompt and "--- Bloco 1 (notas)" in prompt) == expect_notes[0]
             return '{"turns":[{"speaker":"Caio","style":"x","text":"Fala"},{"speaker":"Bia","style":"y","text":"Oi"}],"memory":""}'
@@ -435,7 +437,7 @@ def test_busy_day_is_condensed_in_blocks(monkeypatch):
     # dia pequeno não faz chamadas extras
     calls.clear(); expect_notes[0] = False
     script_writer.write_script("[10:00] Ana: oi", main.S, "G", None)
-    assert calls == [True]
+    assert calls == [True, True]  # roteiro + revisão de fatos
 
 
 def test_every_import_is_in_requirements():
