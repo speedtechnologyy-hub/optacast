@@ -352,8 +352,8 @@ def test_transition_effect_and_loudness(tmp_path):
     (tmp_path / "w1").mkdir(); (tmp_path / "w2").mkdir()
     audio.build_episode(plain, tmp_path / "w1", tmp_path / "assets", tmp_path / "w1" / "ep", True, 0.14)
     audio.build_episode(marked, tmp_path / "w2", tmp_path / "assets", tmp_path / "w2" / "ep", True, 0.14)
-    assert (tmp_path / "w2" / "sfx.wav").exists() and not (tmp_path / "w1" / "sfx.wav").exists()
-    assert dur(tmp_path / "w2" / "full.wav") > dur(tmp_path / "w1" / "full.wav") + 1.0  # 2 efeitos a mais
+    assert not (tmp_path / "w2" / "sfx.wav").exists()  # sem bip de transição (soava por cima da fala)
+    assert abs(dur(tmp_path / "w2" / "full.wav") - dur(tmp_path / "w1" / "full.wav")) < 0.05
     assert (tmp_path / "w2" / "ep.ogg").stat().st_size > 0 and (tmp_path / "w2" / "ep.mp3").stat().st_size > 0
 
 
@@ -385,7 +385,7 @@ def test_group_controls_and_schedule():
 
 def test_tone_and_text_summary_reach_prompt_and_group(monkeypatch):
     captured = {}
-    def fake_generate(s, prompt, json_mode=False):
+    def fake_generate(s, prompt, json_mode=False, temperature=None, timeout_s=100):
         captured["prompt"] = prompt
         return ('{"turns":[{"speaker":"Caio","style":"x","text":"Fala"},{"speaker":"Bia","style":"y","text":"Oi"}],'
                 '"memory":"m","summary":"• Churrasco sábado\\n• Café vs chá"}')
@@ -409,7 +409,7 @@ def test_tone_and_text_summary_reach_prompt_and_group(monkeypatch):
 
 def test_busy_day_is_condensed_in_blocks(monkeypatch):
     calls, expect_notes = [], [True]
-    def fake_generate(s, prompt, json_mode=False):
+    def fake_generate(s, prompt, json_mode=False, temperature=None, timeout_s=100):
         calls.append(json_mode)
         if json_mode:
             assert ("NOTAS por bloco" in prompt and "--- Bloco 1 (notas)" in prompt) == expect_notes[0]

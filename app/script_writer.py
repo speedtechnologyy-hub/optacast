@@ -180,8 +180,11 @@ def _parse(raw: str, s: Settings) -> Script:
     return turns
 
 
-def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: float | None = None) -> str:
-    client = genai.Client(api_key=s.gemini_api_key, http_options=types.HttpOptions(timeout=120_000))
+def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: float | None = None,
+              timeout_s: int = 100) -> str:
+    # sem retentativas escondidas do SDK: se demorar ou der erro, quem chama decide (evita ficar "travado")
+    client = genai.Client(api_key=s.gemini_api_key, http_options=types.HttpOptions(
+        timeout=timeout_s * 1000, retry_options=types.HttpRetryOptions(attempts=1)))
     cfg = types.GenerateContentConfig(
         response_mime_type="application/json" if json_mode else None,
         temperature=temperature if temperature is not None else (0.7 if json_mode else 0.3),
@@ -214,19 +217,26 @@ def split_blocks(transcript: str, size: int = 18_000) -> list[str]:
 
 
 def condense(transcript: str, s: Settings) -> str:
-    """Dia muito movimentado: vira notas por bloco de horário, mantendo quem disse o quê."""
-    out = []
-    for i, block in enumerate(split_blocks(transcript), 1):
-        note = ""
+    """Dia muito movimentado: vira notas por bloco de horário, mantendo quem disse o quê.
+    Os blocos são resumidos ao mesmo tempo (em paralelo) para não demorar nem travar."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    blocks = split_blocks(transcript)
+
+    def one(i_block):
+        i, block = i_block
         for attempt in range(2):
             try:
-                note = _generate(s, BLOCK_PROMPT.format(block=block)).strip()
-                break
+                return _generate(s, BLOCK_PROMPT.format(block=block), timeout_s=70).strip()
             except Exception as e:  # noqa: BLE001
                 log.warning("bloco %d, tentativa %d falhou: %s", i, attempt + 1, e)
                 time.sleep(2)
-        out.append(f"--- Bloco {i} (notas) ---\n{note or block[:3000]}")
-    return "\n".join(out)
+        return ""
+
+    log.info("roteiro: resumindo %d blocos em paralelo", len(blocks))
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        notes = list(ex.map(one, enumerate(blocks, 1)))
+    return "\n".join(f"--- Bloco {i} (notas) ---\n{n or b[:3000]}" for i, (n, b) in enumerate(zip(notes, blocks), 1))
 
 
 def _dist(a: str, b: str) -> int:

@@ -141,8 +141,9 @@ def build_episode(
         a = find_asset(assets_dir, stem)
         return _read(to_wav(a, work / f"{stem}.wav") if a else make(work / f"{stem}.wav"))
 
-    marks = list(getattr(voice_wavs, "sfx_before", []) or [False] * len(voice_wavs))
-    sfx = jingle.make_sfx(work / "sfx.wav") if any(marks) else None
+    # sem "bip" de transição: soava por cima da fala. O corte entre trechos agora é só uma pausa curta.
+    marks = [False] * len(voice_wavs)
+    sfx = None
     voice = _assemble_speech(voice_wavs, marks, _read(sfx) if sfx else None)
     intro = asset("intro", jingle.make_intro)
     outro = asset("outro", jingle.make_outro)
