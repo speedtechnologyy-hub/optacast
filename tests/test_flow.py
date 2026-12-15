@@ -769,3 +769,22 @@ def test_importa_conversa_exportada(tmp_path):
     r = chatimport.import_into(db, "g@g.us", buf.getvalue(), "America/Sao_Paulo", 2)
     assert r["importadas"] == 3
     assert chatimport.import_into(db, "g@g.us", buf.getvalue(), "America/Sao_Paulo", 2)["importadas"] == 0
+
+
+def test_backfill_recupera_mensagens_que_o_webhook_perdeu(tmp_path):
+    from app import sync
+    from app.db import DB
+    db = DB(tmp_path / "b.db")
+    now = int(time.time())
+    def rec(i, ts, text):
+        return {"key": {"remoteJid": "9@g.us", "fromMe": False, "id": f"X{i}", "participant": "55119@s.whatsapp.net"},
+                "pushName": "Ana", "message": {"conversation": text}, "messageTimestamp": ts}
+    class E:
+        def find_messages(self, jid, since): return [rec(1, now - 100, "oi"), rec(2, now - 90, "tudo bem"), rec(3, now - 99999, "velha")]
+    g = {"jid": "9@g.us", "name": "G"}
+    db.add_message("X1", "9@g.us", "Ana", "oi", now - 100)  # já existia
+    assert sync.backfill(main.S, db, E(), g, now - 3600) == 1
+    assert sync.backfill(main.S, db, E(), g, now - 3600) == 0
+    class Quebrado:
+        def find_messages(self, jid, since): raise RuntimeError("fora do ar")
+    assert sync.backfill(main.S, db, Quebrado(), g, now - 3600) == 0  # falha nunca derruba o episódio

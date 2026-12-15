@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from concurrent.futures import ThreadPoolExecutor
 
-from . import auth, chatimport, media, pipeline, public
+from . import auth, chatimport, media, pipeline, public, sync
 from .config import get_settings
 from .db import DB
 from .evolution import Evolution
@@ -141,6 +141,17 @@ async def _tick() -> None:
             threading.Thread(target=_auto_job, args=(g["jid"],), daemon=True).start()
 
 
+def _sync_all() -> None:
+    """A cada 20 min confere no histórico da Evolution se não ficou mensagem para trás."""
+    since = int(time.time()) - 3 * 3600
+    for g in db.list_groups():
+        if g.get("enabled"):
+            try:
+                sync.backfill(S, db, _evo(g.get("account") or None), g, since)
+            except Exception:  # noqa: BLE001
+                log.exception("sincronização do grupo %s falhou", g.get("name"))
+
+
 def _nightly() -> None:
     pipeline.cleanup_old_episodes(S, db)
     try:
@@ -153,6 +164,7 @@ def _nightly() -> None:
 async def lifespan(app: FastAPI):
     sched = AsyncIOScheduler(timezone=S.tz)
     sched.add_job(_tick, IntervalTrigger(minutes=1))
+    sched.add_job(_sync_all, IntervalTrigger(minutes=20), max_instances=1, coalesce=True)
     sched.add_job(_nightly, CronTrigger(hour=3, minute=30))
     sched.start()
     log.info("Agendador ligado (fuso %s)", S.tz)
@@ -180,6 +192,7 @@ async def webhook(secret: str, request: Request, rest: str = ""):
         return {"ok": False}
     amap = db.enabled_map()
     inst = str(payload.get("instance") or "")
+    log.info("webhook recebido: evento=%s instância=%s", payload.get("event"), inst)
     for m in parse_event(payload, S.owner_name):
         if m.group_jid not in amap:  # só guarda grupos ligados no painel
             continue

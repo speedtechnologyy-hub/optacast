@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import audio, script_writer, voice
+from . import audio, script_writer, sync, voice
 from .config import Settings
 from .db import DB
 from .script_writer import expand_units
@@ -135,6 +135,8 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
     # automático continua de onde o último parou; manual sempre olha as últimas 24h
     last = db.last_sent_window_end(jid) if trigger == "auto" else None
     start = last or end - 24 * 3600
+    _set_stage(jid, "conferindo mensagens")
+    sync.backfill(s, db, evo, g, start)  # recupera o que o webhook não entregou
     rows = clean_rows(db.messages_between(jid, start, end))
     if len(rows) < s.min_messages and not force:
         log.info("%s: só %d mensagens; sem episódio.", g["name"], len(rows))

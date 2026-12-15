@@ -53,6 +53,27 @@ class Evolution:
         data = r.json()
         return data if isinstance(data, list) else []
 
+    def find_messages(self, jid: str, since_ts: int, max_pages: int = 8, page_size: int = 100) -> list[dict]:
+        """Busca no histórico da própria Evolution as mensagens do grupo (rede de segurança se o webhook falhar).
+        Só LÊ; não altera nada na Evolution."""
+        out: list[dict] = []
+        for page in range(1, max_pages + 1):
+            r = self.http.post(
+                f"/chat/findMessages/{self.instance}",
+                json={"where": {"key": {"remoteJid": jid}}, "page": page, "offset": page_size},
+            )
+            r.raise_for_status()
+            d = r.json()
+            box = d.get("messages") if isinstance(d, dict) else d
+            recs = box.get("records") if isinstance(box, dict) else box
+            if not recs:
+                break
+            out += [x for x in recs if isinstance(x, dict)]
+            pages = (box.get("pages") if isinstance(box, dict) else 1) or 1
+            if page >= pages:
+                break
+        return out
+
     def connection_state(self) -> str:
         r = self.http.get(f"/instance/connectionState/{self.instance}")
         r.raise_for_status()
