@@ -158,7 +158,7 @@ async function dash(){
     </div>
     <div class="card" style="margin-bottom:14px" id="impc"><div class="name">Importar conversa do WhatsApp</div><div class="muted">Se faltou mensagem, no grupo toque em ⋮ → Mais → Exportar conversa → <b>Sem mídia</b> e envie o .zip aqui. Repetidas são ignoradas.</div>
       <div class="row" style="border:0;gap:8px;flex-wrap:wrap"><select id="impg" class="grow"></select><label class="muted" style="display:flex;align-items:center;gap:6px">a partir de <input type="datetime-local" id="impd"></label>
-      <input type="file" id="impf" accept=".zip,.txt,text/plain,application/zip" class="hidden"><button class="btn sec sm" id="impb">Escolher arquivo e importar</button></div><div class="muted" id="impm"></div></div>
+      <button class="btn sec sm" id="impb">Escolher arquivo e importar</button></div><div class="muted" id="impm"></div></div>
     <div class="card" style="margin-bottom:14px" id="musc"><div class="row" style="border:0;align-items:flex-start"><div class="grow"><div class="name">Música de fundo</div><div class="muted" id="musm">Carregando…</div><audio id="musa" controls preload="none" class="hidden" style="margin-top:8px;width:100%"></audio></div>
       <input type="file" id="musf" accept="audio/*,.mp3,.wav,.m4a,.ogg" class="hidden"><button class="btn sec sm" id="musb">Enviar música</button><button class="btn danger sm hidden" id="musr" style="margin-left:6px">Voltar ao padrão</button></div></div>
     <div class="card" style="margin-bottom:14px"><div class="row" style="border:0"><div class="grow"><div class="name">Voz do Gemini</div><div class="muted" id="ttsr">${esc(window._tts||"Teste se a voz natural está funcionando.")}</div></div><button class="btn sec sm" id="ttsb">Testar voz</button></div></div>
@@ -171,12 +171,16 @@ async function dash(){
   };
   await draw().catch(()=>{});timer=setInterval(()=>draw().catch(()=>{}),8000);
 }
-function impDefault(){const d=new Date(Date.now()-86400000);d.setMinutes(0,0,0);const z=n=>String(n).padStart(2,"0");const e=$("#impd");if(e&&!e.value)e.value=`${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`}
-async function impGroups(){impDefault();const s=$("#impg");if(!s)return;try{const l=await api(qs("/api/import/groups"));const cur=s.value;s.innerHTML=l.map(g=>`<option value="${g.jid}">${g.name.replace(/</g,"&lt;")}</option>`).join("")||'<option value="">Nenhum grupo ligado</option>';if(cur)s.value=cur}catch(e){}}
-document.addEventListener("click",e=>{if(e.target.id==="impb"){if(!$("#impg").value)return toast("Ligue um grupo primeiro");$("#impf").click()}});
-document.addEventListener("change",async e=>{if(e.target.id!=="impf")return;const f=e.target.files[0];if(!f)return;const m=$("#impm");m.textContent="Importando…";
-  try{const r=await fetch("/api/import?jid="+encodeURIComponent($("#impg").value)+"&since="+encodeURIComponent($("#impd").value),{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/octet-stream"},body:f});const d=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error(d.error||d.detail||("Erro "+r.status));m.textContent=`Pronto: ${d.importadas} mensagens novas (de ${d.lidas} lidas no arquivo).`;toast("Conversa importada")}catch(x){m.textContent="✗ "+x.message}
+window._imp=window._imp||{jid:"",since:"",msg:""};
+(function(){let f=document.getElementById("impf");if(!f){f=document.createElement("input");f.type="file";f.id="impf";f.style.display="none";document.body.appendChild(f)}})();
+function impDefault(){const e=$("#impd");if(!e)return;if(!window._imp.since){const d=new Date(Date.now()-86400000);d.setMinutes(0,0,0);const z=n=>String(n).padStart(2,"0");window._imp.since=`${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`}e.value=window._imp.since;const m=$("#impm");if(m)m.textContent=window._imp.msg}
+async function impGroups(){impDefault();const s=$("#impg");if(!s)return;try{const l=await api(qs("/api/import/groups"));s.innerHTML=l.map(g=>`<option value="${g.jid}">${g.name.replace(/</g,"&lt;")}</option>`).join("")||'<option value="">Nenhum grupo ligado</option>';if(window._imp.jid)s.value=window._imp.jid;window._imp.jid=s.value}catch(e){}}
+function impSay(t){window._imp.msg=t;const m=$("#impm");if(m)m.textContent=t}
+document.addEventListener("change",e=>{if(e.target.id==="impg")window._imp.jid=e.target.value;if(e.target.id==="impd")window._imp.since=e.target.value});
+document.addEventListener("click",e=>{if(e.target.id==="impb"){if(!window._imp.jid)return toast("Ligue um grupo primeiro");document.getElementById("impf").click()}});
+document.addEventListener("change",async e=>{if(e.target.id!=="impf")return;const f=e.target.files[0];if(!f)return;impSay("Importando…");
+  try{const r=await fetch("/api/import?jid="+encodeURIComponent(window._imp.jid)+"&since="+encodeURIComponent(window._imp.since),{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/octet-stream"},body:f});const d=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(d.error||d.detail||("Erro "+r.status));impSay(`Pronto: ${d.importadas} mensagens novas (de ${d.lidas} lidas no arquivo).`);toast("Conversa importada")}catch(x){impSay("✗ "+x.message)}
   e.target.value=""});
 async function music(){
   const m=$("#musm");if(!m)return;
