@@ -75,7 +75,7 @@ def parse(text: str, tz_name: str) -> list[tuple[int, str, str]]:
                 out.append([ts, "", None])
                 continue
             who, body = rest.split(": ", 1)
-            out.append([ts, who.strip().lstrip("‎~ ").strip(), body])
+            out.append([ts, who.strip().lstrip("\u200e\u202f\u00a0~ ").strip() or "Membro", body])
         elif out and out[-1][2] is not None:
             out[-1][2] += "\n" + ln  # continuação de mensagem com várias linhas
     res = []
@@ -90,11 +90,11 @@ def parse(text: str, tz_name: str) -> list[tuple[int, str, str]]:
     return res
 
 
-def import_into(db, jid: str, data: bytes, tz_name: str, days: float = 2.0, now: int | None = None) -> dict:
+def import_into(db, jid: str, data: bytes, tz_name: str, days: float = 2.0, now: int | None = None, since: int | None = None) -> dict:
     import time as _t
     now = now or int(_t.time())
     rows = parse(read_text(data), tz_name)
-    since = now - int(days * 86400)
+    since = since if since is not None else now - int(days * 86400)
     added = 0
     for ts, who, body in rows:
         if ts < since or ts > now + 3600:

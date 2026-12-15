@@ -578,7 +578,7 @@ def import_groups(account: str | None = None):
 
 
 @app.post("/api/import", dependencies=[Depends(require_login)])
-async def import_chat(request: Request, jid: str, days: float = 2.0):
+async def import_chat(request: Request, jid: str, days: float = 2.0, since: str = ""):
     g = db.get_group(jid)
     if not g:
         raise HTTPException(404, "Grupo não encontrado")
@@ -588,7 +588,13 @@ async def import_chat(request: Request, jid: str, days: float = 2.0):
     if len(data) > 60 * 1024 * 1024:
         raise HTTPException(400, "Arquivo grande demais")
     try:
-        r = chatimport.import_into(db, jid, data, S.tz, max(0.25, min(days, 30)))
+        start = None
+        if since:
+            try:
+                start = int(datetime.fromisoformat(since).replace(tzinfo=ZoneInfo(S.tz)).timestamp())
+            except ValueError as e:
+                raise HTTPException(400, "Data inválida") from e
+        r = chatimport.import_into(db, jid, data, S.tz, max(0.25, min(days, 30)), since=start)
     except (ValueError, zipfile.BadZipFile) as e:
         raise HTTPException(400, str(e)) from e
     if not r["lidas"]:
