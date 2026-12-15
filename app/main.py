@@ -141,9 +141,9 @@ async def _tick() -> None:
             threading.Thread(target=_auto_job, args=(g["jid"],), daemon=True).start()
 
 
-def _sync_all() -> None:
-    """A cada 20 min confere no histórico da Evolution se não ficou mensagem para trás."""
-    since = int(time.time()) - 3 * 3600
+def _sync_all(since_hours: int = 3) -> None:
+    """A cada 5 min confere no histórico da Evolution se não ficou mensagem para trás."""
+    since = int(time.time()) - (since_hours * 3600)
     for g in db.list_groups():
         if g.get("enabled"):
             try:
@@ -164,9 +164,10 @@ def _nightly() -> None:
 async def lifespan(app: FastAPI):
     sched = AsyncIOScheduler(timezone=S.tz)
     sched.add_job(_tick, IntervalTrigger(minutes=1))
-    sched.add_job(_sync_all, IntervalTrigger(minutes=20), max_instances=1, coalesce=True)
+    sched.add_job(_sync_all, IntervalTrigger(minutes=5), max_instances=1, coalesce=True)
     sched.add_job(_nightly, CronTrigger(hour=3, minute=30))
     sched.start()
+    threading.Thread(target=_sync_all, args=(26,), daemon=True).start()  # ao ligar, recupera as últimas 26 h
     log.info("Agendador ligado (fuso %s)", S.tz)
     yield
     sched.shutdown(wait=False)

@@ -53,7 +53,7 @@ class Evolution:
         data = r.json()
         return data if isinstance(data, list) else []
 
-    def find_messages(self, jid: str, since_ts: int, max_pages: int = 8, page_size: int = 100) -> list[dict]:
+    def find_messages(self, jid: str, since_ts: int, max_pages: int = 25, page_size: int = 100) -> list[dict]:
         """Busca no histórico da própria Evolution as mensagens do grupo (rede de segurança se o webhook falhar).
         Só LÊ; não altera nada na Evolution."""
         out: list[dict] = []
@@ -68,7 +68,18 @@ class Evolution:
             recs = box.get("records") if isinstance(box, dict) else box
             if not recs:
                 break
-            out += [x for x in recs if isinstance(x, dict)]
+            recs = [x for x in recs if isinstance(x, dict)]
+            out += recs
+            # a Evolution devolve da mais nova para a mais antiga: para quando já passou do começo da janela
+            tss = []
+            for x in recs:
+                try:
+                    t = int(x.get("messageTimestamp"))
+                    tss.append(t // 1000 if t > 10_000_000_000 else t)
+                except (TypeError, ValueError):
+                    pass
+            if tss and min(tss) < since_ts:
+                break
             pages = (box.get("pages") if isinstance(box, dict) else 1) or 1
             if page >= pages:
                 break
