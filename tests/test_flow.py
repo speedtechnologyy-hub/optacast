@@ -788,3 +788,14 @@ def test_backfill_recupera_mensagens_que_o_webhook_perdeu(tmp_path):
     class Quebrado:
         def find_messages(self, jid, since): raise RuntimeError("fora do ar")
     assert sync.backfill(main.S, db, Quebrado(), g, now - 3600) == 0  # falha nunca derruba o episódio
+
+
+def test_alerta_quando_whatsapp_para_de_receber(tmp_path):
+    from app.db import DB
+    db = DB(tmp_path / "a.db")
+    now = int(time.time())
+    for i in range(40):
+        db.add_message(f"m{i}", "g@g.us", "Ana", "oi", now - 6 * 3600 - i * 60)
+    db.add_message("meu", "g@g.us", main.S.owner_name, "[podcast]", now - 60)  # o que EU mando não conta
+    last, n = db.last_incoming("g@g.us", main.S.owner_name)
+    assert now - last > 5 * 3600 and n == 40

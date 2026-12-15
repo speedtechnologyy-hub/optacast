@@ -149,6 +149,7 @@ async function dash(){
     const [s,act]=await Promise.all([api(qs("/api/status")),api(qs("/api/activity")).catch(()=>[])]);
     v.innerHTML=`<h1>Dashboard${ACCTS.length>1?" · "+esc((ACCTS.find(a=>a.instance===acc)||{}).label||""):""}</h1><p class="sub">Visão geral do seu podcast diário.</p>
     ${s.accounts.filter(a=>a.state!=="open"&&(!acc||a.instance===acc)).map(a=>`<div class="banner bad">O número <b>${esc(a.label)}</b> não está conectado. Abra a aba <b>WhatsApp</b> e leia o QR code.</div>`).join("")}
+    ${(s.alerts||[]).map(t=>`<div class="banner bad">${esc(t)}</div>`).join("")}
     ${!s.groups.length?`<div class="banner">Nenhum grupo ligado ainda. Vá em <b>Grupos</b> e ative o podcast em um deles.</div>`:""}
     <div class="grid">
       <div class="card stat"><small>WhatsApp${s.accounts.length>1?" · "+esc((s.accounts.find(a=>a.instance===acc)||{}).label||""):""}</small><b style="font-size:18px;margin-top:12px">${stateChip((s.accounts.find(a=>a.instance===acc)||s.accounts[0]).state)}</b></div>

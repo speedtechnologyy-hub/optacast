@@ -27,6 +27,7 @@ from .db import DB
 from .evolution import Evolution
 from .script_writer import TONES
 from .schedule import is_due, skipped_today
+from .textutil import strip_emoji
 from .webhook import parse_event
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
@@ -276,11 +277,22 @@ def status(account: str | None = None):
             "pending": db.count_messages_since(g["jid"], since),
             "running": pipeline.is_running(g["jid"]),
         })
+    alerts = []
+    now_dt = datetime.now(ZoneInfo(S.tz))
+    if 9 <= now_dt.hour < 23:
+        for g in db.list_groups():
+            if not g["enabled"] or (scope and _of(g) != scope):
+                continue
+            last, n = db.last_incoming(g["jid"], S.owner_name)
+            if last and n >= 30 and time.time() - last > 4 * 3600:
+                h = int((time.time() - last) // 3600)
+                alerts.append(f"O grupo {strip_emoji(g['name'] or g['jid'])} está há {h} h sem receber mensagens de ninguém. "
+                              "O WhatsApp pode ter parado de receber: reconecte o número na aba WhatsApp.")
     amap = {g["jid"]: _of(g) for g in db.list_groups()}
     eps = [e for e in db.list_episodes(limit=500)
            if not scope or amap.get(e["group_jid"], S.evolution_instance) == scope]
     return {
-        "connection": state, "accounts": accounts, "groups": groups, "min_messages": S.min_messages,
+        "alerts": alerts, "connection": state, "accounts": accounts, "groups": groups, "min_messages": S.min_messages,
         "episodes_total": len(eps), "episodes_sent": sum(1 for e in eps if e["sent"]),
         "last_episode": eps[0]["created_at"] if eps else None,
     }

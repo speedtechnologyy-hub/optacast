@@ -147,6 +147,19 @@ class DB:
             ).fetchall()
         return [(r["sender"], r["text"], r["ts"]) for r in rows]
 
+    def last_incoming(self, group_jid: str, exclude_sender: str) -> tuple[int, int]:
+        """(hora da última mensagem de OUTRA pessoa, quantas houve nas 48 h antes dela)."""
+        with self._lock:
+            r = self._c.execute(
+                "SELECT MAX(ts) FROM messages WHERE group_jid=? AND ignored=0 AND sender<>?",
+                (group_jid, exclude_sender)).fetchone()[0]
+            if not r:
+                return 0, 0
+            n = self._c.execute(
+                "SELECT COUNT(*) FROM messages WHERE group_jid=? AND ignored=0 AND sender<>? AND ts>?",
+                (group_jid, exclude_sender, r - 48 * 3600)).fetchone()[0]
+        return int(r), int(n)
+
     def count_messages_since(self, group_jid: str, since: int) -> int:
         with self._lock:
             return self._c.execute(
