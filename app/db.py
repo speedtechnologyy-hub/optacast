@@ -120,6 +120,10 @@ class DB:
             )
             self._c.commit()
 
+    def count_message(self, msg_id: str) -> int:
+        with self._lock:
+            return self._c.execute("SELECT COUNT(*) FROM messages WHERE id=?", (msg_id,)).fetchone()[0]
+
     def update_message_text(self, msg_id: str, text: str) -> None:
         with self._lock:
             self._c.execute("UPDATE messages SET text=? WHERE id=?", (text, msg_id))

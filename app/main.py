@@ -7,6 +7,7 @@ import re
 import subprocess
 import threading
 import time
+import zipfile
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
@@ -20,7 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from concurrent.futures import ThreadPoolExecutor
 
-from . import auth, media, pipeline, public
+from . import auth, chatimport, media, pipeline, public
 from .config import get_settings
 from .db import DB
 from .evolution import Evolution
@@ -567,6 +568,32 @@ async def music_upload(request: Request):
 def music_remove():
     _music_path().unlink(missing_ok=True)
     return {"custom": False}
+
+
+@app.get("/api/import/groups", dependencies=[Depends(require_login)])
+def import_groups(account: str | None = None):
+    scope = _scope(account)
+    return [{"jid": g["jid"], "name": g["name"]} for g in db.list_groups()
+            if g.get("enabled") and (not scope or (g.get("account") or S.evolution_instance) == scope)]
+
+
+@app.post("/api/import", dependencies=[Depends(require_login)])
+async def import_chat(request: Request, jid: str, days: float = 2.0):
+    g = db.get_group(jid)
+    if not g:
+        raise HTTPException(404, "Grupo não encontrado")
+    data = await request.body()
+    if not data:
+        raise HTTPException(400, "Arquivo vazio")
+    if len(data) > 60 * 1024 * 1024:
+        raise HTTPException(400, "Arquivo grande demais")
+    try:
+        r = chatimport.import_into(db, jid, data, S.tz, max(0.25, min(days, 30)))
+    except (ValueError, zipfile.BadZipFile) as e:
+        raise HTTPException(400, str(e)) from e
+    if not r["lidas"]:
+        raise HTTPException(400, "Não achei mensagens nesse arquivo. Exporte a conversa SEM mídia e envie o .zip ou .txt.")
+    return r
 
 
 @app.post("/api/tts-test", dependencies=[Depends(require_login)])

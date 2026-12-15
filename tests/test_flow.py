@@ -739,3 +739,31 @@ def test_expand_units_keeps_unit_for_the_model():
     assert expand_units("cobrou 10kk por vaga", spell=False) == "cobrou 10 milhões por vaga"
     assert expand_units("2k e 1kk", spell=False) == "2 mil e 1 milhão"
     assert expand_units("kkkk boa") == "kkkk boa"
+
+
+def test_importa_conversa_exportada(tmp_path):
+    import io, time, zipfile
+    from app import chatimport
+    from app.db import DB
+    db = DB(tmp_path / "t.db")
+    db.upsert_group("g@g.us", "Grupo", True) if hasattr(db, "upsert_group") else None
+    now = int(time.time())
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    d = datetime.fromtimestamp(now, ZoneInfo("America/Sao_Paulo"))
+    ds = d.strftime("%d/%m/%Y")
+    txt = (f"[{ds} 10:00:00] Jool: oi galera\n"
+           f"[{ds} 10:01:00] ~ Felipe: vamos\nsegunda linha\n"
+           f"[{ds} 10:02:00] Jool: <Mídia oculta>\n"
+           f"[{ds} 10:03:00] Fulano entrou no grupo\n"
+           f"{ds} 10:04 - Erik: formato android\n"
+           "[01/01/2020 10:00:00] Velho: msg antiga\n")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("_chat.txt", txt)
+    rows = chatimport.parse(txt, "America/Sao_Paulo")
+    assert [r[1] for r in rows if r[2] != "msg antiga"][:2] == ["Jool", "Felipe"]
+    assert "segunda linha" in rows[1][2] and not any("Mídia" in r[2] for r in rows)
+    r = chatimport.import_into(db, "g@g.us", buf.getvalue(), "America/Sao_Paulo", 2)
+    assert r["importadas"] == 3
+    assert chatimport.import_into(db, "g@g.us", buf.getvalue(), "America/Sao_Paulo", 2)["importadas"] == 0
