@@ -18,6 +18,7 @@ class ParsedMessage:
     from_me: bool = False
     pid: str = ""   # identificador da pessoa (número ou LID)
     push: str = ""  # nome do perfil, quando veio
+    phone: str = ""  # telefone real (só dígitos), quando a Evolution informa
 
 
 def _text_of(message: dict) -> str | None:
@@ -81,6 +82,11 @@ def parse_event(payload: dict, owner_name: str = "Eu") -> list[ParsedMessage]:
             continue
         part = key.get("participant") or ""
         pid = part.split("@")[0]
+        phone = ""
+        for alt in (key.get("participantAlt"), key.get("participantPn"), item.get("senderPn"), part):
+            if isinstance(alt, str) and alt.endswith("@s.whatsapp.net"):
+                phone = alt.split("@")[0]
+                break
         push = "" if key.get("fromMe") else clean_sender(item.get("pushName") or "")
         if key.get("fromMe"):
             sender = owner_name  # as minhas mensagens: nunca "Você", que soaria como se falasse com o ouvinte
@@ -102,7 +108,7 @@ def parse_event(payload: dict, owner_name: str = "Eu") -> list[ParsedMessage]:
                 sender=sender,
                 text=text,
                 ts=_ts_of(item),
-                media=media, seconds=seconds, size=size, from_me=bool(key.get("fromMe")), pid=pid, push=push,
+                media=media, seconds=seconds, size=size, from_me=bool(key.get("fromMe")), pid=pid, push=push, phone=phone,
             )
         )
     return out

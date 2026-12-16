@@ -96,6 +96,10 @@ def clean_rows(rows, db=None, evo=None):
                     known = ""
                 if known:
                     db.set_person(name, known)
+            if not known and db is not None:
+                tel = db.get_person("tel:" + name) or (name if len(name) <= 13 else "")  # LID tem 14+ dígitos
+                if tel:
+                    known = f"número final {tel[-4:]}"
             name = known or anon.setdefault(name, f"Membro {len(anon) + 1}")
         out.append((name, text, ts))
     return out

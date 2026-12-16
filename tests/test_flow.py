@@ -874,5 +874,16 @@ def test_numero_sem_nome_vira_nome_conhecido_ou_membro(tmp_path):
     # sem nome, a Evolution sabe
     assert sync.learn_and_resolve(db, Evo(), ParsedMessage("c", "g", "181110935937045", "x", 3, pid="181110935937045")) == "Ricardo C"
     # ninguém sabe: no roteiro vira "Membro N", nunca o número
-    rows = pipeline.clean_rows([("32315921158146", "oi", 1), ("32315921158146", "oi2", 2), ("55555555555", "e ai", 3)], db, Evo())
+    rows = pipeline.clean_rows([("32315921158146", "oi", 1), ("32315921158146", "oi2", 2), ("555555555555555", "e ai", 3)], db, Evo())
     assert [r[0] for r in rows] == ["Membro 1", "Membro 1", "Membro 2"]
+
+
+def test_ultimo_recurso_telefone_final_e_depois_membro(tmp_path):
+    from app import pipeline, sync
+    from app.db import DB
+    from app.webhook import ParsedMessage
+    db = DB(tmp_path / "t.db")
+    m = ParsedMessage("a", "g", "181110935937045", "oi", 1, pid="181110935937045", phone="553298703320")
+    assert sync.learn_and_resolve(db, None, m) == "181110935937045"  # sem nome ainda
+    rows = pipeline.clean_rows([("181110935937045", "oi", 1), ("999999999999999", "yo", 2), ("553298706320", "e", 3)], db, None)
+    assert [r[0] for r in rows] == ["número final 3320", "Membro 1", "número final 6320"]

@@ -13,6 +13,8 @@ def is_id(name: str) -> bool:
 
 def learn_and_resolve(db, evo, m) -> str:
     """Nome para mostrar: o do perfil (e guarda), senão o já conhecido, senão o que a Evolution sabe."""
+    if m.pid and m.phone:
+        db.set_person("tel:" + m.pid, m.phone)  # telefone real, para usar só se não houver nome
     if m.push:
         if m.pid:
             db.set_person(m.pid, m.push)
