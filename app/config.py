@@ -17,6 +17,7 @@ class Settings:
     panel_password: str
     gemini_api_key: str
     text_model: str
+    text_fallbacks: str
     tts_model: str
     podcast_name: str
     host_a: str
@@ -65,6 +66,7 @@ def get_settings() -> Settings:
         panel_password=_env("PANEL_PASSWORD"),
         gemini_api_key=_env("GEMINI_API_KEY"),
         text_model=_env("GEMINI_TEXT_MODEL", "gemini-3.8-flash"),
+        text_fallbacks=_env("GEMINI_TEXT_FALLBACKS", "gemini-3.8-flash-lite,gemini-3.1-flash"),
         tts_model=_env("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts"),
         podcast_name=_env("PODCAST_NAME", "Papo do Dia"),
         host_a=_env("HOST_A_NAME", "Caio"),

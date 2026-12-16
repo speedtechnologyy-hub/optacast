@@ -1,3 +1,4 @@
+import pytest
 import math
 import os
 import struct
@@ -830,3 +831,29 @@ def test_watchdog_reinicia_instancia_muda_so_uma_vez(monkeypatch):
         main.db.add_message(f"w{i}", "w@g.us", "Ana", "oi", now - 3 * 3600 - i * 30)
     main._watchdog(); main._watchdog()
     assert len(restarts) == 1  # a segunda chamada respeita o intervalo de 3 h
+
+
+def test_gemini_503_cai_para_modelo_reserva(monkeypatch):
+    usados = []
+    class R:  # resposta falsa
+        text = "ok"
+    class M:
+        def generate_content(self, model, contents, config):
+            usados.append(model)
+            if model == main.S.text_model:
+                raise RuntimeError("503 UNAVAILABLE. This model is currently experiencing high demand")
+            return R()
+    class C:
+        def __init__(self, **k): self.models = M()
+    monkeypatch.setattr(script_writer.genai, "Client", C)
+    monkeypatch.setattr(script_writer.time, "sleep", lambda x: None)
+    assert script_writer._generate(main.S, "oi") == "ok"
+    assert usados[0] == main.S.text_model and len(usados) == 2
+    # erro de verdade (ex.: chave inválida) NÃO troca de modelo
+    class M2:
+        def generate_content(self, model, contents, config): raise RuntimeError("400 API key not valid")
+    class C2:
+        def __init__(self, **k): self.models = M2()
+    monkeypatch.setattr(script_writer.genai, "Client", C2)
+    with pytest.raises(RuntimeError):
+        script_writer._generate(main.S, "oi")

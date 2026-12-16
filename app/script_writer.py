@@ -182,16 +182,36 @@ def _parse(raw: str, s: Settings) -> Script:
     return turns
 
 
+_OVERLOAD = ("503", "unavailable", "overloaded", "high demand", "429", "resource_exhausted", "quota",
+             "404", "not found", "500", "internal", "deadline", "timed out", "timeout")
+
+
 def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: float | None = None,
               timeout_s: int = 100) -> str:
-    # sem retentativas escondidas do SDK: se demorar ou der erro, quem chama decide (evita ficar "travado")
-    client = genai.Client(api_key=s.gemini_api_key, http_options=types.HttpOptions(
-        timeout=timeout_s * 1000, retry_options=types.HttpRetryOptions(attempts=1)))
+    """Pede texto ao Gemini. Se o modelo estiver lotado/indisponível (503, 429...), espera um pouco e tenta o
+    próximo modelo da lista, em vez de derrubar o episódio. Sem retentativas escondidas do SDK."""
+    models = [s.text_model] + [m.strip() for m in (s.text_fallbacks or "").split(",") if m.strip()]
     cfg = types.GenerateContentConfig(
         response_mime_type="application/json" if json_mode else None,
         temperature=temperature if temperature is not None else (0.7 if json_mode else 0.3),
     )
-    return client.models.generate_content(model=s.text_model, contents=prompt, config=cfg).text or ""
+    client = genai.Client(api_key=s.gemini_api_key, http_options=types.HttpOptions(
+        timeout=timeout_s * 1000, retry_options=types.HttpRetryOptions(attempts=1)))
+    last: Exception | None = None
+    for i, model in enumerate(dict.fromkeys(models)):
+        try:
+            text = client.models.generate_content(model=model, contents=prompt, config=cfg).text or ""
+            if i:
+                log.warning("Gemini: usei o modelo reserva %s", model)
+            return text
+        except Exception as e:  # noqa: BLE001
+            last = e
+            msg = str(e).lower()
+            if not any(k in msg for k in _OVERLOAD):
+                raise  # erro de verdade (chave inválida, pedido ruim): não adianta trocar de modelo
+            log.warning("Gemini %s indisponível (%s); tentando o próximo", model, str(e)[:120])
+            time.sleep(3)
+    raise last if last else RuntimeError("sem modelo de texto")
 
 
 BLOCK_PROMPT = """Resuma este trecho de uma conversa de grupo de WhatsApp em notas para um podcast.
@@ -390,7 +410,7 @@ def write_script(
         summary_schema=',"summary":"..."' if s.text_summary else "",
     )
     last_err: Exception | None = None
-    for attempt in range(3):
+    for attempt in range(4):
         try:
             log.info("roteiro: pedindo ao Gemini (tentativa %d)", attempt + 1)
             script = _parse(_generate(s, prompt, json_mode=True), s)
@@ -404,4 +424,5 @@ def write_script(
         except Exception as e:  # noqa: BLE001
             last_err = e
             log.warning("roteiro: tentativa %d falhou: %s", attempt + 1, e)
+            time.sleep(min(30, 8 * (attempt + 1)))  # dá tempo do Gemini sair do pico de demanda
     raise RuntimeError(f"não consegui gerar o roteiro: {last_err}")
