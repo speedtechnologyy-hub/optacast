@@ -106,9 +106,15 @@ Transcrição do dia (hora, quem falou: mensagem):
 
 
 TONES = {
-    "zoeira": ("Tom: MUITO divertido e engraçado. Os dois apresentadores interagem o tempo todo: um zoa o outro, "
-               "reagem rindo ('kkk', 'não acredito!'), fazem comentários espirituosos e piadinhas em cima do que "
-               "REALMENTE foi dito no grupo (sem inventar fatos). Ritmo rápido de resenha entre amigos."),
+    "zoeira": ("Tom: COMÉDIA de resenha entre amigos, bem engraçado de verdade (não só animado). Para CADA destaque: "
+               "conte o fato real em uma frase e DEPOIS faça a piada. Técnicas: comparação absurda e exagerada "
+               "(\"foi tanta treta que parecia novela das nove\"), apelido carinhoso e provocação ao personagem da "
+               "história, falsa seriedade (narrar a treta como jornal esportivo ou como se fosse tragédia), "
+               "gritar o óbvio com ironia, resposta rápida do outro apresentador que desmonta ou piora a piada, "
+               "e voltar a uma piada anterior (callback). Os dois se interrompem, riem, discordam e se zoam. "
+               "Frases curtas, ritmo de stand-up. A graça vem do que REALMENTE foi dito; os apresentadores "
+               "podem exagerar na opinião e na comparação, mas NUNCA afirmar fatos novos sobre o que as pessoas "
+               "disseram ou fizeram."),
     "serio": "Tom: sério, profissional e objetivo, sem gírias nem piadas, como um boletim de notícias.",
     "informativo": "Tom: informativo e direto, como um jornal falado, sem piadas em excesso.",
 }
@@ -304,10 +310,10 @@ FONTES VÁLIDAS: a transcrição e os DADOS do dia (total de mensagens, ranking,
 
 Revise cada fala do roteiro:
 0. NÃO REMOVA a estrutura do episódio: saudação com o nome do grupo, boas-vindas ao podcast, PLACAR (total de mensagens e ranking/"{top_title}" conforme os DADOS), prêmios dos DADOS, "Frase do dia", "Passando para o restante dos acontecimentos" e o fechamento com a despedida. Se faltar o placar ou a saudação com o nome do grupo, RESTAURE usando os DADOS.
-1. Tudo que for dito sobre o que as pessoas falaram ou fizeram precisa estar na transcrição. Apague ou reescreva o que for invenção, exagero, motivo suposto, piada atribuída a alguém, lugar, número ou desfecho que não aparece.
+1. Tudo que for dito sobre o que as pessoas falaram ou fizeram precisa estar na transcrição. Apague ou reescreva o que afirmar como FATO algo que não aparece: motivo suposto, falas ou ações atribuídas a alguém, lugar, número ou desfecho inventado. Piadas, comparações exageradas, apelidos e ironia dos APRESENTADORES (claramente opinião/zoeira, sem afirmar fato novo) devem ser MANTIDAS.
 2. Os nomes das pessoas devem estar escritos exatamente como na transcrição.
 3. Gírias, termos do jogo, códigos e valores ficam como foram escritos (não expanda, não "traduza", não corte letras: "10A" continua "10A").
-3b. Remova DETALHES PEQUENOS inventados (roupas, objetos, cenas, adjetivos, exageros) que não estão na transcrição, mesmo que sejam só para dar graça. Os apresentadores podem brincar, mas sem acrescentar detalhes novos ao que aconteceu.
+3b. Remova DETALHES FACTUAIS pequenos inventados (roupas, objetos, cenas, acontecimentos) que não estão na transcrição. Mas NÃO corte a graça: comparações absurdas, exageros de opinião e provocações dos apresentadores ficam, desde que não digam que algo novo aconteceu.
 4. Mantenha o tom, o humor e as reações dos apresentadores. Opiniões e brincadeiras dos apresentadores são permitidas, desde que não afirmem fatos novos.
 5. Mantenha a estrutura: os mesmos campos speaker, style, transition, o "memory"{summary_note}. Se uma fala só tinha invenção, troque por algo curto e verdadeiro ou remova.
 Devolva SOMENTE o JSON completo e corrigido, no mesmo formato.
@@ -414,7 +420,8 @@ def write_script(
     for attempt in range(4):
         try:
             log.info("roteiro: pedindo ao Gemini (tentativa %d)", attempt + 1)
-            script = _parse(_generate(s, prompt, json_mode=True), s)
+            script = _parse(_generate(s, prompt, json_mode=True,
+                                      temperature=0.95 if s.tone == "zoeira" else None), s)
             log.info("roteiro: escrito (%d falas); revisando fatos", len(script))
             checked = verify_script(
                 script, full_transcript, s, facts=build_facts(stats, s.top_title),
