@@ -105,8 +105,10 @@ Transcrição do dia (hora, quem falou: mensagem):
 
 
 TONES = {
-    "zoeira": "Tom: bem-humorado, com zoeira leve e provocações carinhosas entre eles e sobre os assuntos.",
-    "serio": "Tom: sério e objetivo, com pouquíssima brincadeira.",
+    "zoeira": ("Tom: MUITO divertido e engraçado. Os dois apresentadores interagem o tempo todo: um zoa o outro, "
+               "reagem rindo ('kkk', 'não acredito!'), fazem comentários espirituosos e piadinhas em cima do que "
+               "REALMENTE foi dito no grupo (sem inventar fatos). Ritmo rápido de resenha entre amigos."),
+    "serio": "Tom: sério, profissional e objetivo, sem gírias nem piadas, como um boletim de notícias.",
     "informativo": "Tom: informativo e direto, como um jornal falado, sem piadas em excesso.",
 }
 
@@ -360,14 +362,14 @@ def write_script(
     busy = total >= s.busy_messages  # dia movimentado: episódio maior, cobrindo mais assuntos
     words = int(min(s.max_words_busy if busy else s.max_words, max(200, len(transcript) / 8)))
     if busy:
-        size_rule = ("Dia MUITO movimentado: o episódio pode ter uns 4 minutos. Cubra TODOS os assuntos relevantes do dia, "
-                     "até 7 destaques (cada um com 2 a 4 falas, contando quem fez o quê e como terminou) e o "
-                     '"restante dos acontecimentos" com até 8 itens curtos. Não deixe de fora tretas, disputas, '
-                     "mudanças de guild/clã, anúncios e momentos engraçados. Sem enrolação, mas sem pular assunto.")
-        depth_rule = ("Em dia movimentado, prefira cobrir cada assunto importante com uma ou duas falas a deixar "
-                      "assuntos de fora; mantenha a zoeira em cima do que realmente foi dito.")
+        size_rule = ("Dia movimentado, mas o episódio tem de caber em uns 2 minutos e meio. Cubra os assuntos mais "
+                     "importantes do dia (tretas, disputas, mudanças de guild/clã, anúncios, momentos engraçados) em até "
+                     '5 destaques de 2 a 3 falas curtas cada e o "restante dos acontecimentos" com até 6 itens de uma frase. '
+                     "Cada fala curta e viva; corte detalhe, não assunto.")
+        depth_rule = ("Em dia movimentado, prefira cobrir cada assunto importante com uma ou duas falas curtas a "
+                      "deixar assuntos de fora; mantenha o humor em cima do que realmente foi dito.")
     else:
-        size_rule = ("Episódio de uns 2 minutos. Seja enxuto: 3 destaques no máximo, cada um em poucas falas, e o "
+        size_rule = ("Episódio de uns 2 minutos e meio no máximo. Seja enxuto: 3 destaques no máximo, cada um em poucas falas, e o "
                      '"restante dos acontecimentos" em no máximo 4 itens bem curtos. Sem enrolação.')
         depth_rule = ("Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) "
                       "a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas.")

@@ -252,7 +252,7 @@ function openGroup(jid){
    <div class="f"><label>Voz do apresentador 2</label><select id="m_bv">${opts(g.host_b_voice,df.host_b_voice)}</select></div></div>
    <div class="f"><label>Texto que vai junto do áudio (use {podcast} para o nome do podcast e {grupo} para o nome do grupo)</label><textarea id="m_it" placeholder="${esc(df.intro_text)}">${esc(g.intro_text)}</textarea></div>
    <div class="two"><div class="f"><label>Tom do episódio</label><select id="m_tone">
-     ${[["","Padrão (animado)"],["zoeira","Zoeira"],["serio","Sério"],["informativo","Informativo"]].map(([v,l])=>`<option value="${v}" ${g.tone===v?"selected":""}>${l}</option>`).join("")}</select></div>
+     ${[["","Padrão (animado)"],["zoeira","😂 Divertido e engraçado (zoeira)"],["serio","💼 Sério e profissional"],["informativo","📰 Informativo (jornal)"]].map(([v,l])=>`<option value="${v}" ${g.tone===v?"selected":""}>${l}</option>`).join("")}</select></div>
    <div class="f"><label>Resumo em texto</label><label style="display:flex;gap:8px;align-items:center;margin-top:9px;color:var(--ink);font-size:14px"><input type="checkbox" id="m_ts" ${g.text_summary?"checked":""}> Mandar junto com o áudio</label></div></div>
    <div class="f"><label>Dias sem episódio</label><div id="m_days" style="display:flex;gap:6px;flex-wrap:wrap">
      ${["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"].map((n,i)=>`<label class="chip" style="cursor:pointer;display:inline-flex;gap:5px;align-items:center"><input type="checkbox" value="${i}" ${(g.skip_days||[]).includes(i)?"checked":""}>${n}</label>`).join("")}</div></div>

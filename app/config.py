@@ -98,8 +98,8 @@ def get_settings() -> Settings:
         pronunciations=_env("PRONUNCIATIONS", ""),
         internal_url=_env("INTERNAL_URL", "http://optacast:8000").rstrip("/"),
         voice_speed=float(_env("VOICE_SPEED", "1.15")),
-        max_words=int(_env("MAX_WORDS", "330")),
-        max_words_busy=int(_env("MAX_WORDS_BUSY", "700")),
+        max_words=int(_env("MAX_WORDS", "400")),
+        max_words_busy=int(_env("MAX_WORDS_BUSY", "420")),
         busy_messages=int(_env("BUSY_MESSAGES", "150")),
         text_summary=False,  # por grupo, no painel
         map_threshold=int(_env("MAP_THRESHOLD", "30000")),
