@@ -97,6 +97,11 @@ class Evolution:
         d = r.json()
         return {"base64": d.get("base64"), "pairingCode": d.get("pairingCode")}
 
+    def restart(self) -> None:
+        """Reinicia SÓ esta instância (não apaga nada, não mexe nas outras)."""
+        r = self.http.post(f"/instance/restart/{self.instance}")
+        r.raise_for_status()
+
     def logout(self) -> None:
         """Desconecta SÓ este número da Evolution (depois é preciso ler o QR de novo)."""
         r = self.http.delete(f"/instance/logout/{self.instance}")

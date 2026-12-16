@@ -153,6 +153,32 @@ def _sync_all(since_hours: int = 3) -> None:
                 log.exception("sincronização do grupo %s falhou", g.get("name"))
 
 
+_last_restart: dict[str, float] = {}
+
+
+def _watchdog() -> None:
+    """Se um grupo movimentado fica 2 h+ mudo de dia, reinicia SÓ a instância dele (no máx. 1x a cada 3 h)."""
+    now = time.time()
+    if not (9 <= datetime.now(ZoneInfo(S.tz)).hour < 23):
+        return
+    for g in db.list_groups():
+        if not g.get("enabled"):
+            continue
+        inst = _of(g)
+        last, n = db.last_incoming(g["jid"], S.owner_name)
+        if not (last and n >= 30 and now - last > 2 * 3600):
+            continue
+        if now - _last_restart.get(inst, 0) < 3 * 3600:
+            continue
+        _last_restart[inst] = now
+        try:
+            _evo(inst).restart()
+            log.warning("watchdog: %s ficou %d h sem mensagens; reiniciei a instância %s",
+                        g.get("name"), int((now - last) // 3600), inst)
+        except Exception:  # noqa: BLE001
+            log.exception("watchdog: não consegui reiniciar a instância %s", inst)
+
+
 def _nightly() -> None:
     pipeline.cleanup_old_episodes(S, db)
     try:
@@ -166,6 +192,7 @@ async def lifespan(app: FastAPI):
     sched = AsyncIOScheduler(timezone=S.tz)
     sched.add_job(_tick, IntervalTrigger(minutes=1))
     sched.add_job(_sync_all, IntervalTrigger(minutes=5), max_instances=1, coalesce=True)
+    sched.add_job(_watchdog, IntervalTrigger(minutes=10), max_instances=1, coalesce=True)
     sched.add_job(_nightly, CronTrigger(hour=3, minute=30))
     sched.start()
     threading.Thread(target=_sync_all, args=(26,), daemon=True).start()  # ao ligar, recupera as últimas 26 h

@@ -811,3 +811,22 @@ def test_refazer_conexao_desconecta_e_devolve_qr(monkeypatch):
     client.post("/api/login", json={"password": "senhaPainel1"})
     r = client.post("/api/connect/relink")
     assert r.status_code == 200 and r.json()["base64"] and calls[0] == "logout" and "qr" in calls
+
+
+def test_watchdog_reinicia_instancia_muda_so_uma_vez(monkeypatch):
+    from datetime import datetime as _dt
+    class FixedNow(_dt):
+        @classmethod
+        def now(cls, tz=None): return _dt(2026, 12, 16, 15, 0, tzinfo=tz)
+    monkeypatch.setattr(main, "datetime", FixedNow)
+    restarts = []
+    class E3(FakeEvo):
+        def restart(self): restarts.append(1)
+    monkeypatch.setattr(main, "evo", E3())
+    main._last_restart.clear()
+    main.db.save_group("w@g.us", "Mudo", enabled=1)
+    now = int(time.time())
+    for i in range(40):
+        main.db.add_message(f"w{i}", "w@g.us", "Ana", "oi", now - 3 * 3600 - i * 30)
+    main._watchdog(); main._watchdog()
+    assert len(restarts) == 1  # a segunda chamada respeita o intervalo de 3 h
