@@ -396,7 +396,7 @@ def test_tone_and_text_summary_reach_prompt_and_group(monkeypatch):
     time.sleep(0.3)
     eps = wait_done()
     assert eps[0]["status"] == "enviado"
-    assert "zoeira leve" in captured["prompt"] and '"summary"' in captured["prompt"]
+    assert "MUITO divertido" in captured["prompt"] and '"summary"' in captured["prompt"]
     kinds = [k for k, *_ in fake.sent]
     assert kinds == ["text", "audio", "text"]
     assert fake.sent[-1][2].startswith("📝 *Resumo do dia*") and "Churrasco sábado" in fake.sent[-1][2]
