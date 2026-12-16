@@ -867,10 +867,10 @@ def test_numero_sem_nome_vira_nome_conhecido_ou_membro(tmp_path):
     class Evo:
         def contact_name(self, pid): return "Ricardo C" if pid == "181110935937045" else ""
     # com nome de perfil: guarda e usa
-    m1 = ParsedMessage("a", "g", "999", "oi", 1, pid="999", push="Fulano")
-    assert sync.learn_and_resolve(db, Evo(), m1) == "Fulano" and db.get_person("999") == "Fulano"
+    m1 = ParsedMessage("a", "g", "99999999999999", "oi", 1, pid="99999999999999", push="Fulano")
+    assert sync.learn_and_resolve(db, Evo(), m1) == "Fulano" and db.get_person("99999999999999") == "Fulano"
     # sem nome, mas já conhecido
-    assert sync.learn_and_resolve(db, Evo(), ParsedMessage("b", "g", "999", "oi", 2, pid="999")) == "Fulano"
+    assert sync.learn_and_resolve(db, Evo(), ParsedMessage("b", "g", "99999999999999", "oi", 2, pid="99999999999999")) == "Fulano"
     # sem nome, a Evolution sabe
     assert sync.learn_and_resolve(db, Evo(), ParsedMessage("c", "g", "181110935937045", "x", 3, pid="181110935937045")) == "Ricardo C"
     # ninguém sabe: no roteiro vira "Membro N", nunca o número
