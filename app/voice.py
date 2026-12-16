@@ -16,7 +16,7 @@ log = logging.getLogger("voice")
 
 CHUNK_CHARS = 2200
 ONE_SHOT_CHARS = 7000  # até aqui, o episódio inteiro vai em UM pedido de voz (gasta menos cota)
-HARD_TIMEOUT = 110  # segundos: prazo final por pedido, aconteça o que acontecer dentro do SDK
+HARD_TIMEOUT = 170  # segundos: prazo final por pedido, aconteça o que acontecer dentro do SDK
 DEFAULT_STYLE = "conversa natural e descontraída entre amigos"
 
 
@@ -109,7 +109,7 @@ def _gemini_chunk_inner(s: Settings, turns: list[Turn]) -> bytes:
 
     # a voz do Gemini só existe na API v1beta
     client = genai.Client(api_key=s.gemini_api_key, http_options=types.HttpOptions(
-        api_version="v1beta", timeout=90_000, retry_options=types.HttpRetryOptions(attempts=1)
+        api_version="v1beta", timeout=150_000, retry_options=types.HttpRetryOptions(attempts=1)
     ))
     models = list(dict.fromkeys([*_good_model, s.tts_model, *_TTS_FALLBACKS]))
     last: Exception | None = None

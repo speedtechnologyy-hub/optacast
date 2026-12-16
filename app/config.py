@@ -41,6 +41,8 @@ class Settings:
     internal_url: str
     voice_speed: float
     max_words: int
+    max_words_busy: int
+    busy_messages: int
     text_summary: bool
     map_threshold: int
     top_title: str
@@ -97,6 +99,8 @@ def get_settings() -> Settings:
         internal_url=_env("INTERNAL_URL", "http://optacast:8000").rstrip("/"),
         voice_speed=float(_env("VOICE_SPEED", "1.15")),
         max_words=int(_env("MAX_WORDS", "330")),
+        max_words_busy=int(_env("MAX_WORDS_BUSY", "700")),
+        busy_messages=int(_env("BUSY_MESSAGES", "150")),
         text_summary=False,  # por grupo, no painel
         map_threshold=int(_env("MAP_THRESHOLD", "30000")),
         top_title=_env("TOP_TITLE", "Mestre da Escrita"),

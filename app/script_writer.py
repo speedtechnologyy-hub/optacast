@@ -72,7 +72,7 @@ Regras:
 - Códigos e valores: reproduza exatamente como foram escritos (ex.: "10A cada" é "dez A cada"; não corte letras nem complete). Se não entendeu o que significam, diga como estão escritos ou pule.
 - Valores com unidade: nunca corte a unidade ("10 milhões" não vira "dez"). Se a mensagem diz "10kk", diga "dez milhões".
 - Escreva para ser FALADO: números por extenso quando curtos, "10kk" vira "dez milhões", sem siglas soltas difíceis de ler (se a gíria do grupo for essencial, explique de leve ou use só uma vez), sem emojis, hashtags ou links.
-- Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas.
+- {depth_rule}
 - O fechamento só pode repetir o que realmente aconteceu. PROIBIDO inventar "clima do dia", temas ou conclusões genéricas ("solidariedade", "correria") que não estejam na transcrição. Se não houver um resumo concreto, feche só com agradecimento e despedida.
 - Equilíbrio: os dois apresentadores falam quase o mesmo tempo. Quem não está contando o assunto comenta, pergunta ou complementa com algo concreto; nenhum dos dois fica só com "Boa!". Alterne a vez de puxar cada destaque.
 - Não repita placar nem ranking depois da abertura (a não ser no resumão da semana, quando houver).
@@ -85,7 +85,7 @@ Regras:
 - Inclua também uma "Frase do dia": uma fala real e curta da transcrição que renda graça ou resuma o clima (cite quem disse). Só use se existir uma frase assim e que não seja sensível.
 - Não leia links, telefones, senhas ou dados pessoais sensíveis. Se algo for muito privado, pule.
 - NOME DO GRUPO: fale de forma curta e natural, sem emojis nem símbolos (ex.: "galera do WYD FENIX"). Nunca leia emojis.
-- Tamanho: NO MÁXIMO {words} palavras no total (episódio de uns 2 minutos). Seja enxuto: 3 destaques no máximo, cada um em poucas falas, e o "restante dos acontecimentos" em no máximo 4 itens bem curtos. Sem enrolação.
+- Tamanho: NO MÁXIMO {words} palavras no total. {size_rule}
 - "style" é uma direção curta de como falar (ex.: "animado", "curioso", "mais calmo", "rindo").
 
 PESSOAS DO GRUPO (grafia correta dos nomes, use exatamente assim): {people}
@@ -356,7 +356,21 @@ def write_script(
     memory: list[str] | None = None, weekly: dict | None = None, names: list[str] | None = None,
 ) -> Script:
     full_transcript = transcript
-    words = int(min(s.max_words, max(200, len(transcript) / 8)))
+    total = int((stats or {}).get("total") or 0)
+    busy = total >= s.busy_messages  # dia movimentado: episódio maior, cobrindo mais assuntos
+    words = int(min(s.max_words_busy if busy else s.max_words, max(200, len(transcript) / 8)))
+    if busy:
+        size_rule = ("Dia MUITO movimentado: o episódio pode ter uns 4 minutos. Cubra TODOS os assuntos relevantes do dia, "
+                     "até 7 destaques (cada um com 2 a 4 falas, contando quem fez o quê e como terminou) e o "
+                     '"restante dos acontecimentos" com até 8 itens curtos. Não deixe de fora tretas, disputas, '
+                     "mudanças de guild/clã, anúncios e momentos engraçados. Sem enrolação, mas sem pular assunto.")
+        depth_rule = ("Em dia movimentado, prefira cobrir cada assunto importante com uma ou duas falas a deixar "
+                      "assuntos de fora; mantenha a zoeira em cima do que realmente foi dito.")
+    else:
+        size_rule = ("Episódio de uns 2 minutos. Seja enxuto: 3 destaques no máximo, cada um em poucas falas, e o "
+                     '"restante dos acontecimentos" em no máximo 4 itens bem curtos. Sem enrolação.')
+        depth_rule = ("Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) "
+                      "a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas.")
     if len(transcript) > s.map_threshold:
         transcript = (
             "(Dia muito movimentado: abaixo estão NOTAS por bloco de horário, não as mensagens "
@@ -364,7 +378,7 @@ def write_script(
         )
     stats = stats or {"total": 0, "ranking": []}
     prompt = PROMPT.format(
-        a=s.host_a, b=s.host_b, podcast=s.podcast_name, words=words, transcript=transcript,
+        a=s.host_a, b=s.host_b, podcast=s.podcast_name, words=words, size_rule=size_rule, depth_rule=depth_rule, transcript=transcript,
         people=", ".join(names or []) or "(veja a transcrição)", group=strip_emoji(group_name) or "grupo", greeting=greeting_for(hour), top_title=s.top_title,
         sign_off=s.sign_off, facts=build_facts(stats, s.top_title),
         weekly_block=build_weekly(weekly), memory_block=build_memory(memory),
