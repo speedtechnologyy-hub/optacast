@@ -949,3 +949,14 @@ def test_long_ids_never_reach_the_script():
     fix_names(sc, ["Jool"], "x")
     assert "1611" not in sc[0].text and "7621" not in sc[1].text and "~" not in sc[0].text
     assert "100 reais" in sc[1].text
+
+
+def test_number_is_never_stored_as_name(tmp_path):
+    from app.db import DB
+    db = DB(tmp_path / "p.db")
+    db.set_person("161185945137369", "161185945137369")
+    assert db.get_person("161185945137369") == ""
+    db.set_person("tel:161185945137369", "554396267276")
+    assert db.get_person("tel:161185945137369") == "554396267276"
+    db.set_person("161185945137369", "Erik")
+    assert db.get_person("161185945137369") == "Erik"

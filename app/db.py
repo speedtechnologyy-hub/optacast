@@ -126,9 +126,14 @@ class DB:
     def get_person(self, pid: str) -> str:
         with self._lock:
             r = self._c.execute("SELECT name FROM people WHERE pid=?", (pid,)).fetchone()
-        return r["name"] if r else ""
+        name = r["name"] if r else ""
+        if not pid.startswith("tel:") and name.replace("+", "").replace(" ", "").isdigit():
+            return ""  # "nome" que é só número não é nome (lixo de versões antigas)
+        return name
 
     def set_person(self, pid: str, name: str) -> None:
+        if not pid.startswith("tel:") and name.replace("+", "").replace(" ", "").isdigit():
+            return
         with self._lock:
             self._c.execute(
                 "INSERT INTO people(pid,name,updated_at) VALUES(?,?,?) "
