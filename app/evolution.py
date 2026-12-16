@@ -97,6 +97,21 @@ class Evolution:
         d = r.json()
         return {"base64": d.get("base64"), "pairingCode": d.get("pairingCode")}
 
+    def contact_name(self, pid: str) -> str:
+        """Nome do perfil de alguém que a Evolution conhece (só lê). Vazio se não achar."""
+        for suffix in ("@lid", "@s.whatsapp.net"):
+            try:
+                r = self.http.post(f"/chat/findContacts/{self.instance}", json={"where": {"remoteJid": pid + suffix}})
+                if not r.is_success:
+                    continue
+                for c in (r.json() or []):
+                    name = (c.get("pushName") or "").strip()
+                    if name:
+                        return name
+            except Exception:  # noqa: BLE001
+                continue
+        return ""
+
     def restart(self) -> None:
         """Reinicia SÓ esta instância (não apaga nada, não mexe nas outras)."""
         r = self.http.post(f"/instance/restart/{self.instance}")

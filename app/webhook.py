@@ -16,6 +16,8 @@ class ParsedMessage:
     seconds: int = 0
     size: int = 0
     from_me: bool = False
+    pid: str = ""   # identificador da pessoa (número ou LID)
+    push: str = ""  # nome do perfil, quando veio
 
 
 def _text_of(message: dict) -> str | None:
@@ -77,11 +79,13 @@ def parse_event(payload: dict, owner_name: str = "Eu") -> list[ParsedMessage]:
         text = _text_of(item.get("message") or {})
         if not text:
             continue
+        part = key.get("participant") or ""
+        pid = part.split("@")[0]
+        push = "" if key.get("fromMe") else clean_sender(item.get("pushName") or "")
         if key.get("fromMe"):
-            sender = clean_sender(item.get("pushName") or "") or owner_name
+            sender = owner_name  # as minhas mensagens: nunca "Você", que soaria como se falasse com o ouvinte
         else:
-            part = key.get("participant") or ""
-            sender = clean_sender(item.get("pushName") or "") or part.split("@")[0] or "alguém"
+            sender = push or pid or "alguém"
         msg = item.get("message") or {}
         media, seconds, size = "", 0, 0
         if isinstance(msg.get("audioMessage"), dict):
@@ -98,7 +102,7 @@ def parse_event(payload: dict, owner_name: str = "Eu") -> list[ParsedMessage]:
                 sender=sender,
                 text=text,
                 ts=_ts_of(item),
-                media=media, seconds=seconds, size=size, from_me=bool(key.get("fromMe")),
+                media=media, seconds=seconds, size=size, from_me=bool(key.get("fromMe")), pid=pid, push=push,
             )
         )
     return out

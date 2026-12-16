@@ -76,6 +76,9 @@ class DB:
                     except sqlite3.OperationalError:
                         pass
             self._c.execute(
+                "CREATE TABLE IF NOT EXISTS people(pid TEXT PRIMARY KEY, name TEXT NOT NULL, updated_at INTEGER NOT NULL)"
+            )
+            self._c.execute(
                 "CREATE TABLE IF NOT EXISTS accounts(instance TEXT PRIMARY KEY, label TEXT NOT NULL, "
                 "created_at INTEGER NOT NULL)"
             )
@@ -118,6 +121,19 @@ class DB:
                 "INSERT OR IGNORE INTO messages(id,group_jid,sender,text,ts) VALUES(?,?,?,?,?)",
                 (msg_id, group_jid, sender, text, ts),
             )
+            self._c.commit()
+
+    def get_person(self, pid: str) -> str:
+        with self._lock:
+            r = self._c.execute("SELECT name FROM people WHERE pid=?", (pid,)).fetchone()
+        return r["name"] if r else ""
+
+    def set_person(self, pid: str, name: str) -> None:
+        with self._lock:
+            self._c.execute(
+                "INSERT INTO people(pid,name,updated_at) VALUES(?,?,?) "
+                "ON CONFLICT(pid) DO UPDATE SET name=excluded.name, updated_at=excluded.updated_at",
+                (pid, name, int(time.time())))
             self._c.commit()
 
     def count_message(self, msg_id: str) -> int:

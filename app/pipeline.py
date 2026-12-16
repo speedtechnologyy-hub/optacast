@@ -81,9 +81,24 @@ def compute_stats(rows, top: int = 3, tz: str = "America/Sao_Paulo") -> dict:
     return {"total": len(rows), "ranking": total.most_common(top), "awards": awards}
 
 
-def clean_rows(rows):
-    """Mensagens antigas guardadas com apelido sujo (emoji, "Felipe -") ficam limpas no roteiro."""
-    return [(clean_sender(who) or who, text, ts) for who, text, ts in rows]
+def clean_rows(rows, db=None, evo=None):
+    """Mensagens antigas guardadas com apelido sujo (emoji, "Felipe -") ficam limpas no roteiro.
+    Quem só tem número (sem nome de perfil) vira o nome conhecido ou "Membro N": o número nunca é lido."""
+    out, anon = [], {}
+    for who, text, ts in rows:
+        name = clean_sender(who) or who
+        if sync.is_id(name):
+            known = db.get_person(name) if db is not None else ""
+            if not known and evo is not None and db is not None:
+                try:
+                    known = evo.contact_name(name)
+                except Exception:  # noqa: BLE001
+                    known = ""
+                if known:
+                    db.set_person(name, known)
+            name = known or anon.setdefault(name, f"Membro {len(anon) + 1}")
+        out.append((name, text, ts))
+    return out
 
 
 def format_transcript(rows, tz: str) -> str:
@@ -137,7 +152,8 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
     start = last or end - 24 * 3600
     _set_stage(jid, "conferindo mensagens")
     sync.backfill(s, db, evo, g, start)  # recupera o que o webhook não entregou
-    rows = clean_rows(db.messages_between(jid, start, end))
+    rows = clean_rows(db.messages_between(jid, start, end), db, evo)
+    rows = [(s.owner_name if who == "Você" else who, t, ts) for who, t, ts in rows]  # minhas mensagens
     if len(rows) < s.min_messages and not force:
         log.info("%s: só %d mensagens; sem episódio.", g["name"], len(rows))
         return {"status": "poucas_mensagens", "mensagens": len(rows)}

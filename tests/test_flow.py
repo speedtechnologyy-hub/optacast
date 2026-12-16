@@ -857,3 +857,22 @@ def test_gemini_503_cai_para_modelo_reserva(monkeypatch):
     monkeypatch.setattr(script_writer.genai, "Client", C2)
     with pytest.raises(RuntimeError):
         script_writer._generate(main.S, "oi")
+
+
+def test_numero_sem_nome_vira_nome_conhecido_ou_membro(tmp_path):
+    from app import pipeline, sync
+    from app.db import DB
+    from app.webhook import ParsedMessage
+    db = DB(tmp_path / "n.db")
+    class Evo:
+        def contact_name(self, pid): return "Ricardo C" if pid == "181110935937045" else ""
+    # com nome de perfil: guarda e usa
+    m1 = ParsedMessage("a", "g", "999", "oi", 1, pid="999", push="Fulano")
+    assert sync.learn_and_resolve(db, Evo(), m1) == "Fulano" and db.get_person("999") == "Fulano"
+    # sem nome, mas já conhecido
+    assert sync.learn_and_resolve(db, Evo(), ParsedMessage("b", "g", "999", "oi", 2, pid="999")) == "Fulano"
+    # sem nome, a Evolution sabe
+    assert sync.learn_and_resolve(db, Evo(), ParsedMessage("c", "g", "181110935937045", "x", 3, pid="181110935937045")) == "Ricardo C"
+    # ninguém sabe: no roteiro vira "Membro N", nunca o número
+    rows = pipeline.clean_rows([("32315921158146", "oi", 1), ("32315921158146", "oi2", 2), ("55555555555", "e ai", 3)], db, Evo())
+    assert [r[0] for r in rows] == ["Membro 1", "Membro 1", "Membro 2"]

@@ -6,6 +6,30 @@ from .webhook import parse_event
 log = logging.getLogger("sync")
 
 
+def is_id(name: str) -> bool:
+    d = name.replace("+", "").replace(" ", "")
+    return d.isdigit() and len(d) >= 8
+
+
+def learn_and_resolve(db, evo, m) -> str:
+    """Nome para mostrar: o do perfil (e guarda), senão o já conhecido, senão o que a Evolution sabe."""
+    if m.push:
+        if m.pid:
+            db.set_person(m.pid, m.push)
+        return m.push
+    if m.pid and is_id(m.sender):
+        known = db.get_person(m.pid)
+        if not known and evo is not None:
+            try:
+                known = evo.contact_name(m.pid)
+            except Exception:  # noqa: BLE001
+                known = ""
+            if known:
+                db.set_person(m.pid, known)
+        return known or m.sender
+    return m.sender
+
+
 def backfill(s, db, evo, g: dict, since_ts: int) -> int:
     """Guarda as mensagens do grupo desde `since_ts` que ainda não estão no banco. Nunca levanta erro."""
     try:
@@ -19,7 +43,7 @@ def backfill(s, db, evo, g: dict, since_ts: int) -> int:
             continue
         if db.count_message(m.msg_id):
             continue
-        db.add_message(m.msg_id, m.group_jid, m.sender, m.text, m.ts)
+        db.add_message(m.msg_id, m.group_jid, learn_and_resolve(db, evo, m), m.text, m.ts)
         added += 1
     if added:
         log.info("%s: recuperei %d mensagens que o webhook não entregou", g.get("name"), added)

@@ -228,7 +228,7 @@ async def webhook(secret: str, request: Request, rest: str = ""):
         acct = amap[m.group_jid] or S.evolution_instance
         if inst and inst != acct:  # o mesmo grupo visto por outro número: ignora (evita duplicar)
             continue
-        db.add_message(m.msg_id, m.group_jid, m.sender, m.text, m.ts)
+        db.add_message(m.msg_id, m.group_jid, sync.learn_and_resolve(db, _evo(acct), m), m.text, m.ts)
         if media.worth_processing(S, m):
             _media_pool.submit(media.process, S, db, _evo(acct), m)
     return {"ok": True}
