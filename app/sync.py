@@ -72,7 +72,7 @@ def learn_names(db, msgs) -> int:
 def learn_from_history(s, db, evo, group_jid: str) -> int:
     """Lê o histórico recente do grupo na Evolution só para aprender nomes de quem já falou. Nunca levanta erro."""
     try:
-        recs = evo.find_messages(group_jid, 0, max_pages=10)
+        recs = evo.find_messages(group_jid, 0, max_pages=40)
     except Exception as e:  # noqa: BLE001
         log.warning("não consegui ler o histórico para aprender nomes: %s", e)
         return 0
