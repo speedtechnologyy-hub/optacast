@@ -1,6 +1,8 @@
 """Rede de segurança: busca na Evolution as mensagens que o aviso (webhook) não entregou."""
 import logging
 
+from .textutil import clean_sender
+
 from .webhook import parse_event
 
 log = logging.getLogger("sync")
@@ -21,6 +23,16 @@ def refresh_people(db, evo, group_jid: str, min_interval: int = 3 * 3600) -> int
     except Exception as e:  # noqa: BLE001
         log.warning("não consegui ler os participantes do grupo: %s", e)
         return 0
+    try:  # todos os contatos de uma vez: identificador (lid ou telefone) -> nome de perfil
+        for c in evo.all_contacts():
+            nm = clean_sender(c.get("pushName") or "")
+            rid = str(c.get("remoteJid") or c.get("id") or "")
+            if nm and rid:
+                d = rid.split("@")[0]
+                if not db.get_person(d):
+                    db.set_person(d, nm)
+    except Exception as e:  # noqa: BLE001
+        log.warning("não consegui ler os contatos: %s", e)
     n = 0
     for x in parts:
         lid = phone = ""

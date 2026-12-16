@@ -89,6 +89,8 @@ def clean_rows(rows, db=None, evo=None):
         name = clean_sender(who) or who
         if sync.is_id(name):
             known = db.get_person(name) if db is not None else ""
+            if not known and db is not None:  # nome guardado pelo telefone dessa pessoa
+                known = db.get_person(db.get_person("tel:" + name) or "-")
             if not known and evo is not None and db is not None:
                 try:
                     known = evo.contact_name(name, db.get_person("tel:" + name))
@@ -157,7 +159,15 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
     _set_stage(jid, "conferindo mensagens")
     sync.backfill(s, db, evo, g, start)  # recupera o que o webhook não entregou (e aprende quem é quem)
     rows = clean_rows(db.messages_between(jid, start, end), db, evo)
-    rows = [(s.owner_name if who == "Você" else who, t, ts) for who, t, ts in rows]  # minhas mensagens
+    owner = s.owner_name
+    if owner in ("", "Eu"):  # nome não configurado: usa o do perfil do WhatsApp; sem isso, algo neutro
+        owner = ""
+        try:
+            owner = evo.profile_name()
+        except Exception:  # noqa: BLE001
+            pass
+        owner = clean_sender(owner) or "o dono do podcast"
+    rows = [(owner if who in ("Você", "Eu") else who, t, ts) for who, t, ts in rows]  # minhas mensagens
     if len(rows) < s.min_messages and not force:
         log.info("%s: só %d mensagens; sem episódio.", g["name"], len(rows))
         return {"status": "poucas_mensagens", "mensagens": len(rows)}

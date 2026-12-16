@@ -43,5 +43,7 @@ def clean_sender(name: str) -> str:
     n = strip_emoji(name)
     n = re.sub(r"[^\w\s'’.-]", " ", n)
     n = re.sub(r"\s+", " ", n).strip(" -._~")
+    if not any(ch.isalnum() for ch in n):  # só símbolos ("~~"): não é nome
+        return ""
     # sobrenome digitado em minúscula ("Vinicius zawierucha") vira "Zawierucha"
     return " ".join(w if (not w.islower() or w in _PARTICULAS) else w[:1].upper() + w[1:] for w in n.split(" "))

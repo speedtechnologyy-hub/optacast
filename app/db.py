@@ -167,7 +167,7 @@ class DB:
         """(hora da última mensagem de OUTRA pessoa, quantas houve nas 48 h antes dela)."""
         with self._lock:
             r = self._c.execute(
-                "SELECT MAX(ts) FROM messages WHERE group_jid=? AND ignored=0 AND sender<>?",
+                "SELECT MAX(ts) FROM messages WHERE group_jid=? AND ignored=0 AND sender<>? AND sender<>'Você'",
                 (group_jid, exclude_sender)).fetchone()[0]
             if not r:
                 return 0, 0

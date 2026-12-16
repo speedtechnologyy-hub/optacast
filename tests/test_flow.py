@@ -902,3 +902,18 @@ def test_participantes_do_grupo_ligam_identificador_ao_telefone_e_ao_nome(tmp_pa
     assert sync.refresh_people(db, Evo(), "g@g.us") == 2
     rows = pipeline.clean_rows([("181110935937045", "oi", 1), ("32315921158146", "e", 2)], db, Evo())
     assert [r[0] for r in rows] == ["Ricardo C", "Yan Corleone"]
+
+
+def test_contatos_em_massa_simbolos_e_dono(tmp_path):
+    from app import pipeline, sync
+    from app.db import DB
+    from app.textutil import clean_sender
+    assert clean_sender("~~") == "" and clean_sender("~ Ana") == "Ana"
+    db = DB(tmp_path / "c.db")
+    class Evo:
+        def group_participants(self, jid): return [{"id": "181110935937045@lid", "phoneNumber": "553298706320@s.whatsapp.net"}]
+        def all_contacts(self): return [{"remoteJid": "553298706320@s.whatsapp.net", "pushName": "Jool Adm"}]
+    sync._people_at.clear()
+    sync.refresh_people(db, Evo(), "g@g.us")
+    rows = pipeline.clean_rows([("181110935937045", "oi", 1)], db, None)
+    assert rows[0][0] == "Jool Adm"  # achou pelo telefone

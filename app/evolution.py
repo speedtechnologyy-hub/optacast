@@ -145,6 +145,25 @@ class Evolution:
             b64 = b64.split(",", 1)[1]
         return base64.b64decode(b64), str(d.get("mimetype") or "")
 
+    def profile_name(self) -> str:
+        """Nome do perfil do número conectado (o seu), se a Evolution informar."""
+        try:
+            r = self.http.get("/instance/fetchInstances", params={"instanceName": self.instance})
+            r.raise_for_status()
+            data = r.json()
+            item = data[0] if isinstance(data, list) and data else {}
+            item = item.get("instance", item) if isinstance(item, dict) else {}
+            return (item.get("profileName") or "").strip()
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def all_contacts(self) -> list[dict]:
+        """Todos os contatos que a Evolution conhece (nome de perfil por identificador). Só lê."""
+        r = self.http.post(f"/chat/findContacts/{self.instance}", json={"where": {}})
+        r.raise_for_status()
+        d = r.json()
+        return [x for x in d if isinstance(x, dict)] if isinstance(d, list) else []
+
     def owner_jid(self) -> str | None:
         """Número do próprio bot (para avisos ao dono)."""
         try:
