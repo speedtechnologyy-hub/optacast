@@ -97,11 +97,20 @@ class Evolution:
         d = r.json()
         return {"base64": d.get("base64"), "pairingCode": d.get("pairingCode")}
 
-    def contact_name(self, pid: str) -> str:
+    def group_participants(self, jid: str) -> list[dict]:
+        """Participantes do grupo (liga o identificador interno ao telefone). Só lê."""
+        r = self.http.get(f"/group/participants/{self.instance}", params={"groupJid": jid})
+        r.raise_for_status()
+        d = r.json()
+        recs = d.get("participants") if isinstance(d, dict) else d
+        return [x for x in (recs or []) if isinstance(x, dict)]
+
+    def contact_name(self, pid: str, phone: str = "") -> str:
         """Nome do perfil de alguém que a Evolution conhece (só lê). Vazio se não achar."""
-        for suffix in ("@lid", "@s.whatsapp.net"):
+        ids = [pid + "@lid"] + ([phone + "@s.whatsapp.net"] if phone else []) + [pid + "@s.whatsapp.net"]
+        for rid in ids:
             try:
-                r = self.http.post(f"/chat/findContacts/{self.instance}", json={"where": {"remoteJid": pid + suffix}})
+                r = self.http.post(f"/chat/findContacts/{self.instance}", json={"where": {"remoteJid": rid}})
                 if not r.is_success:
                     continue
                 for c in (r.json() or []):

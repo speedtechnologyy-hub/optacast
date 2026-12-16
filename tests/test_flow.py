@@ -865,7 +865,7 @@ def test_numero_sem_nome_vira_nome_conhecido_ou_membro(tmp_path):
     from app.webhook import ParsedMessage
     db = DB(tmp_path / "n.db")
     class Evo:
-        def contact_name(self, pid): return "Ricardo C" if pid == "181110935937045" else ""
+        def contact_name(self, pid, phone=""): return "Ricardo C" if pid == "181110935937045" else ""
     # com nome de perfil: guarda e usa
     m1 = ParsedMessage("a", "g", "99999999999999", "oi", 1, pid="99999999999999", push="Fulano")
     assert sync.learn_and_resolve(db, Evo(), m1) == "Fulano" and db.get_person("99999999999999") == "Fulano"
@@ -887,3 +887,17 @@ def test_ultimo_recurso_telefone_final_e_depois_membro(tmp_path):
     assert sync.learn_and_resolve(db, None, m) == "181110935937045"  # sem nome ainda
     rows = pipeline.clean_rows([("181110935937045", "oi", 1), ("999999999999999", "yo", 2), ("553298706320", "e", 3)], db, None)
     assert [r[0] for r in rows] == ["número final 3320", "Membro 1", "número final 6320"]
+
+
+def test_participantes_do_grupo_ligam_identificador_ao_telefone_e_ao_nome(tmp_path):
+    from app import pipeline, sync
+    from app.db import DB
+    db = DB(tmp_path / "p.db")
+    class Evo:
+        def group_participants(self, jid):
+            return [{"id": "181110935937045@lid", "phoneNumber": "553298706320@s.whatsapp.net"},
+                    {"id": "32315921158146@lid", "phoneNumber": "553198887777@s.whatsapp.net", "name": "Yan Corleone"}]
+        def contact_name(self, pid, phone=""): return "Ricardo C" if phone == "553298706320" else ""
+    assert sync.refresh_people(db, Evo(), "g@g.us") == 2
+    rows = pipeline.clean_rows([("181110935937045", "oi", 1), ("32315921158146", "e", 2)], db, Evo())
+    assert [r[0] for r in rows] == ["Ricardo C", "Yan Corleone"]

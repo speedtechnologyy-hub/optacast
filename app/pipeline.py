@@ -91,7 +91,7 @@ def clean_rows(rows, db=None, evo=None):
             known = db.get_person(name) if db is not None else ""
             if not known and evo is not None and db is not None:
                 try:
-                    known = evo.contact_name(name)
+                    known = evo.contact_name(name, db.get_person("tel:" + name))
                 except Exception:  # noqa: BLE001
                     known = ""
                 if known:
@@ -155,7 +155,7 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
     last = db.last_sent_window_end(jid) if trigger == "auto" else None
     start = last or end - 24 * 3600
     _set_stage(jid, "conferindo mensagens")
-    sync.backfill(s, db, evo, g, start)  # recupera o que o webhook não entregou
+    sync.backfill(s, db, evo, g, start)  # recupera o que o webhook não entregou (e aprende quem é quem)
     rows = clean_rows(db.messages_between(jid, start, end), db, evo)
     rows = [(s.owner_name if who == "Você" else who, t, ts) for who, t, ts in rows]  # minhas mensagens
     if len(rows) < s.min_messages and not force:

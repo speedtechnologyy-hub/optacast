@@ -6,6 +6,33 @@ from .webhook import parse_event
 log = logging.getLogger("sync")
 
 
+def refresh_people(db, evo, group_jid: str) -> int:
+    """Lê os participantes do grupo e guarda: identificador -> telefone (e nome, se vier). Nunca levanta erro."""
+    try:
+        parts = evo.group_participants(group_jid)
+    except Exception as e:  # noqa: BLE001
+        log.warning("não consegui ler os participantes do grupo: %s", e)
+        return 0
+    n = 0
+    for x in parts:
+        lid = phone = ""
+        for v in x.values():
+            if not isinstance(v, str):
+                continue
+            if v.endswith("@lid"):
+                lid = v.split("@")[0]
+            elif v.endswith("@s.whatsapp.net"):
+                phone = v.split("@")[0]
+        name = (x.get("name") or x.get("notify") or x.get("pushName") or "").strip()
+        for key in {lid, phone} - {""}:
+            if phone:
+                db.set_person("tel:" + key, phone)
+            if name and not db.get_person(key):
+                db.set_person(key, name)
+        n += 1
+    return n
+
+
 def is_id(name: str) -> bool:
     d = name.replace("+", "").replace(" ", "")
     return d.isdigit() and len(d) >= 8
@@ -23,7 +50,7 @@ def learn_and_resolve(db, evo, m) -> str:
         known = db.get_person(m.pid)
         if not known and evo is not None:
             try:
-                known = evo.contact_name(m.pid)
+                known = evo.contact_name(m.pid, db.get_person("tel:" + m.pid))
             except Exception:  # noqa: BLE001
                 known = ""
             if known:
@@ -34,6 +61,7 @@ def learn_and_resolve(db, evo, m) -> str:
 
 def backfill(s, db, evo, g: dict, since_ts: int) -> int:
     """Guarda as mensagens do grupo desde `since_ts` que ainda não estão no banco. Nunca levanta erro."""
+    refresh_people(db, evo, g["jid"])
     try:
         recs = evo.find_messages(g["jid"], since_ts)
     except Exception as e:  # noqa: BLE001
