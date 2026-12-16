@@ -278,6 +278,13 @@ def _dist(a: str, b: str) -> int:
     return prev[-1]
 
 
+def _hide_ids(script) -> None:
+    """Rede de segurança: número de telefone/ID comprido nunca vai pro áudio ("161185945137369" -> "um membro")."""
+    for t in script:
+        t.text = re.sub(r"\d[\d ]{9,}\d|\d{10,}", "um membro", t.text)
+        t.text = re.sub(r"(?<!\w)~+(?!\w)", "um membro", t.text)
+
+
 def fix_names(script: "Script", names: list[str], transcript: str) -> "Script":
     """Garante a grafia dos nomes: palavra que NÃO existe na transcrição mas é quase igual ao nome
     de alguém do grupo (ex.: "Joel" no lugar de "Jool") volta a ser escrita como a pessoa aparece."""
@@ -286,6 +293,7 @@ def fix_names(script: "Script", names: list[str], transcript: str) -> "Script":
         for w in re.findall(r"[^\W\d_]{3,}", full):
             known.setdefault(w.lower(), w)
     vocab = {w.lower() for w in re.findall(r"[^\W\d_]+", transcript)}
+    _hide_ids(script)
     if not known:
         return script
 

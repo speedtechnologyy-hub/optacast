@@ -940,3 +940,12 @@ def test_aprende_nome_pelas_outras_mensagens_da_mesma_pessoa(tmp_path):
     assert sync.backfill(main.S, db, E(), {"jid": "9@g.us", "name": "G"}, now - 3600) == 2
     rows = db.messages_between("9@g.us", now - 3600, now + 10)
     assert {r[0] for r in rows} == {"Erik"}  # as duas ficaram com o nome certo
+
+
+def test_long_ids_never_reach_the_script():
+    from app.script_writer import Script, Turn, fix_names
+    sc = Script([Turn("Caio", "", "161185945137369 e 268594436923536 fecharam; ~~ vendeu", False),
+                 Turn("Bia", "", "76218791657482 anunciou unisus por 100 reais", False)])
+    fix_names(sc, ["Jool"], "x")
+    assert "1611" not in sc[0].text and "7621" not in sc[1].text and "~" not in sc[0].text
+    assert "100 reais" in sc[1].text
