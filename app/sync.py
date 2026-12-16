@@ -11,13 +11,15 @@ log = logging.getLogger("sync")
 _people_at: dict[str, float] = {}
 
 
-def refresh_people(db, evo, group_jid: str, min_interval: int = 3 * 3600) -> int:
+def refresh_people(db, evo, group_jid: str, min_interval: int = 3 * 3600, s=None) -> int:
     """Lê os participantes do grupo e guarda: identificador -> telefone (e nome, se vier). Nunca levanta erro.
     No máx. 1 vez a cada 3 h por grupo, para não sobrecarregar o WhatsApp (já deu rate-overlimit antes)."""
     import time as _t
     if _t.time() - _people_at.get(group_jid, 0) < min_interval:
         return 0
     _people_at[group_jid] = _t.time()
+    if s is not None:
+        learn_from_history(s, db, evo, group_jid)  # primeiro: nomes vistos nas mensagens (o mais confiável)
     try:
         parts = evo.group_participants(group_jid)
     except Exception as e:  # noqa: BLE001
@@ -53,6 +55,30 @@ def refresh_people(db, evo, group_jid: str, min_interval: int = 3 * 3600) -> int
     return n
 
 
+def learn_names(db, msgs) -> int:
+    """Guarda identificador -> nome de perfil de todas as mensagens que trazem o nome (e o telefone, se vier)."""
+    n = 0
+    for m in msgs:
+        if m.pid and m.phone:
+            db.set_person("tel:" + m.pid, m.phone)
+        if m.pid and m.push and not db.get_person(m.pid):
+            db.set_person(m.pid, m.push)
+            n += 1
+        if m.phone and m.push and not db.get_person(m.phone):
+            db.set_person(m.phone, m.push)
+    return n
+
+
+def learn_from_history(s, db, evo, group_jid: str) -> int:
+    """Lê o histórico recente do grupo na Evolution só para aprender nomes de quem já falou. Nunca levanta erro."""
+    try:
+        recs = evo.find_messages(group_jid, 0, max_pages=10)
+    except Exception as e:  # noqa: BLE001
+        log.warning("não consegui ler o histórico para aprender nomes: %s", e)
+        return 0
+    return learn_names(db, parse_event({"event": "messages.upsert", "data": recs}, s.owner_name))
+
+
 def is_id(name: str) -> bool:
     d = name.replace("+", "").replace(" ", "")
     return d.isdigit() and len(d) >= 8
@@ -81,14 +107,16 @@ def learn_and_resolve(db, evo, m) -> str:
 
 def backfill(s, db, evo, g: dict, since_ts: int) -> int:
     """Guarda as mensagens do grupo desde `since_ts` que ainda não estão no banco. Nunca levanta erro."""
-    refresh_people(db, evo, g["jid"])
+    refresh_people(db, evo, g["jid"], s=s)
     try:
         recs = evo.find_messages(g["jid"], since_ts)
     except Exception as e:  # noqa: BLE001
         log.warning("%s: não consegui buscar o histórico na Evolution: %s", g.get("name"), e)
         return 0
+    msgs = parse_event({"event": "messages.upsert", "data": recs}, s.owner_name)
+    learn_names(db, msgs)  # 1ª passada: aprende quem é quem (a mesma pessoa pode ter o nome em outra mensagem)
     added = 0
-    for m in parse_event({"event": "messages.upsert", "data": recs}, s.owner_name):
+    for m in msgs:
         if m.group_jid != g["jid"] or m.ts < since_ts:
             continue
         if db.count_message(m.msg_id):

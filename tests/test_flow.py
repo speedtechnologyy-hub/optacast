@@ -917,3 +917,26 @@ def test_contatos_em_massa_simbolos_e_dono(tmp_path):
     sync.refresh_people(db, Evo(), "g@g.us")
     rows = pipeline.clean_rows([("181110935937045", "oi", 1)], db, None)
     assert rows[0][0] == "Jool Adm"  # achou pelo telefone
+
+
+def test_aprende_nome_pelas_outras_mensagens_da_mesma_pessoa(tmp_path):
+    from app import pipeline, sync
+    from app.db import DB
+    db = DB(tmp_path / "h.db")
+    now = int(time.time())
+    def rec(i, text, push=None):
+        r = {"key": {"remoteJid": "9@g.us", "fromMe": False, "id": f"H{i}", "participant": "181110935937045@lid",
+                     "participantAlt": "553298706320@s.whatsapp.net"},
+             "message": {"conversation": text}, "messageTimestamp": now - 100 + i}
+        if push: r["pushName"] = push
+        return r
+    class E:
+        # a mensagem NOVA vem sem nome; uma antiga da mesma pessoa tem o nome de perfil
+        def find_messages(self, jid, since, max_pages=8, page_size=100): return [rec(2, "sem nome"), rec(1, "oi", "Erik")]
+        def group_participants(self, jid): return []
+        def all_contacts(self): return []
+        def contact_name(self, pid, phone=""): return ""
+    sync._people_at.clear()
+    assert sync.backfill(main.S, db, E(), {"jid": "9@g.us", "name": "G"}, now - 3600) == 2
+    rows = db.messages_between("9@g.us", now - 3600, now + 10)
+    assert {r[0] for r in rows} == {"Erik"}  # as duas ficaram com o nome certo
