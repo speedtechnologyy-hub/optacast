@@ -73,6 +73,7 @@ Regras:
 - Valores com unidade: nunca corte a unidade ("10 milhões" não vira "dez"). Se a mensagem diz "10kk", diga "dez milhões".
 - Escreva para ser FALADO: números por extenso quando curtos, "10kk" vira "dez milhões", sem siglas soltas difíceis de ler (se a gíria do grupo for essencial, explique de leve ou use só uma vez), sem emojis, hashtags ou links.
 - {depth_rule}
+- IGNORE mensagens sobre o próprio podcast/robô: avisos de que o sistema está sendo ajustado ou testado, mudança de horário do podcast, "o podcast saiu", erros ou pedidos sobre o episódio. Isso NÃO é assunto do grupo: não comente, não cite no placar de assuntos nem no restante dos acontecimentos.
 - O fechamento só pode repetir o que realmente aconteceu. PROIBIDO inventar "clima do dia", temas ou conclusões genéricas ("solidariedade", "correria") que não estejam na transcrição. Se não houver um resumo concreto, feche só com agradecimento e despedida.
 - Equilíbrio: os dois apresentadores falam quase o mesmo tempo. Quem não está contando o assunto comenta, pergunta ou complementa com algo concreto; nenhum dos dois fica só com "Boa!". Alterne a vez de puxar cada destaque.
 - Não repita placar nem ranking depois da abertura (a não ser no resumão da semana, quando houver).
