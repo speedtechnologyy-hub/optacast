@@ -799,3 +799,15 @@ def test_alerta_quando_whatsapp_para_de_receber(tmp_path):
     db.add_message("meu", "g@g.us", main.S.owner_name, "[podcast]", now - 60)  # o que EU mando não conta
     last, n = db.last_incoming("g@g.us", main.S.owner_name)
     assert now - last > 5 * 3600 and n == 40
+
+
+def test_refazer_conexao_desconecta_e_devolve_qr(monkeypatch):
+    calls = []
+    class E2(FakeEvo):
+        def logout(self): calls.append("logout")
+        def connect_qr(self): calls.append("qr"); return {"base64": "data:image/png;base64,ZZ", "pairingCode": None}
+    monkeypatch.setattr(main, "evo", E2())
+    monkeypatch.setattr(main.time, "sleep", lambda x: None)
+    client.post("/api/login", json={"password": "senhaPainel1"})
+    r = client.post("/api/connect/relink")
+    assert r.status_code == 200 and r.json()["base64"] and calls[0] == "logout" and "qr" in calls

@@ -287,7 +287,7 @@ def status(account: str | None = None):
             if last and n >= 30 and time.time() - last > 4 * 3600:
                 h = int((time.time() - last) // 3600)
                 alerts.append(f"O grupo {strip_emoji(g['name'] or g['jid'])} está há {h} h sem receber mensagens de ninguém. "
-                              "O WhatsApp pode ter parado de receber: reconecte o número na aba WhatsApp.")
+                              "O WhatsApp pode ter parado de receber: na aba WhatsApp, toque em Refazer conexão e leia o QR.")
     amap = {g["jid"]: _of(g) for g in db.list_groups()}
     eps = [e for e in db.list_episodes(limit=500)
            if not scope or amap.get(e["group_jid"], S.evolution_instance) == scope]
@@ -316,6 +316,25 @@ def connect_qr(instance: str | None = None):
         raise
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, f"Não consegui falar com a Evolution: {e}")
+
+
+@app.post("/api/connect/relink", dependencies=[Depends(require_login)])
+def connect_relink(instance: str | None = None):
+    """Refaz a conexão deste número: desconecta e já devolve um QR novo (cura a sessão que ficou 'surda')."""
+    ev = _evo(_known(instance))
+    try:
+        ev.logout()
+        qr: dict = {}
+        for _ in range(6):
+            time.sleep(1.5)
+            qr = ev.connect_qr()
+            if qr.get("base64") or qr.get("pairingCode"):
+                break
+        return qr
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(502, f"Não consegui refazer a conexão: {e}")
 
 
 def _known(instance: str | None) -> str:

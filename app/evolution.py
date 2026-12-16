@@ -97,6 +97,12 @@ class Evolution:
         d = r.json()
         return {"base64": d.get("base64"), "pairingCode": d.get("pairingCode")}
 
+    def logout(self) -> None:
+        """Desconecta SÓ este número da Evolution (depois é preciso ler o QR de novo)."""
+        r = self.http.delete(f"/instance/logout/{self.instance}")
+        if r.status_code not in (200, 400, 404):  # 400/404: já estava desconectado
+            r.raise_for_status()
+
     def media_base64(self, msg_id: str) -> tuple[bytes, str]:
         """Baixa a mídia (áudio/imagem) de uma mensagem já recebida. Devolve (bytes, mimetype)."""
         r = self.http.post(

@@ -314,7 +314,7 @@ async function wa(){
   const accts=await api("/api/accounts");
   v.innerHTML=`<h1>WhatsApp</h1><p class="sub">Os números que o podcast usa para ler e postar nos grupos. Cada grupo fica ligado a um número.</p>
   ${accts.map((a,i)=>`<div class="card" style="margin-bottom:14px" data-a="${esc(a.instance)}"><div class="row" style="border:0"><div class="grow"><div class="name">${esc(a.label)}</div><div class="muted" data-st>Verificando…</div></div>
-   <button class="btn sec sm" data-ren style="margin-right:6px">Renomear</button><button class="btn sec sm" data-qr>Gerar QR code</button>${a.default?"":'<button class="btn sec sm" data-rm style="margin-left:6px">Remover</button>'}</div><div data-box></div></div>`).join("")}
+   <button class="btn sec sm" data-ren style="margin-right:6px">Renomear</button><button class="btn sec sm" data-qr>Gerar QR code</button><button class="btn sec sm" data-relink style="margin-left:6px">Refazer conexão</button>${a.default?"":'<button class="btn sec sm" data-rm style="margin-left:6px">Remover</button>'}</div><div data-box></div></div>`).join("")}
   <div class="card"><h3 style="margin:0 0 6px">Adicionar outro número</h3>
    <p class="muted" style="margin:0 0 10px">Dê um apelido (ex.: Comercial). Vou criar o número novo na Evolution e mostrar o QR code para conectar. O número que já funciona não é alterado.</p>
    <div class="toolbar" style="margin:0"><input type="text" id="na" placeholder="Apelido do número" maxlength="40" style="flex:1;min-width:180px"><button class="btn" id="nab">Adicionar</button></div><div id="nbox"></div></div>
@@ -329,6 +329,8 @@ async function wa(){
   timer=setInterval(()=>check().catch(()=>{}),3000);
   v.querySelectorAll("[data-qr]").forEach(b=>b.onclick=async()=>{try{const r=await api("/api/connect/qr?instance="+encodeURIComponent(inst(b)),{method:"POST"});
     b.closest("[data-a]").querySelector("[data-box]").innerHTML=qrHtml(r)}catch(e){toast(e.message)}});
+  v.querySelectorAll("[data-relink]").forEach(b=>b.onclick=async()=>{if(!confirm("Refazer a conexão deste número? Ele será desconectado e você lê um QR novo no celular (WhatsApp → Aparelhos conectados). Use quando o painel diz conectado mas as mensagens não chegam."))return;
+    b.disabled=true;try{const r=await api("/api/connect/relink?instance="+encodeURIComponent(inst(b)),{method:"POST"});b.closest("[data-a]").querySelector("[data-box]").innerHTML=qrHtml(r)}catch(e){toast(e.message)}b.disabled=false});
   v.querySelectorAll("[data-ren]").forEach(b=>b.onclick=async()=>{const cur=b.closest("[data-a]").querySelector(".name").textContent;const n=prompt("Novo apelido para este número:",cur);if(!n||!n.trim())return;
     try{await api("/api/accounts/"+encodeURIComponent(inst(b)),{method:"PUT",body:{label:n.trim()}});clearInterval(timer);await loadAccts();wa()}catch(e){toast(e.message)}});
   v.querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{if(!confirm("Tirar este número do painel? (Ele continua existindo na Evolution.)"))return;
