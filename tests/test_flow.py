@@ -898,6 +898,7 @@ def test_participantes_do_grupo_ligam_identificador_ao_telefone_e_ao_nome(tmp_pa
             return [{"id": "181110935937045@lid", "phoneNumber": "553298706320@s.whatsapp.net"},
                     {"id": "32315921158146@lid", "phoneNumber": "553198887777@s.whatsapp.net", "name": "Yan Corleone"}]
         def contact_name(self, pid, phone=""): return "Ricardo C" if phone == "553298706320" else ""
+    sync._people_at.clear()
     assert sync.refresh_people(db, Evo(), "g@g.us") == 2
     rows = pipeline.clean_rows([("181110935937045", "oi", 1), ("32315921158146", "e", 2)], db, Evo())
     assert [r[0] for r in rows] == ["Ricardo C", "Yan Corleone"]

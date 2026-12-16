@@ -6,8 +6,16 @@ from .webhook import parse_event
 log = logging.getLogger("sync")
 
 
-def refresh_people(db, evo, group_jid: str) -> int:
-    """Lê os participantes do grupo e guarda: identificador -> telefone (e nome, se vier). Nunca levanta erro."""
+_people_at: dict[str, float] = {}
+
+
+def refresh_people(db, evo, group_jid: str, min_interval: int = 3 * 3600) -> int:
+    """Lê os participantes do grupo e guarda: identificador -> telefone (e nome, se vier). Nunca levanta erro.
+    No máx. 1 vez a cada 3 h por grupo, para não sobrecarregar o WhatsApp (já deu rate-overlimit antes)."""
+    import time as _t
+    if _t.time() - _people_at.get(group_jid, 0) < min_interval:
+        return 0
+    _people_at[group_jid] = _t.time()
     try:
         parts = evo.group_participants(group_jid)
     except Exception as e:  # noqa: BLE001
