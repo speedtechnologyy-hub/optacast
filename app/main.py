@@ -101,15 +101,19 @@ def _friendly(e: Exception) -> str:
 
 
 def _alert(text: str) -> None:
-    """Avisa o dono no próprio WhatsApp (ALERT_NUMBER, ou o número do bot)."""
-    try:
-        to = S.alert_number or evo.owner_jid()
-        if not to:
-            log.warning("sem destino para o alerta: %s", text)
+    """Avisa o dono no WhatsApp (ALERT_NUMBER, ou o número do próprio bot). Tenta cada número cadastrado até
+    um funcionar: se o principal estiver desconectado, o aviso sai por outro que esteja conectado."""
+    for a in _accounts():
+        try:
+            e = _evo(a["instance"])
+            to = S.alert_number or e.owner_jid()
+            if not to:
+                continue
+            e.send_text(to, text)
             return
-        evo.send_text(to, text)
-    except Exception:  # noqa: BLE001
-        log.exception("não consegui mandar o alerta")
+        except Exception:  # noqa: BLE001
+            log.warning("aviso não saiu pelo número %s; tentando outro", a["instance"])
+    log.warning("não consegui mandar o alerta por nenhum número: %s", text)
 
 
 def _auto_job(jid: str) -> None:
