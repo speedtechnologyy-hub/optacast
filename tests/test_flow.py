@@ -753,7 +753,7 @@ def test_importa_conversa_exportada(tmp_path):
     now = int(time.time())
     from datetime import datetime
     from zoneinfo import ZoneInfo
-    d = datetime.fromtimestamp(now, ZoneInfo("America/Sao_Paulo"))
+    d = datetime.fromtimestamp(now - 86400, ZoneInfo("America/Sao_Paulo"))  # ontem: não depende da hora do dia
     ds = d.strftime("%d/%m/%Y")
     txt = (f"[{ds} 10:00:00] Jool: oi galera\n"
            f"[{ds} 10:01:00] ~ Felipe: vamos\nsegunda linha\n"
@@ -767,9 +767,9 @@ def test_importa_conversa_exportada(tmp_path):
     rows = chatimport.parse(txt, "America/Sao_Paulo")
     assert [r[1] for r in rows if r[2] != "msg antiga"][:2] == ["Jool", "Felipe"]
     assert "segunda linha" in rows[1][2] and not any("Mídia" in r[2] for r in rows)
-    r = chatimport.import_into(db, "g@g.us", buf.getvalue(), "America/Sao_Paulo", 2)
+    r = chatimport.import_into(db, "g@g.us", buf.getvalue(), "America/Sao_Paulo", 3)
     assert r["importadas"] == 3
-    assert chatimport.import_into(db, "g@g.us", buf.getvalue(), "America/Sao_Paulo", 2)["importadas"] == 0
+    assert chatimport.import_into(db, "g@g.us", buf.getvalue(), "America/Sao_Paulo", 3)["importadas"] == 0
 
 
 def test_backfill_recupera_mensagens_que_o_webhook_perdeu(tmp_path):
@@ -960,3 +960,18 @@ def test_number_is_never_stored_as_name(tmp_path):
     assert db.get_person("tel:161185945137369") == "554396267276"
     db.set_person("161185945137369", "Erik")
     assert db.get_person("161185945137369") == "Erik"
+
+
+def test_nickname_wins_and_people_list(tmp_path):
+    from app.db import DB
+    from app.pipeline import clean_rows
+    db = DB(tmp_path / "n.db")
+    rows = [("-", "oi", 1), ("161185945137369", "fala", 2)]
+    assert [r[0] for r in clean_rows(rows, db)] == ["Membro 1", "Membro 2"]
+    db.set_nickname("-", "Dei de Costa")
+    db.set_nickname("161185945137369", "Erik")
+    assert [r[0] for r in clean_rows(rows, db)] == ["Dei de Costa", "Erik"]
+    db.set_person("161185945137369", "Outro Nome")  # aprendizado automático não vence o apelido manual
+    assert db.get_person("161185945137369") == "Erik"
+    db.set_nickname("-", "")
+    assert db.list_nicknames() == {"161185945137369": "Erik"}

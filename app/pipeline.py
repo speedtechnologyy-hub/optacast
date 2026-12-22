@@ -87,8 +87,10 @@ def clean_rows(rows, db=None, evo=None):
     out, anon = [], {}
     for who, text, ts in rows:
         name = clean_sender(who) or who
-        if not any(ch.isalnum() for ch in name):
-            name = "0" * 8 + str(len(anon))  # sem nome legível ("-", "~"): trata como membro sem nome
+        if not any(ch.isalnum() for ch in name):  # sem nome legível ("-", "~"): usa o apelido que você deu, se houver
+            known = db.get_person(who) if db is not None else ""
+            out.append((known or anon.setdefault(who, f"Membro {len(anon) + 1}"), text, ts))
+            continue
         if sync.is_id(name):
             known = db.get_person(name) if db is not None else ""
             if not known and db is not None:  # nome guardado pelo telefone dessa pessoa

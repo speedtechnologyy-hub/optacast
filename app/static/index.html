@@ -88,6 +88,7 @@ audio{width:100%;margin-top:8px;height:36px}
     <nav>
       <button data-p="dash" class="on">▦&nbsp; Dashboard</button>
       <button data-p="groups">👥&nbsp; Grupos</button>
+      <button data-p="people">🏷️&nbsp; Pessoas</button>
       <button data-p="history">🕘&nbsp; Histórico</button>
       <button data-p="wa">🔗&nbsp; WhatsApp</button>
     </nav>
@@ -138,7 +139,7 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go(b.dataset.p)
 
 function go(p){page=p;clearInterval(timer);
   document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.p===p));
-  ({dash:dash,groups:groups,history:history_,wa:wa})[p]();
+  ({dash:dash,groups:groups,history:history_,wa:wa,people:people})[p]();
 }
 
 /* ---------------- Dashboard ---------------- */
@@ -157,6 +158,10 @@ async function dash(){
       <div class="card stat"><small>Episódios enviados</small><b>${s.episodes_sent}</b></div>
       <div class="card stat"><small>Último episódio</small><b style="font-size:18px;margin-top:12px">${s.last_episode?fmtDate(s.last_episode):"—"}</b></div>
     </div>
+    <div class="card" style="margin-bottom:14px"><div class="name">Saúde do sistema</div>
+      ${(s.health||[]).map(h=>`<div class="row"><div class="grow muted">Última mensagem recebida · ${esc(h.group)}</div><span class="chip ${h.last_msg_min!=null&&h.last_msg_min>240?"warn":""}">${h.last_msg_min==null?"—":h.last_msg_min<60?"há "+h.last_msg_min+" min":"há "+Math.floor(h.last_msg_min/60)+" h"}</span></div>`).join("")}
+      <div class="row"><div class="grow muted">Backup do banco</div><span class="chip ${s.backup_h==null||s.backup_h>30?"warn":""}">${s.backup_h==null?"ainda não feito":s.backup_h<1?"agora há pouco":"há "+s.backup_h+" h"}</span></div>
+      <div class="row"><div class="grow muted">Aviso no seu WhatsApp (quedas e falhas)</div><span class="chip ${s.alert_set?"":"warn"}">${s.alert_set?"ligado":"usando o número do bot"}</span></div></div>
     <div class="card" style="margin-bottom:14px" id="impc"><div class="name">Importar conversa do WhatsApp</div><div class="muted">Se faltou mensagem, no grupo toque em ⋮ → Mais → Exportar conversa → <b>Sem mídia</b> e envie o .zip aqui. Repetidas são ignoradas.</div>
       <div class="row" style="border:0;gap:8px;flex-wrap:wrap"><select id="impg" class="grow"></select><label class="muted" style="display:flex;align-items:center;gap:6px">a partir de <input type="datetime-local" id="impd"></label>
       <button class="btn sec sm" id="impb">Escolher arquivo e importar</button></div><div class="muted" id="impm"></div></div>
@@ -309,6 +314,16 @@ async function history_(){
 }
 
 /* ---------------- WhatsApp ---------------- */
+async function people(){
+  const v=$("#view");
+  v.innerHTML=`<h1>Pessoas</h1><p class="sub">Quem apareceu nas últimas 72 h sem nome certo. Digite como quer que o podcast chame cada um e toque em Salvar. Deixe vazio para voltar ao automático.</p><div id="pl"><p class="muted">Carregando…</p></div>`;
+  const l=await api("/api/people");
+  $("#pl").innerHTML=l.length?l.map(p=>`<div class="card" style="margin-bottom:10px" data-pid="${esc(p.pid)}"><div class="muted">Hoje aparece como <b>${esc(p.shown)}</b>${p.tel?" · telefone "+esc(p.tel):""} · ${p.count} mensagens</div>
+    <div class="muted" style="margin:4px 0 8px">“${esc(p.example)}”</div>
+    <div class="toolbar" style="margin:0"><input type="text" value="${esc(p.nickname)}" placeholder="Nome (ex.: Dei de Costa)" maxlength="60" style="flex:1;min-width:160px"><button class="btn sm" data-sv>Salvar</button></div></div>`).join(""):'<div class="banner">Todo mundo que falou recentemente está com nome. 🎉</div>';
+  v.querySelectorAll("[data-sv]").forEach(b=>b.onclick=async()=>{const c=b.closest("[data-pid]");
+    try{await api("/api/people",{method:"POST",body:{pid:c.dataset.pid,name:c.querySelector("input").value}});toast("Salvo")}catch(e){toast(e.message)}});
+}
 async function wa(){
   const v=$("#view");
   const accts=await api("/api/accounts");

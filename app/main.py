@@ -154,6 +154,38 @@ def _sync_all(since_hours: int = 3) -> None:
 
 
 _last_restart: dict[str, float] = {}
+_down_since: dict[str, float] = {}
+_down_alerted: set[str] = set()
+
+
+def _conn_monitor() -> None:
+    """Vigia cada número do WhatsApp. Fora há 10+ min: avisa por outro número que esteja conectado; ao voltar,
+    avisa quanto tempo ficou fora. Quedas curtas (que se resolvem sozinhas) não geram aviso."""
+    now = time.time()
+    states = {}
+    for a in _accounts():
+        try:
+            states[a["instance"]] = (a["label"], _evo(a["instance"]).connection_state())
+        except Exception:  # noqa: BLE001
+            states[a["instance"]] = (a["label"], "erro")
+    for inst, (label, st) in states.items():
+        if st == "open":
+            t0 = _down_since.pop(inst, None)
+            if inst in _down_alerted:
+                _down_alerted.discard(inst)
+                mins = int((now - (t0 or now)) // 60)
+                _alert(f"✅ O WhatsApp {label} voltou a conectar (ficou fora ~{mins} min).")
+            continue
+        t0 = _down_since.setdefault(inst, now)
+        if now - t0 >= 600 and inst not in _down_alerted:
+            _down_alerted.add(inst)
+            other = next((i for i, (_, s2) in states.items() if i != inst and s2 == "open"), None)
+            if other and S.alert_number:
+                try:
+                    _evo(other).send_text(S.alert_number, f"⚠️ O WhatsApp {label} está desconectado há {int((now - t0) // 60)} min. "
+                                          "Abra o painel > WhatsApp > Refazer conexão.")
+                except Exception:  # noqa: BLE001
+                    log.exception("não consegui avisar sobre a queda")
 
 
 def _watchdog() -> None:
@@ -193,6 +225,7 @@ async def lifespan(app: FastAPI):
     sched.add_job(_tick, IntervalTrigger(minutes=1))
     sched.add_job(_sync_all, IntervalTrigger(minutes=5), max_instances=1, coalesce=True)
     sched.add_job(_watchdog, IntervalTrigger(minutes=10), max_instances=1, coalesce=True)
+    sched.add_job(_conn_monitor, IntervalTrigger(minutes=2), max_instances=1, coalesce=True)
     sched.add_job(_nightly, CronTrigger(hour=3, minute=30))
     sched.start()
     threading.Thread(target=_sync_all, args=(26,), daemon=True).start()  # ao ligar, recupera as últimas 26 h
@@ -315,11 +348,21 @@ def status(account: str | None = None):
                 h = int((time.time() - last) // 3600)
                 alerts.append(f"O grupo {strip_emoji(g['name'] or g['jid'])} está há {h} h sem receber mensagens de ninguém. "
                               "O WhatsApp pode ter parado de receber: na aba WhatsApp, toque em Refazer conexão e leia o QR.")
+    health = []
+    for g in db.list_groups():
+        if not g["enabled"] or (scope and _of(g) != scope):
+            continue
+        last, _n = db.last_incoming(g["jid"], S.owner_name)
+        health.append({"group": strip_emoji(g["name"] or g["jid"]),
+                       "last_msg_min": int((time.time() - last) // 60) if last else None})
+    bk = sorted((S.data_dir / "backups").glob("optacast-*.db")) if (S.data_dir / "backups").exists() else []
+    backup_h = int((time.time() - bk[-1].stat().st_mtime) // 3600) if bk else None
     amap = {g["jid"]: _of(g) for g in db.list_groups()}
     eps = [e for e in db.list_episodes(limit=500)
            if not scope or amap.get(e["group_jid"], S.evolution_instance) == scope]
     return {
-        "alerts": alerts, "connection": state, "accounts": accounts, "groups": groups, "min_messages": S.min_messages,
+        "alerts": alerts, "health": health, "backup_h": backup_h, "alert_set": bool(S.alert_number),
+        "connection": state, "accounts": accounts, "groups": groups, "min_messages": S.min_messages,
         "episodes_total": len(eps), "episodes_sent": sum(1 for e in eps if e["sent"]),
         "last_episode": eps[0]["created_at"] if eps else None,
     }
@@ -672,6 +715,33 @@ async def import_chat(request: Request, jid: str, days: float = 2.0, since: str 
     if not r["lidas"]:
         raise HTTPException(400, "Não achei mensagens nesse arquivo. Exporte a conversa SEM mídia e envie o .zip ou .txt.")
     return r
+
+
+@app.get("/api/people", dependencies=[Depends(require_login)])
+def people_list():
+    """Quem fala no grupo mas só aparece como "Membro N"/"número final": você pode dar o nome aqui."""
+    since = int(time.time()) - 72 * 3600
+    nick = db.list_nicknames()
+    out = []
+    for sender, n, ex in db.recent_senders(since):
+        if not (sync.is_id(sender) or not any(ch.isalnum() for ch in sender)):
+            continue
+        shown = pipeline.clean_rows([(sender, "", 0)], db, None)[0][0]
+        tel = db.get_person("tel:" + sender) or (sender if len(sender) <= 13 else "")
+        if sender in nick or shown.startswith(("Membro", "número final")):
+            out.append({"pid": sender, "shown": shown, "nickname": nick.get(sender, ""),
+                        "tel": ("…" + tel[-6:]) if tel else "", "count": n, "example": ex})
+    return out
+
+
+@app.post("/api/people", dependencies=[Depends(require_login)])
+async def people_set(request: Request):
+    d = await request.json()
+    pid = str(d.get("pid", "")).strip()
+    if not pid:
+        raise HTTPException(400, "falta o identificador")
+    db.set_nickname(pid, str(d.get("name", "")))
+    return {"ok": True}
 
 
 @app.post("/api/tts-test", dependencies=[Depends(require_login)])

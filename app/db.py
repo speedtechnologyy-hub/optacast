@@ -78,6 +78,7 @@ class DB:
             self._c.execute(
                 "CREATE TABLE IF NOT EXISTS people(pid TEXT PRIMARY KEY, name TEXT NOT NULL, updated_at INTEGER NOT NULL)"
             )
+            self._c.execute("CREATE TABLE IF NOT EXISTS nicknames(pid TEXT PRIMARY KEY, name TEXT NOT NULL)")
             self._c.execute(
                 "CREATE TABLE IF NOT EXISTS accounts(instance TEXT PRIMARY KEY, label TEXT NOT NULL, "
                 "created_at INTEGER NOT NULL)"
@@ -125,11 +126,42 @@ class DB:
 
     def get_person(self, pid: str) -> str:
         with self._lock:
+            if not pid.startswith("tel:"):  # apelido que você definiu no painel vence qualquer outro nome
+                n = self._c.execute("SELECT name FROM nicknames WHERE pid=?", (pid,)).fetchone()
+                if n:
+                    return n["name"]
             r = self._c.execute("SELECT name FROM people WHERE pid=?", (pid,)).fetchone()
         name = r["name"] if r else ""
         if not pid.startswith("tel:") and name.replace("+", "").replace(" ", "").isdigit():
             return ""  # "nome" que é só número não é nome (lixo de versões antigas)
         return name
+
+    def set_nickname(self, pid: str, name: str) -> None:
+        name = " ".join(name.split())[:60]
+        with self._lock:
+            if name:
+                self._c.execute("INSERT INTO nicknames(pid,name) VALUES(?,?) "
+                                "ON CONFLICT(pid) DO UPDATE SET name=excluded.name", (pid, name))
+            else:
+                self._c.execute("DELETE FROM nicknames WHERE pid=?", (pid,))
+            self._c.commit()
+
+    def list_nicknames(self) -> dict:
+        with self._lock:
+            return {r["pid"]: r["name"] for r in self._c.execute("SELECT pid,name FROM nicknames")}
+
+    def recent_senders(self, since_ts: int) -> list:
+        """(remetente, quantas mensagens, uma mensagem de exemplo) desde since_ts."""
+        with self._lock:
+            rows = self._c.execute(
+                "SELECT sender, COUNT(*) n, MAX(ts) t FROM messages WHERE ts>? AND ignored=0 GROUP BY sender "
+                "ORDER BY n DESC", (since_ts,)).fetchall()
+            out = []
+            for r in rows:
+                ex = self._c.execute("SELECT text FROM messages WHERE sender=? AND ts>? AND ignored=0 "
+                                     "ORDER BY LENGTH(text) DESC LIMIT 1", (r["sender"], since_ts)).fetchone()
+                out.append((r["sender"], r["n"], (ex["text"] if ex else "")[:90]))
+        return out
 
     def set_person(self, pid: str, name: str) -> None:
         if not pid.startswith("tel:") and name.replace("+", "").replace(" ", "").isdigit():
