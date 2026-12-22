@@ -11,10 +11,10 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import audio, script_writer, sync, voice
-from .config import Settings
+from .config import DEFAULT_INTRO, Settings
 from .db import DB
 from .script_writer import expand_units
-from .textutil import clean_sender
+from .textutil import clean_sender, strip_emoji
 from .evolution import Evolution
 
 log = logging.getLogger("pipeline")
@@ -39,9 +39,19 @@ def _set_stage(jid: str, text: str) -> None:
     log.info("[%s] etapa: %s", jid, text)
 
 
+def podcast_title(g: dict) -> str:
+    """Nome do podcast DESTE grupo: o que você definiu, senão "Podcast <nome do grupo>". Nunca o de outro grupo."""
+    custom = (g.get("podcast_name") or "").strip()
+    if custom:
+        return custom
+    base = strip_emoji(g.get("spoken_name") or g.get("name") or "").strip()
+    return f"Podcast {base}" if base else "Podcast do Grupo"
+
+
 def effective_settings(s: Settings, g: dict) -> Settings:
-    """Aplica as configurações do grupo por cima das padrão (campo vazio = padrão)."""
-    over = {}
+    """Configurações DESTE grupo. Nome do podcast, abertura e pronúncias nunca são herdados do .env nem de
+    outro grupo: cada grupo é um podcast independente."""
+    over = {"podcast_name": podcast_title(g), "intro_text": DEFAULT_INTRO, "pronunciations": ""}
     for field, key in (
         ("podcast_name", "podcast_name"), ("host_a", "host_a_name"), ("host_a_voice", "host_a_voice"),
         ("host_b", "host_b_name"), ("host_b_voice", "host_b_voice"), ("intro_text", "intro_text"),
@@ -49,7 +59,7 @@ def effective_settings(s: Settings, g: dict) -> Settings:
         if g.get(key):
             over[field] = g[key]
     over["tone"] = g.get("tone") or s.tone
-    over["pronunciations"] = g.get("pronunciations") or s.pronunciations
+    over["pronunciations"] = g.get("pronunciations") or ""
     over["text_summary"] = bool(g.get("text_summary"))
     return dataclasses.replace(s, **over)
 

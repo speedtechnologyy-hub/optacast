@@ -8,6 +8,15 @@ def _env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
 
+# Abertura padrão: neutra, igual para qualquer grupo (nunca vem do .env: cada grupo é um podcast próprio).
+DEFAULT_INTRO = (
+    "🎙 *A HORA MAIS AGUARDADA DO DIA CHEGOU!* 🎙\n\n✨ {podcast} ✨\n\n"
+    "🔥 O que rolou de mais importante no grupo hoje\n"
+    "💬 As melhores discussões e insights\n"
+    "📊 Resumo completo para quem perdeu alguma coisa"
+)
+
+
 @dataclass(frozen=True)
 class Settings:
     evolution_url: str
@@ -82,13 +91,7 @@ def get_settings() -> Settings:
         min_messages=int(_env("MIN_MESSAGES", "5")),
         retention_days=int(_env("RETENTION_DAYS", "7")),
         episode_retention_days=int(_env("EPISODE_RETENTION_DAYS", "14")),
-        intro_text=_env(
-            "INTRO_TEXT",
-            "🎙 *A HORA MAIS AGUARDADA DO DIA CHEGOU!* 🎙\n\n✨ {podcast} ✨\n\n"
-            "🔥 O que rolou de mais importante no grupo hoje\n"
-            "💬 As melhores discussões e insights\n"
-            "📊 Resumo completo para quem perdeu alguma coisa",
-        ).replace("\\n", "\n"),
+        intro_text=DEFAULT_INTRO,
         data_dir=Path(_env("DATA_DIR", str(base / "data"))),
         assets_dir=Path(_env("ASSETS_DIR", str(base / "assets"))),
         media_ai=_env("MEDIA_AI", "1").lower() not in ("0", "false", "nao", "não", "off"),

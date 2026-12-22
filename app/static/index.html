@@ -271,7 +271,7 @@ function openGroup(jid){
    <div class="f"><label>Como chamar o grupo no podcast</label><input type="text" id="m_sn" value="${esc(g.spoken_name)}" placeholder="${esc(g.name.replace(/[^\p{L}\p{N} ]+/gu," ").replace(/\s+/g," ").trim())}"><div class="muted" style="margin-top:4px">Ex.: galera do Fênix. Em branco, usa o nome do grupo.</div></div>
    <div class="f"><label>Pronúncia de nomes (uma por linha)</label><textarea id="m_pr" rows="3" placeholder="Jool = Djul">${esc(g.pronunciations)}</textarea><div class="muted" style="margin-top:4px">Se a voz ler um nome errado, escreva como ele deve soar. Ex.: Jool = Djul. Só muda a fala, não o texto.</div></div>
    <div class="two"><div class="f"><label>Horário do episódio</label><input type="time" id="m_time" value="${g.time}"></div>
-   <div class="f"><label>Nome do podcast</label><input type="text" id="m_pn" value="${esc(g.podcast_name)}" placeholder="${esc(df.podcast_name)}"></div></div>
+   <div class="f"><label>Nome do podcast</label><input type="text" id="m_pn" value="${esc(g.podcast_name)}" placeholder="${esc(g.default_podcast)}"></div></div>
    <div class="two"><div class="f"><label>Apresentador 1</label><input type="text" id="m_an" value="${esc(g.host_a_name)}" placeholder="${esc(df.host_a_name)}"></div>
    <div class="f"><label>Voz do apresentador 1</label><select id="m_av">${opts(g.host_a_voice,df.host_a_voice)}</select></div></div>
    <div class="two"><div class="f"><label>Apresentador 2</label><input type="text" id="m_bn" value="${esc(g.host_b_name)}" placeholder="${esc(df.host_b_name)}"></div>
@@ -314,9 +314,10 @@ async function history_(){
   const draw=async()=>{
     if([...v.querySelectorAll("audio")].some(a=>!a.paused))return;
     const eps=await api(qs("/api/episodes"));
-    const only=window._onlySent!==false;const list=eps.filter(e=>!only||e.sent||e.status==="gerando"||e.status==="erro");const hid=eps.length-list.length;
+    const only=window._onlySent!==false;const off=!!window._showOff;const list=eps.filter(e=>(off||e.group_on)&&(!only||e.sent||e.status==="gerando"||e.status==="erro"));const hid=eps.filter(e=>e.group_on).length-eps.filter(e=>e.group_on&&(!only||e.sent||e.status==="gerando"||e.status==="erro")).length;
     v.innerHTML=`<h1>Histórico${ACCTS.length>1?" · "+esc((ACCTS.find(a=>a.instance===acc)||{}).label||""):""}</h1><p class="sub">Episódios gerados. Os mais antigos são apagados automaticamente.</p>
-    <div class="toolbar"><label class="muted" style="display:flex;align-items:center;gap:8px"><span class="sw"><input type="checkbox" id="onlysent" ${only?"checked":""}><span></span></span>Mostrar só os enviados${hid?` (${hid} de teste ocultos)`:""}</label></div>
+    <div class="toolbar"><label class="muted" style="display:flex;align-items:center;gap:8px"><span class="sw"><input type="checkbox" id="onlysent" ${only?"checked":""}><span></span></span>Mostrar só os enviados${hid?` (${hid} de teste ocultos)`:""}</label>
+    <label class="muted" style="display:flex;align-items:center;gap:8px"><span class="sw"><input type="checkbox" id="showoff" ${off?"checked":""}><span></span></span>Incluir grupos desligados</label></div>
     <div class="card">${list.map(e=>{const [t,c]=EP[e.status]||[e.status,"warn"];return `<div class="ep"><div><div class="name">${esc(e.group)}</div>
       <div class="muted">${fmtDate(e.created_at)} · ${e.messages} mensagens${e.engine?" · voz "+(e.engine==="gemini"?"Gemini":"Edge"):""}${e.trigger==="auto"?" · automático":""}</div>
       ${e.error?`<div class="muted" style="color:var(--bad)">${esc(e.error)}</div>`:""}</div>
@@ -326,6 +327,7 @@ async function history_(){
       ${!e.sent&&e.status!=="gerando"?`<button class="btn danger sm" data-d="${e.id}">Apagar</button>`:""}</div>
       ${e.audio?`<audio controls preload="none" src="${e.audio}"></audio>`:""}</div>`}).join("")||'<p class="muted">Nenhum episódio ainda.</p>'}</div>`;
     const os=$("#onlysent");if(os)os.onchange=()=>{window._onlySent=os.checked;draw()};
+    const so=$("#showoff");if(so)so.onchange=()=>{window._showOff=so.checked;draw()};
     v.querySelectorAll("[data-r]").forEach(b=>b.onclick=async()=>{try{const d=await api("/api/episodes/"+b.dataset.r+"/script");
       const m=$("#modal");m.classList.remove("hidden");
       m.innerHTML=`<div class="box"><h2>Roteiro do episódio</h2>${d.turns.map(t=>`<p style="margin:8px 0"><b>${esc(t.speaker)}:</b> ${esc(t.text)}</p>`).join("")}<div style="text-align:right;margin-top:14px"><button class="btn sec" id="rclose">Fechar</button></div></div>`;

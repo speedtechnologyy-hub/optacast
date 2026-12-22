@@ -85,7 +85,7 @@ Regras:
 - Prêmios: cite no máximo 2, com bom humor, logo depois do placar ou nos destaques. Podem ser os que aparecem em DADOS ou um prêmio divertido que VOCÊ cria a partir de algo que realmente aconteceu na transcrição (ex.: "Prêmio Parceiro do Dia" para quem ajudou alguém, "Prêmio Melhor Zoeira"), sempre dizendo o motivo real. Não dê prêmio por algo vazio ou sem motivo.
 - Inclua também uma "Frase do dia": uma fala real e curta da transcrição que renda graça ou resuma o clima (cite quem disse). Só use se existir uma frase assim e que não seja sensível.
 - Não leia links, telefones, senhas ou dados pessoais sensíveis. Se algo for muito privado, pule.
-- NOME DO GRUPO: fale de forma curta e natural, sem emojis nem símbolos (ex.: "galera do WYD FENIX"). Nunca leia emojis.
+- NOME DO GRUPO: fale de forma curta e natural, sem emojis nem símbolos (ex.: "galera do <nome do grupo>"). Nunca leia emojis.
 - Tamanho: NO MÁXIMO {words} palavras no total. {size_rule}
 - "style" é uma direção curta de como falar (ex.: "animado", "curioso", "mais calmo", "rindo").
 

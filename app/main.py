@@ -366,8 +366,9 @@ def status(account: str | None = None):
     bk = sorted((S.data_dir / "backups").glob("optacast-*.db")) if (S.data_dir / "backups").exists() else []
     backup_h = int((time.time() - bk[-1].stat().st_mtime) // 3600) if bk else None
     amap = {g["jid"]: _of(g) for g in db.list_groups()}
-    eps = [e for e in db.list_episodes(limit=500)
-           if not scope or amap.get(e["group_jid"], S.evolution_instance) == scope]
+    on = {g["jid"] for g in db.list_groups() if g["enabled"]}  # números do painel só contam grupos ligados
+    eps = [e for e in db.list_episodes(limit=500) if e["group_jid"] in on
+           and (not scope or amap.get(e["group_jid"], S.evolution_instance) == scope)]
     return {
         "alerts": alerts, "health": health, "backup_h": backup_h, "alert_set": bool(S.alert_number),
         "connection": state, "accounts": accounts, "groups": groups, "min_messages": S.min_messages,
@@ -488,7 +489,8 @@ def _view(jid: str, name: str, size, g: dict | None, account: str = "") -> dict:
         "account": account or S.evolution_instance, "account_label": _label(account),
         "jid": jid, "name": name, "size": size, "enabled": bool(g.get("enabled")),
         "time": _fmt_time(g) if g else f"{S.post_hour:02d}:{S.post_minute:02d}",
-        "podcast_name": g.get("podcast_name", ""), "host_a_name": g.get("host_a_name", ""),
+        "podcast_name": g.get("podcast_name", ""), "default_podcast": pipeline.podcast_title({**g, "name": name}),
+        "host_a_name": g.get("host_a_name", ""),
         "host_a_voice": g.get("host_a_voice", ""), "host_b_name": g.get("host_b_name", ""),
         "host_b_voice": g.get("host_b_voice", ""), "intro_text": g.get("intro_text", ""),
         "running": pipeline.is_running(jid), "feed_token": g.get("feed_token", ""),
@@ -791,7 +793,8 @@ def _ep_view(e: dict) -> dict:
 def episodes(group: str | None = None, account: str | None = None):
     scope = _scope(account)
     amap = {g["jid"]: _of(g) for g in db.list_groups()}
-    return [_ep_view(e) for e in db.list_episodes(group)
+    on = {g["jid"] for g in db.list_groups() if g["enabled"]}
+    return [{**_ep_view(e), "group_on": e["group_jid"] in on} for e in db.list_episodes(group)
             if not scope or amap.get(e["group_jid"], S.evolution_instance) == scope]
 
 

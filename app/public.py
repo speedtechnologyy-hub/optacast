@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 
 from .config import Settings
 from .db import DB
+from .pipeline import podcast_title
 
 
 def _base(request: Request, s: Settings) -> str:
@@ -54,8 +55,8 @@ def make_router(db: DB, s: Settings) -> APIRouter:
         g = db.get_group(ep["group_jid"]) or {}
         date = datetime.fromtimestamp(ep["created_at"]).strftime("%d/%m/%Y")
         return PAGE.format(
-            title=html.escape(f"{g.get('podcast_name') or s.podcast_name} · {date}"),
-            podcast=html.escape(g.get("podcast_name") or s.podcast_name),
+            title=html.escape(f"{podcast_title(g)} · {date}"),
+            podcast=html.escape(podcast_title(g)),
             group=html.escape(ep["group_name"] or ""), date=date,
             src=f"/e/{html.escape(token)}/audio.mp3", fname=f"podcast-{date.replace('/', '-')}.mp3",
         )
@@ -73,7 +74,7 @@ def make_router(db: DB, s: Settings) -> APIRouter:
         if not g:
             raise HTTPException(404)
         base = _base(request, s)
-        podcast = g.get("podcast_name") or s.podcast_name
+        podcast = podcast_title(g)
         title = escape(f"{podcast} — {g['name']}")
         items = []
         for ep in db.list_episodes(g["jid"], limit=40):

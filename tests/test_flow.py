@@ -975,3 +975,21 @@ def test_nickname_wins_and_people_list(tmp_path):
     assert db.get_person("161185945137369") == "Erik"
     db.set_nickname("-", "")
     assert db.list_nicknames() == {"161185945137369": "Erik"}
+
+
+def test_groups_never_share_names_intro_or_pronunciations(tmp_path):
+    """Cada grupo é um podcast independente: nada do grupo A (nome, abertura, pronúncia) aparece no B."""
+    from app import pipeline
+    from app.config import get_settings
+    s = get_settings()
+    a = {"jid": "a@g.us", "name": "WYD FENIX 🪓", "podcast_name": "PODCAST FÊNIX", "pronunciations": "Jool=Djul",
+         "intro_text": "Fênix especial {podcast}", "spoken_name": ""}
+    b = {"jid": "b@g.us", "name": "DTunnel Oficial", "podcast_name": "", "pronunciations": "", "intro_text": "",
+         "spoken_name": ""}
+    ea, eb = pipeline.effective_settings(s, a), pipeline.effective_settings(s, b)
+    assert ea.podcast_name == "PODCAST FÊNIX" and ea.pronunciations == "Jool=Djul"
+    assert eb.podcast_name == "Podcast DTunnel Oficial" and eb.pronunciations == ""
+    blob = " ".join([eb.podcast_name, eb.intro_text, pipeline.render_intro(eb, b), eb.pronunciations]).lower()
+    assert "fênix" not in blob and "fenix" not in blob and "wyd" not in blob
+    import app.script_writer as sw
+    assert "wyd" not in sw.PROMPT.lower() and "fenix" not in sw.PROMPT.lower()
