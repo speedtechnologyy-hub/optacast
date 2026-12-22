@@ -69,12 +69,30 @@ audio{width:100%;margin-top:8px;height:36px}
 .accts button.on{background:var(--soft);color:var(--brand);border-color:var(--brand);font-weight:600}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:12px;z-index:9;font-size:14px}
 @media(max-width:800px){.accts{flex-direction:row;flex-wrap:wrap;order:2;width:100%;margin:0}.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;padding:10px;align-items:center}.logo{padding:0 8px 0 4px}nav{display:flex;gap:4px;flex-wrap:wrap;order:3;width:100%}nav button{padding:8px 10px;width:auto}nav button.on{box-shadow:none}.side-foot{margin:0 0 0 auto}main{padding:18px 14px 50px}.two{grid-template-columns:1fr}}
+.ic{width:19px;height:19px;flex:none}
+.logo i{background:linear-gradient(135deg,var(--brand),#18a06b);box-shadow:0 4px 14px rgba(24,160,107,.35)}.logo i .ic{width:21px;height:21px}
+nav button{transition:background .15s,color .15s}nav button .ic{opacity:.85}
+.card{transition:border-color .15s,box-shadow .15s}.card:hover{border-color:color-mix(in srgb,var(--brand) 30%,var(--line))}
+input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(--brand) 55%,transparent);outline-offset:1px}
+.chip{display:inline-flex;align-items:center;gap:6px}.chip:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.9}
+.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));padding:0;overflow:hidden;margin-bottom:16px}
+.strip>div{padding:14px 18px;border-left:1px solid var(--line)}.strip>div:first-child{border-left:0}
+.strip small{display:block;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:11px;margin-bottom:6px}
+.strip b{font-size:20px}
+details.tools{margin-bottom:14px}details.tools>summary{cursor:pointer;font-weight:600;padding:12px 4px;list-style:none;display:flex;align-items:center;gap:8px;color:var(--muted)}
+details.tools>summary::-webkit-details-marker{display:none}details.tools>summary:before{content:"›";font-size:20px;transition:transform .15s;display:inline-block}
+details.tools[open]>summary:before{transform:rotate(90deg)}details.tools[open]>summary{color:var(--ink)}
+.ep{display:grid;grid-template-columns:1fr auto;gap:6px 14px;padding:14px 4px;border-top:1px solid var(--line)}.ep:first-child{border-top:0}
+.ep audio{grid-column:1/-1;height:34px;margin:2px 0 0}.ep .btns{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.skel{height:14px;border-radius:7px;background:linear-gradient(90deg,var(--soft),var(--line),var(--soft));background-size:200% 100%;animation:sk 1.2s infinite}
+@keyframes sk{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.banner{border:1px solid color-mix(in srgb,currentColor 20%,transparent)}
 </style>
 </head>
 <body>
 <div id="login" class="login hidden">
   <form class="card" id="loginForm">
-    <div class="logo" style="padding:0 0 14px"><i>🎙</i><div><b>OptaCast</b><small>Podcast do grupo</small></div></div>
+    <div class="logo" style="padding:0 0 14px"><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></i><div><b>OptaCast</b><small>Podcast do grupo</small></div></div>
     <div class="f"><label>Senha do painel</label><input type="password" id="pw" autocomplete="current-password" autofocus></div>
     <div class="muted" id="loginErr" style="color:var(--bad);min-height:20px"></div>
     <button class="btn" style="width:100%;margin-top:6px">Entrar</button>
@@ -83,14 +101,14 @@ audio{width:100%;margin-top:8px;height:36px}
 
 <div id="app" class="app hidden">
   <aside>
-    <div class="logo"><i>🎙</i><div><b>OptaCast</b><small>Podcast do grupo</small></div></div>
+    <div class="logo"><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></i><div><b>OptaCast</b><small>Podcast do grupo</small></div></div>
     <div id="acctbar" class="accts hidden"></div>
     <nav>
-      <button data-p="dash" class="on">▦&nbsp; Dashboard</button>
-      <button data-p="groups">👥&nbsp; Grupos</button>
-      <button data-p="people">🏷️&nbsp; Pessoas</button>
-      <button data-p="history">🕘&nbsp; Histórico</button>
-      <button data-p="wa">🔗&nbsp; WhatsApp</button>
+      <button data-p="dash" class="on"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Dashboard</span></button>
+      <button data-p="groups"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Grupos</span></button>
+      <button data-p="people"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><span>Pessoas</span></button>
+      <button data-p="history"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Histórico</span></button>
+      <button data-p="wa"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg><span>WhatsApp</span></button>
     </nav>
     <div class="side-foot"><button class="ghost" id="theme">🌙</button><button class="ghost" id="logout">Sair</button></div>
   </aside>
@@ -152,22 +170,24 @@ async function dash(){
     ${s.accounts.filter(a=>a.state!=="open"&&(!acc||a.instance===acc)).map(a=>`<div class="banner bad">O número <b>${esc(a.label)}</b> não está conectado. Abra a aba <b>WhatsApp</b> e leia o QR code.</div>`).join("")}
     ${(s.alerts||[]).map(t=>`<div class="banner bad">${esc(t)}</div>`).join("")}
     ${!s.groups.length?`<div class="banner">Nenhum grupo ligado ainda. Vá em <b>Grupos</b> e ative o podcast em um deles.</div>`:""}
-    <div class="grid">
-      <div class="card stat"><small>WhatsApp${s.accounts.length>1?" · "+esc((s.accounts.find(a=>a.instance===acc)||{}).label||""):""}</small><b style="font-size:18px;margin-top:12px">${stateChip((s.accounts.find(a=>a.instance===acc)||s.accounts[0]).state)}</b></div>
-      <div class="card stat"><small>Grupos ativos</small><b>${s.groups.length}</b></div>
-      <div class="card stat"><small>Episódios enviados</small><b>${s.episodes_sent}</b></div>
-      <div class="card stat"><small>Último episódio</small><b style="font-size:18px;margin-top:12px">${s.last_episode?fmtDate(s.last_episode):"—"}</b></div>
+    <div class="card strip">
+      <div><small>WhatsApp${s.accounts.length>1?" · "+esc((s.accounts.find(a=>a.instance===acc)||{}).label||""):""}</small>${stateChip((s.accounts.find(a=>a.instance===acc)||s.accounts[0]).state)}</div>
+      <div><small>Grupos ativos</small><b>${s.groups.length}</b></div>
+      <div><small>Episódios enviados</small><b>${s.episodes_sent}</b></div>
+      <div><small>Último episódio</small><b>${s.last_episode?fmtDate(s.last_episode):"—"}</b></div>
     </div>
     <div class="card" style="margin-bottom:14px"><div class="name">Saúde do sistema</div>
       ${(s.health||[]).map(h=>`<div class="row"><div class="grow muted">Última mensagem recebida · ${esc(h.group)}</div><span class="chip ${h.last_msg_min!=null&&h.last_msg_min>240?"warn":""}">${h.last_msg_min==null?"—":h.last_msg_min<60?"há "+h.last_msg_min+" min":"há "+Math.floor(h.last_msg_min/60)+" h"}</span></div>`).join("")}
       <div class="row"><div class="grow muted">Backup do banco</div><span class="chip ${s.backup_h==null||s.backup_h>30?"warn":""}">${s.backup_h==null?"ainda não feito":s.backup_h<1?"agora há pouco":"há "+s.backup_h+" h"}</span></div>
       <div class="row"><div class="grow muted">Aviso no seu WhatsApp (quedas e falhas)</div><span class="chip ${s.alert_set?"":"warn"}">${s.alert_set?"ligado":"usando o número do bot"}</span></div></div>
+    <details class="tools" id="tools" ${window._toolsOpen?"open":""}><summary>Ferramentas · importar conversa, música de fundo, teste de voz</summary>
     <div class="card" style="margin-bottom:14px" id="impc"><div class="name">Importar conversa do WhatsApp</div><div class="muted">Se faltou mensagem, no grupo toque em ⋮ → Mais → Exportar conversa → <b>Sem mídia</b> e envie o .zip aqui. Repetidas são ignoradas.</div>
       <div class="row" style="border:0;gap:8px;flex-wrap:wrap"><select id="impg" class="grow"></select><label class="muted" style="display:flex;align-items:center;gap:6px">a partir de <input type="datetime-local" id="impd"></label>
       <button class="btn sec sm" id="impb">Escolher arquivo e importar</button></div><div class="muted" id="impm"></div></div>
     <div class="card" style="margin-bottom:14px" id="musc"><div class="row" style="border:0;align-items:flex-start"><div class="grow"><div class="name">Música de fundo</div><div class="muted" id="musm">Carregando…</div><audio id="musa" controls preload="none" class="hidden" style="margin-top:8px;width:100%"></audio></div>
       <input type="file" id="musf" accept="audio/*,.mp3,.wav,.m4a,.ogg" class="hidden"><button class="btn sec sm" id="musb">Enviar música</button><button class="btn danger sm hidden" id="musr" style="margin-left:6px">Voltar ao padrão</button></div></div>
     <div class="card" style="margin-bottom:14px"><div class="row" style="border:0"><div class="grow"><div class="name">Voz do Gemini</div><div class="muted" id="ttsr">${esc(window._tts||"Teste se a voz natural está funcionando.")}</div></div><button class="btn sec sm" id="ttsb">Testar voz</button></div></div>
+    </details>
     <div class="card"><h3 style="margin:0 0 6px">Grupos monitorados</h3>
     ${s.groups.map(g=>`<div class="row"><div class="grow"><div class="name">${esc(g.name)}</div>
       <div class="muted">${g.paused?"Pausado hoje":"Próximo episódio às "+g.time} · ${g.pending} mensagens guardadas${g.pending<s.min_messages?` (mínimo ${s.min_messages})`:""}</div></div>
@@ -177,6 +197,7 @@ async function dash(){
   };
   await draw().catch(()=>{});timer=setInterval(()=>draw().catch(()=>{}),8000);
 }
+document.addEventListener("toggle",e=>{if(e.target.id==="tools")window._toolsOpen=e.target.open},true);
 window._imp=window._imp||{jid:"",since:"",msg:""};
 (function(){let f=document.getElementById("impf");if(!f){f=document.createElement("input");f.type="file";f.id="impf";f.style.display="none";document.body.appendChild(f)}})();
 function impDefault(){const e=$("#impd");if(!e)return;if(!window._imp.since){const d=new Date(Date.now()-86400000);d.setMinutes(0,0,0);const z=n=>String(n).padStart(2,"0");window._imp.since=`${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`}e.value=window._imp.since;const m=$("#impm");if(m)m.textContent=window._imp.msg}
@@ -293,16 +314,18 @@ async function history_(){
   const draw=async()=>{
     if([...v.querySelectorAll("audio")].some(a=>!a.paused))return;
     const eps=await api(qs("/api/episodes"));
+    const only=window._onlySent!==false;const list=eps.filter(e=>!only||e.sent||e.status==="gerando"||e.status==="erro");const hid=eps.length-list.length;
     v.innerHTML=`<h1>Histórico${ACCTS.length>1?" · "+esc((ACCTS.find(a=>a.instance===acc)||{}).label||""):""}</h1><p class="sub">Episódios gerados. Os mais antigos são apagados automaticamente.</p>
-    <div class="card">${eps.map(e=>{const [t,c]=EP[e.status]||[e.status,"warn"];return `<div class="row" style="align-items:flex-start"><div class="grow">
-      <div class="name">${esc(e.group)}</div>
+    <div class="toolbar"><label class="muted" style="display:flex;align-items:center;gap:8px"><span class="sw"><input type="checkbox" id="onlysent" ${only?"checked":""}><span></span></span>Mostrar só os enviados${hid?` (${hid} de teste ocultos)`:""}</label></div>
+    <div class="card">${list.map(e=>{const [t,c]=EP[e.status]||[e.status,"warn"];return `<div class="ep"><div><div class="name">${esc(e.group)}</div>
       <div class="muted">${fmtDate(e.created_at)} · ${e.messages} mensagens${e.engine?" · voz "+(e.engine==="gemini"?"Gemini":"Edge"):""}${e.trigger==="auto"?" · automático":""}</div>
-      ${e.error?`<div class="muted" style="color:var(--bad)">${esc(e.error)}</div>`:""}
-      ${e.audio?`<audio controls preload="none" src="${e.audio}"></audio>`:""}</div>
-      <span class="chip ${c}">${t}${e.stage?" · "+esc(e.stage):""}</span>
+      ${e.error?`<div class="muted" style="color:var(--bad)">${esc(e.error)}</div>`:""}</div>
+      <div class="btns"><span class="chip ${c}">${t}${e.stage?" · "+esc(e.stage):""}</span>
       ${e.audio?`<button class="btn sec sm" data-r="${e.id}">Ver roteiro</button>`:""}
       ${e.share_token?`<button class="btn sec sm" data-s="${esc(e.share_token)}">Copiar link</button>`:""}
-      ${!e.sent&&e.status!=="gerando"?`<button class="btn danger sm" data-d="${e.id}">Apagar</button>`:""}</div>`}).join("")||'<p class="muted">Nenhum episódio ainda.</p>'}</div>`;
+      ${!e.sent&&e.status!=="gerando"?`<button class="btn danger sm" data-d="${e.id}">Apagar</button>`:""}</div>
+      ${e.audio?`<audio controls preload="none" src="${e.audio}"></audio>`:""}</div>`}).join("")||'<p class="muted">Nenhum episódio ainda.</p>'}</div>`;
+    const os=$("#onlysent");if(os)os.onchange=()=>{window._onlySent=os.checked;draw()};
     v.querySelectorAll("[data-r]").forEach(b=>b.onclick=async()=>{try{const d=await api("/api/episodes/"+b.dataset.r+"/script");
       const m=$("#modal");m.classList.remove("hidden");
       m.innerHTML=`<div class="box"><h2>Roteiro do episódio</h2>${d.turns.map(t=>`<p style="margin:8px 0"><b>${esc(t.speaker)}:</b> ${esc(t.text)}</p>`).join("")}<div style="text-align:right;margin-top:14px"><button class="btn sec" id="rclose">Fechar</button></div></div>`;

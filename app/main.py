@@ -92,6 +92,14 @@ def _run_background(jid: str, send: bool, trigger: str, force: bool) -> None:
         log.exception("Falha no episódio de %s", jid)
 
 
+def _friendly(e: Exception) -> str:
+    """Erro técnico -> frase que o dono entende."""
+    t = str(e).lower()
+    if any(k in t for k in ("500", "502", "503", "connect", "timeout", "timed out", "forbidden", "404")):
+        return "o WhatsApp deste número está desconectado ou fora do ar. Abra a aba WhatsApp e reconecte (QR code)."
+    return "algo deu errado ao falar com a Evolution. Tente de novo em instantes."
+
+
 def _alert(text: str) -> None:
     """Avisa o dono no próprio WhatsApp (ALERT_NUMBER, ou o número do bot)."""
     try:
@@ -505,7 +513,7 @@ def groups(refresh: bool = False, account: str | None = None):
             wa = _wa_groups(a["instance"], refresh)
         except Exception as e:  # noqa: BLE001
             who = f" ({a['label']})" if len(accts) > 1 else ""
-            errors.append(f"Não consegui listar os grupos{who}: {e}")
+            errors.append(f"Não consegui listar os grupos{who}: " + _friendly(e))
             continue
         for w in wa:
             jid = w.get("id")
@@ -756,7 +764,11 @@ def activity(account: str | None = None):
     out = []
     for g in db.list_groups():
         if g["enabled"] and (not scope or _of(g) == scope):
-            out.append({"jid": g["jid"], "name": g["name"] or g["jid"], **db.activity(g["jid"], 7, S.tz)})
+            a = db.activity(g["jid"], 7, S.tz)
+            names = pipeline.clean_rows([(r["who"], "", 0) for r in a["ranking"]], db, None)  # número vira nome/apelido
+            for r, nm in zip(a["ranking"], names):
+                r["who"] = nm[0]
+            out.append({"jid": g["jid"], "name": g["name"] or g["jid"], **a})
     return out
 
 
