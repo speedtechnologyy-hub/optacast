@@ -205,6 +205,7 @@ def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: fl
     client = genai.Client(api_key=s.gemini_api_key, http_options=types.HttpOptions(
         timeout=timeout_s * 1000, retry_options=types.HttpRetryOptions(attempts=1)))
     last: Exception | None = None
+    first_real: Exception | None = None  # o erro do modelo principal (um reserva inexistente não pode escondê-lo)
     for i, model in enumerate(dict.fromkeys(models)):
         try:
             text = client.models.generate_content(model=model, contents=prompt, config=cfg).text or ""
@@ -214,11 +215,13 @@ def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: fl
         except Exception as e:  # noqa: BLE001
             last = e
             msg = str(e).lower()
+            if first_real is None and "not_found" not in msg and "404" not in msg:
+                first_real = e
             if not any(k in msg for k in _OVERLOAD):
                 raise  # erro de verdade (chave inválida, pedido ruim): não adianta trocar de modelo
             log.warning("Gemini %s indisponível (%s); tentando o próximo", model, str(e)[:120])
             time.sleep(3)
-    raise last if last else RuntimeError("sem modelo de texto")
+    raise first_real or last or RuntimeError("sem modelo de texto")
 
 
 BLOCK_PROMPT = """Resuma este trecho de uma conversa de grupo de WhatsApp em notas para um podcast.
