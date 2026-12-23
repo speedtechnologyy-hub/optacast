@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from concurrent.futures import ThreadPoolExecutor
 
-from . import auth, chatimport, media, pipeline, public, sync
+from . import rate, auth, chatimport, media, pipeline, public, sync
 from .config import get_settings
 from .db import DB
 from .evolution import Evolution
@@ -210,15 +210,21 @@ def _watchdog() -> None:
             continue
         inst = _of(g)
         last, n = db.last_incoming(g["jid"], S.owner_name)
-        if not (last and n >= 30 and now - last > 2 * 3600):
+        silent = bool(last and n >= 30 and now - last > 2 * 3600)
+        drop, recent, base = rate.rate_drop(db.message_times(g["jid"], int(now) - 7 * 86400), S.tz, now)
+        if not (silent or drop):
             continue
         if now - _last_restart.get(inst, 0) < 3 * 3600:
             continue
         _last_restart[inst] = now
+        why = (f"ficou {int((now - last) // 3600)} h sem mensagens" if silent
+               else f"só {recent} mensagens nas últimas 2 h (o normal é ~{base})")
         try:
             _evo(inst).restart()
-            log.warning("watchdog: %s ficou %d h sem mensagens; reiniciei a instância %s",
-                        g.get("name"), int((now - last) // 3600), inst)
+            log.warning("watchdog: %s %s; reiniciei a instância %s", g.get("name"), why, inst)
+            _alert(f"⚠️ OptaCast: no grupo \"{strip_emoji(g.get('name') or '')}\" {why}. O WhatsApp pode estar "
+                   "perdendo mensagens. Reiniciei a conexão automaticamente. Se continuar, abra o painel > WhatsApp > "
+                   "Refazer conexão. As mensagens perdidas podem ser recuperadas com Exportar conversa > Importar.")
         except Exception:  # noqa: BLE001
             log.exception("watchdog: não consegui reiniciar a instância %s", inst)
 
@@ -360,6 +366,13 @@ def status(account: str | None = None):
                 h = int((time.time() - last) // 3600)
                 alerts.append(f"O grupo {strip_emoji(g['name'] or g['jid'])} está há {h} h sem receber mensagens de ninguém. "
                               "O WhatsApp pode ter parado de receber: na aba WhatsApp, toque em Refazer conexão e leia o QR.")
+    for g in db.list_groups():
+        if g["enabled"] and not (scope and _of(g) != scope):
+            drop, recent, base = rate.rate_drop(db.message_times(g["jid"], int(time.time()) - 7 * 86400), S.tz)
+            if drop:
+                alerts.append(f"O grupo {strip_emoji(g['name'] or g['jid'])} tem só {recent} mensagens nas últimas 2 h "
+                              f"(o normal é ~{base}). O WhatsApp pode estar perdendo mensagens: toque em Refazer conexão "
+                              "na aba WhatsApp. Depois, Exportar conversa > Importar recupera o que faltou.")
     health = []
     for g in db.list_groups():
         if not g["enabled"] or (scope and _of(g) != scope):

@@ -150,6 +150,11 @@ class DB:
         with self._lock:
             return {r["pid"]: r["name"] for r in self._c.execute("SELECT pid,name FROM nicknames")}
 
+    def message_times(self, group_jid: str, since_ts: int) -> list[int]:
+        with self._lock:
+            return [r["ts"] for r in self._c.execute(
+                "SELECT ts FROM messages WHERE group_jid=? AND ts>? AND ignored=0", (group_jid, since_ts))]
+
     def recent_senders(self, since_ts: int) -> list:
         """(remetente, quantas mensagens, uma mensagem de exemplo) desde since_ts."""
         with self._lock:

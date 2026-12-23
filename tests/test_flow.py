@@ -993,3 +993,25 @@ def test_groups_never_share_names_intro_or_pronunciations(tmp_path):
     assert "fênix" not in blob and "fenix" not in blob and "wyd" not in blob
     import app.script_writer as sw
     assert "wyd" not in sw.PROMPT.lower() and "fenix" not in sw.PROMPT.lower()
+
+
+def test_rate_drop_detects_deaf_session():
+    import time as _t
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from app.rate import rate_drop
+    tz = "America/Sao_Paulo"
+    z = ZoneInfo(tz)
+    now = datetime(2026, 12, 23, 16, 0, tzinfo=z).timestamp()
+    hist = []
+    for d in range(1, 7):  # 6 dias normais: 20 msgs/h entre 9h e 23h
+        day = now - d * 86400
+        base = datetime.fromtimestamp(day, z).replace(hour=9, minute=0, second=0).timestamp()
+        hist += [int(base + h * 3600 + i * 120) for h in range(14) for i in range(20)]
+    surda = hist + [int(now - 3000 + i * 400) for i in range(5)]       # só 5 msgs nas últimas 2 h
+    normal = hist + [int(now - 7000 + i * 170) for i in range(40)]      # ritmo normal
+    drop, recent, base_ = rate_drop(surda, tz, now)
+    assert drop and recent == 5 and base_ > 30
+    assert not rate_drop(normal, tz, now)[0]
+    assert not rate_drop(surda, tz, datetime(2026, 12, 23, 10, 0, tzinfo=z).timestamp())[0]  # janela fora do horário ativo
+    assert not rate_drop([int(now - i * 60) for i in range(5)], tz, now)[0]  # grupo pouco movimentado: não alarma
