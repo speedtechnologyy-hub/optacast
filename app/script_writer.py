@@ -30,6 +30,7 @@ class Script(list):
     memory: str = ""
     summary: str = ""
     warn: str = ""  # aviso que aparece no Histórico (ex.: o retoque de humor não rodou)
+    punched: bool = False  # o retoque de humor foi aplicado
 
 
 def expand_units(text: str, spell: bool = True) -> str:
@@ -532,7 +533,7 @@ def write_script(
     warn = ""
     for attempt in range(4):
         try:
-            warn = ""
+            warn, punched = "", False
             log.info("roteiro: pedindo ao Gemini (tentativa %d)", attempt + 1)
             script = _parse(_generate(s, prompt, json_mode=True,
                                       temperature=0.95 if s.tone == "zoeira" else None), s)
@@ -546,6 +547,7 @@ def write_script(
                     warn = "Retoque de humor descartado (apagou o placar)."
                 else:
                     script = funny
+                    punched = True
             log.info("roteiro: pronto (%d falas); revisando fatos", len(script))
             checked = verify_script(
                 script, full_transcript, s, facts=build_facts(stats, s.top_title),
@@ -554,6 +556,7 @@ def write_script(
             script = checked if _placar_ok(checked, stats) else script  # revisão não pode apagar o placar
             done = fix_names(script, names or [], full_transcript)
             done.warn = warn
+            done.punched = punched
             return done
         except Exception as e:  # noqa: BLE001
             last_err = e

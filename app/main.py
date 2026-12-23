@@ -854,7 +854,8 @@ def episode_script(ep_id: int):
     if not f or not f.exists():
         raise HTTPException(404, "Roteiro não disponível para este episódio")
     data = json.loads(f.read_text(encoding="utf-8"))
-    return {"turns": data.get("turns", []) if isinstance(data, dict) else data}
+    d = data if isinstance(data, dict) else {}
+    return {"turns": d.get("turns", []) if d else data, "humor": d.get("humor"), "warn": d.get("warn", "")}
 
 
 @app.post("/api/episodes/{ep_id}/send", dependencies=[Depends(require_login)])

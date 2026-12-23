@@ -347,7 +347,7 @@ async function history_(){
     const so=$("#showoff");if(so)so.onchange=()=>{window._showOff=so.checked;draw()};
     v.querySelectorAll("[data-r]").forEach(b=>b.onclick=async()=>{try{const d=await api("/api/episodes/"+b.dataset.r+"/script");
       const m=$("#modal");m.classList.remove("hidden");
-      m.innerHTML=`<div class="box"><h2>Roteiro do episódio</h2>${d.turns.map(t=>`<p style="margin:8px 0"><b>${esc(t.speaker)}:</b> ${esc(t.text)}</p>`).join("")}<div style="text-align:right;margin-top:14px"><button class="btn sec" id="rclose">Fechar</button></div></div>`;
+      m.innerHTML=`<div class="box"><h2>Roteiro do episódio</h2>${d.humor===true?'<p class="muted">😂 Retoque de humor aplicado</p>':d.humor===false?`<p class="muted">Retoque de humor não aplicado${d.warn?": "+esc(d.warn):""}</p>`:""}${d.turns.map(t=>`<p style="margin:8px 0"><b>${esc(t.speaker)}:</b> ${esc(t.text)}${t.sfx?` <span class="chip">${{rimshot:"🥁 ba-dum-tss",trombone:"🎺 trombone",socorro:"🆘 por favor me ajuda"}[t.sfx]||""}</span>`:""}</p>`).join("")}<div style="text-align:right;margin-top:14px"><button class="btn sec" id="rclose">Fechar</button></div></div>`;
       $("#rclose").onclick=()=>m.classList.add("hidden")}catch(e){toast(e.message)}});
     v.querySelectorAll("[data-ok]").forEach(b=>b.onclick=async()=>{if(!confirm("Enviar este episódio para o grupo agora?"))return;b.disabled=true;b.textContent="Enviando…";
       try{await api("/api/episodes/"+b.dataset.ok+"/send",{method:"POST"});toast("Enviado! O automático de hoje foi pulado; o próximo sai amanhã no horário de sempre")}catch(e){toast(e.message)}draw()});

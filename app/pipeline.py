@@ -206,7 +206,8 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
         (out_dir / "roteiro.json").write_text(
             json.dumps(
                 {"turns": [t.__dict__ for t in turns], "memory": getattr(turns, "memory", ""),
-                 "summary": getattr(turns, "summary", "")},
+                 "summary": getattr(turns, "summary", ""), "humor": bool(getattr(turns, "punched", False)),
+                 "warn": getattr(turns, "warn", "")},
                 ensure_ascii=False, indent=2),
             encoding="utf-8")
         _set_stage(jid, "gravando as vozes")
