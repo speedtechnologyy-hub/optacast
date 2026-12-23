@@ -227,6 +227,9 @@ def _run(s, db, evo, g, send, trigger, force) -> dict:
 
     if not send:
         return {"status": "gerado", "episodio": ep_id, "voz": engine}
+    if trigger == "auto" and g.get("review"):  # o dono quer ouvir antes: fica aguardando aprovação no painel
+        db.update_episode(ep_id, status="revisar")
+        return {"status": "revisar", "episodio": ep_id, "voz": engine}
     try:
         send_episode(s, db, evo, ep_id)
     except Exception as e:  # noqa: BLE001

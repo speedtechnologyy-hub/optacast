@@ -95,7 +95,7 @@ PESSOAS DO GRUPO (grafia correta dos nomes, use exatamente assim): {people}
 DADOS do dia (use exatamente):
 {facts}
 {weekly_block}{memory_block}{summary_block}
-EFEITOS SONOROS (campo "sfx", só no tom de comédia/zoeira; nos outros tons deixe sempre ""): use "rimshot" (bateria "ba-dum-tss") na fala que TERMINA com uma piada boa, e "trombone" (trombone triste) na fala que termina contando um fracasso ou perrengue engraçado. No máximo 4 no episódio inteiro, espaçados, e a fala com efeito deve terminar na própria piada. Nas demais falas use "".
+EFEITOS SONOROS (campo "sfx", só no tom de comédia/zoeira; nos outros tons deixe sempre ""): use "rimshot" (bateria "ba-dum-tss") na fala que TERMINA com uma piada boa, "trombone" (trombone triste) na fala que termina contando um fracasso ou perrengue engraçado, e "socorro" (clipe "por favor me ajuda") na fala que termina com alguém pedindo ajuda desesperado ou exagerando o desespero. No máximo 4 no episódio inteiro, espaçados, e a fala com efeito deve terminar na própria piada. Nas demais falas use "".
 Marque com "transition": true a PRIMEIRA fala de cada parte nova (destaques, restante, fechamento); nas demais use false.
 Ao final, escreva em "memory" 1 a 3 linhas curtas com os assuntos e piadas deste dia que valem ser lembrados nos próximos episódios (sem dados pessoais sensíveis).
 
@@ -202,7 +202,7 @@ def _parse(raw: str, s: Settings) -> Script:
             speaker = s.host_a if i % 2 == 0 else s.host_b
         turns.append(
             Turn(speaker, str(t.get("style", "")).strip(), text, t.get("transition") is True,
-                 str(t.get("sfx", "")).strip().lower() if str(t.get("sfx", "")).strip().lower() in ("rimshot", "trombone") else "")
+                 str(t.get("sfx", "")).strip().lower() if str(t.get("sfx", "")).strip().lower() in ("rimshot", "trombone", "socorro") else "")
         )
     if len(turns) < 2:
         raise ValueError("roteiro curto demais")

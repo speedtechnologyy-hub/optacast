@@ -81,7 +81,7 @@ _media_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="media")
 # ---------------------------------------------------------------- agendador
 RETRY_WAIT = 600  # segundos entre tentativas automáticas
 AUTO_ATTEMPTS = 3
-_OK = ("enviado", "poucas_mensagens", "ja_rodando", "grupo_desconhecido")
+_OK = ("enviado", "poucas_mensagens", "ja_rodando", "grupo_desconhecido", "revisar")
 
 
 def _run_background(jid: str, send: bool, trigger: str, force: bool) -> None:
@@ -124,6 +124,10 @@ def _auto_job(jid: str) -> None:
     except Exception as e:  # noqa: BLE001
         log.exception("Falha no episódio automático de %s", jid)
         res = {"status": "erro", "erro": str(e)}
+    if res.get("status") == "revisar":
+        _alert(f"🎧 OptaCast: o episódio de hoje do grupo \"{strip_emoji(name)}\" está pronto e esperando você. "
+               "Abra o painel, vá em Histórico, ouça e toque em Aprovar e enviar.")
+        return
     for _attempt in range(2, AUTO_ATTEMPTS + 1):
         if res.get("status") in _OK:
             return
@@ -387,6 +391,7 @@ def status(account: str | None = None):
     eps = [e for e in db.list_episodes(limit=500) if e["group_jid"] in on
            and (not scope or amap.get(e["group_jid"], S.evolution_instance) == scope)]
     return {
+        "review_pending": sum(1 for e in db.list_episodes(None) if e["status"] == "revisar" and not e["sent"]),
         "alerts": alerts, "health": health, "backup_h": backup_h, "alert_set": bool(S.alert_number),
         "connection": state, "accounts": accounts, "groups": groups, "min_messages": S.min_messages,
         "episodes_total": len(eps), "episodes_sent": sum(1 for e in eps if e["sent"]),
@@ -513,7 +518,7 @@ def _view(jid: str, name: str, size, g: dict | None, account: str = "") -> dict:
         "running": pipeline.is_running(jid), "feed_token": g.get("feed_token", ""),
         "skip_days": [int(x) for x in str(g.get("skip_days") or "").split(",") if x.strip().isdigit()],
         "paused_today": bool(g) and skipped_today({"skip_date": g.get("skip_date", "")}, datetime.now(ZoneInfo(S.tz))),
-        "tone": g.get("tone", ""), "text_summary": bool(g.get("text_summary")),
+        "tone": g.get("tone", ""), "text_summary": bool(g.get("text_summary")), "review": bool(g.get("review")),
         "spoken_name": g.get("spoken_name", ""), "pronunciations": g.get("pronunciations", ""),
     }
 
@@ -602,6 +607,8 @@ def _clean(body: dict) -> dict:
         out["account"] = "" if acct == S.evolution_instance else acct
     if "text_summary" in body:
         out["text_summary"] = 1 if body["text_summary"] else 0
+    if "review" in body:
+        out["review"] = 1 if body["review"] else 0
     if "pause_today" in body:
         out["skip_date"] = datetime.now(ZoneInfo(S.tz)).strftime("%Y-%m-%d") if body["pause_today"] else ""
     for k in ("host_a_voice", "host_b_voice"):
@@ -834,6 +841,78 @@ def episode_script(ep_id: int):
         raise HTTPException(404, "Roteiro não disponível para este episódio")
     data = json.loads(f.read_text(encoding="utf-8"))
     return {"turns": data.get("turns", []) if isinstance(data, dict) else data}
+
+
+@app.post("/api/episodes/{ep_id}/send", dependencies=[Depends(require_login)])
+def episode_send(ep_id: int):
+    """Aprovar e enviar um episódio que ficou esperando (ou que só foi gerado)."""
+    e = db.get_episode(ep_id)
+    if not e:
+        raise HTTPException(404)
+    if e["sent"]:
+        raise HTTPException(400, "Este episódio já foi enviado")
+    if e["status"] == "gerando":
+        raise HTTPException(400, "Ainda está sendo gerado")
+    try:
+        pipeline.send_episode(S, db, evo, ep_id)
+    except Exception as ex:  # noqa: BLE001
+        log.exception("Falha ao enviar episódio aprovado")
+        db.update_episode(ep_id, error=f"Falha ao enviar: {_friendly(ex)[:250]}")
+        raise HTTPException(400, f"Não consegui enviar: {_friendly(ex)}")
+    return {"ok": True}
+
+
+SFX_NAMES = {"rimshot": "Piada (bateria)", "trombone": "Perrengue (trombone triste)", "socorro": "Pedido de socorro"}
+
+
+def _sfx_path(name: str) -> Path:
+    if name not in SFX_NAMES:
+        raise HTTPException(404)
+    return S.data_dir / "assets" / f"sfx_{name}.mp3"
+
+
+@app.get("/api/sfx", dependencies=[Depends(require_login)])
+def sfx_list():
+    return [{"name": n, "label": lb, "custom": _sfx_path(n).exists(), "builtin": n != "socorro"}
+            for n, lb in SFX_NAMES.items()]
+
+
+@app.get("/api/sfx/{name}/audio", dependencies=[Depends(require_login)])
+def sfx_audio(name: str):
+    p = _sfx_path(name)
+    if not p.exists():
+        raise HTTPException(404)
+    return FileResponse(p, media_type="audio/mpeg")
+
+
+@app.post("/api/sfx/{name}", dependencies=[Depends(require_login)])
+async def sfx_upload(name: str, request: Request):
+    dest = _sfx_path(name)
+    data = await request.body()
+    if not data:
+        raise HTTPException(400, "Arquivo vazio")
+    if len(data) > 5 * 1024 * 1024:
+        raise HTTPException(400, "Arquivo grande demais (máximo 5 MB)")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    src, tmp = dest.with_name(f"up_{name}.tmp"), dest.with_name(f"new_{name}.mp3")
+    src.write_bytes(data)
+    try:
+        r = subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-vn", "-t", "8", "-ac", "1", "-ar", "24000",
+             "-c:a", "libmp3lame", "-b:a", "96k", str(tmp)], capture_output=True, text=True, timeout=60)
+        if r.returncode != 0 or not tmp.exists():
+            raise HTTPException(400, "Não consegui ler esse arquivo. Envie um MP3, WAV, M4A ou OGG.")
+        tmp.replace(dest)
+    finally:
+        src.unlink(missing_ok=True)
+        tmp.unlink(missing_ok=True)
+    return {"ok": True}
+
+
+@app.delete("/api/sfx/{name}", dependencies=[Depends(require_login)])
+def sfx_remove(name: str):
+    _sfx_path(name).unlink(missing_ok=True)
+    return {"ok": True}
 
 
 @app.delete("/api/episodes/{ep_id}", dependencies=[Depends(require_login)])

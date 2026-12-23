@@ -153,12 +153,15 @@ def build_episode(
     names = getattr(voice_wavs, "sfx_names", None)
     effects = {}
     for nm in {n for n in (names or []) if n}:
-        mk = jingle.SFX_MAKERS.get(nm)
-        if mk:
-            try:
-                effects[nm] = asset(f"sfx_{nm}", mk)
-            except Exception:  # noqa: BLE001  efeito é enfeite: nunca derruba o episódio
-                pass
+        def _none(_p, nm=nm):  # sem arquivo enviado e sem versão sintética: sem efeito
+            raise FileNotFoundError(nm)
+
+        try:
+            eff = asset(f"sfx_{nm}", jingle.SFX_MAKERS.get(nm, _none))
+            pk = float(np.abs(eff).max()) or 1.0
+            effects[nm] = eff * (0.85 / pk)  # arquivos enviados vêm em volumes bem diferentes: nivela
+        except Exception:  # noqa: BLE001  efeito é enfeite: nunca derruba o episódio
+            pass
     voice = _assemble_speech(voice_wavs, marks, _read(sfx) if sfx else None, names, effects)
     intro = asset("intro", jingle.make_intro)
     outro = asset("outro", jingle.make_outro)

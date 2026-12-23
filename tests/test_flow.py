@@ -1059,3 +1059,38 @@ def test_corte_informa_quais_posicoes_viraram_corte(tmp_path):
     kept: list[int] = []
     segs = audio.split_at_pauses(p, [0.01, 0.5, 0.99], tmp_path, kept=kept)  # 1ª e 3ª ficam perto demais das pontas
     assert kept == [1] and len(segs) == 2
+
+
+def test_revisao_segura_o_envio_e_aprovar_envia(monkeypatch, tmp_path):
+    client.post("/api/login", json={"password": "senhaPainel1"})
+    # automático com revisão: não envia, avisa o dono e deixa "revisar"
+    monkeypatch.setattr(main, "RETRY_WAIT", 0)
+    monkeypatch.setattr(fake, "owner_jid", lambda: "5511900@s.whatsapp.net", raising=False)
+    monkeypatch.setattr(pipeline, "run_episode", lambda *a, **k: {"status": "revisar", "episodio": 1})
+    fake.sent.clear()
+    main._auto_job(JID)
+    assert len(fake.sent) == 1 and "esperando você" in fake.sent[0][2]
+
+    # aprovar: dispara o envio do episódio guardado
+    ogg = tmp_path / "e.ogg"; ogg.write_bytes(b"x"); mp3 = tmp_path / "e.mp3"; mp3.write_bytes(b"x")
+    ep = main.db.add_episode(JID, "G", 0, int(time.time()), "auto")
+    main.db.update_episode(ep, status="revisar", ogg_path=str(ogg), mp3_path=str(mp3))
+    called = []
+    monkeypatch.setattr(pipeline, "send_episode", lambda s, db, evo, i: called.append(i))
+    assert client.post(f"/api/episodes/{ep}/send").status_code == 200 and called == [ep]
+    assert client.get("/api/status").json()["review_pending"] >= 0
+
+
+def test_sons_de_efeito_enviar_e_remover(tmp_path):
+    import subprocess
+    client.post("/api/login", json={"password": "senhaPainel1"})
+    wav = tmp_path / "t.wav"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "sine=f=440:d=1", str(wav)], check=True)
+    lst = {x["name"]: x for x in client.get("/api/sfx").json()}
+    assert set(lst) == {"rimshot", "trombone", "socorro"} and not lst["socorro"]["custom"]
+    r = client.post("/api/sfx/socorro", content=wav.read_bytes(), headers={"Content-Type": "application/octet-stream"})
+    assert r.status_code == 200
+    assert {x["name"]: x for x in client.get("/api/sfx").json()}["socorro"]["custom"]
+    assert client.get("/api/sfx/socorro/audio").status_code == 200
+    assert client.delete("/api/sfx/socorro").status_code == 200
+    assert client.post("/api/sfx/xpto", content=b"1").status_code == 404

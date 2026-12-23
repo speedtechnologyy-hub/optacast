@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 GROUP_COLUMNS = (
     "enabled", "post_hour", "post_minute", "podcast_name", "host_a_name",
     "host_a_voice", "host_b_name", "host_b_voice", "intro_text",
-    "skip_days", "skip_date", "tone", "text_summary", "account", "spoken_name", "pronunciations",
+    "skip_days", "skip_date", "tone", "text_summary", "review", "account", "spoken_name", "pronunciations",
 )
 
 
@@ -79,6 +79,10 @@ class DB:
                 "CREATE TABLE IF NOT EXISTS people(pid TEXT PRIMARY KEY, name TEXT NOT NULL, updated_at INTEGER NOT NULL)"
             )
             self._c.execute("CREATE TABLE IF NOT EXISTS nicknames(pid TEXT PRIMARY KEY, name TEXT NOT NULL)")
+            try:  # revisar antes de enviar (por grupo); só acrescenta coluna
+                self._c.execute("ALTER TABLE groups ADD COLUMN review INTEGER NOT NULL DEFAULT 0")
+            except sqlite3.OperationalError:
+                pass
             self._c.execute(
                 "CREATE TABLE IF NOT EXISTS accounts(instance TEXT PRIMARY KEY, label TEXT NOT NULL, "
                 "created_at INTEGER NOT NULL)"
