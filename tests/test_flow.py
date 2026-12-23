@@ -166,8 +166,8 @@ def test_schedule_rules():
     g = {"enabled": 1, "post_hour": 19, "post_minute": 0, "last_auto_date": ""}
     at = lambda h, m: datetime(2026, 12, 14, h, m)
     assert not schedule.is_due(g, at(18, 59))
-    assert schedule.is_due(g, at(19, 0)) and schedule.is_due(g, at(19, 59))
-    assert not schedule.is_due(g, at(20, 0))
+    assert schedule.is_due(g, at(19, 0)) and schedule.is_due(g, at(21, 59))
+    assert not schedule.is_due(g, at(22, 0))
     assert not schedule.is_due({**g, "last_auto_date": "2026-12-14"}, at(19, 5))
     assert not schedule.is_due({**g, "enabled": 0}, at(19, 5))
     assert client.post("/api/connect/qr").json()["base64"].startswith("data:image")
@@ -1152,3 +1152,11 @@ def test_zoeira_passa_pelo_retoque_de_humor(monkeypatch):
     monkeypatch.setattr(sw, "_generate", flaky)
     out = sw.write_script("[10:00] Ana: oi", zo, "G", {"total": 5, "ranking": [("Ana", 5)]})
     assert len(out) >= 2 and "Retoque de humor não rodou" in out.warn and "fora do ar" in out.warn
+
+
+def test_reinicio_no_meio_do_automatico_refaz_o_episodio_do_dia():
+    main.db.save_group(JID, last_auto_date="2026-12-23")
+    ep = main.db.add_episode(JID, "G", 0, int(time.time()), "auto")  # nasce "gerando"
+    assert main.db.fail_orphans() >= 1
+    assert (main.db.get_group(JID).get("last_auto_date") or "") == ""  # volta a dever o de hoje
+    assert main.db.get_episode(ep)["status"] == "erro"

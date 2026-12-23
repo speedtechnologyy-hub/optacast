@@ -110,12 +110,17 @@ class DB:
             self._c.commit()
 
     def fail_orphans(self) -> int:
-        """Episódios que ficaram "gerando" porque o sistema reiniciou no meio viram erro."""
+        """Episódios que ficaram "gerando" porque o sistema reiniciou no meio viram erro.
+        Se era um episódio automático, o grupo volta a ficar "devendo" o de hoje (roda de novo dentro da janela)."""
         with self._lock:
+            auto = [r[0] for r in self._c.execute(
+                "SELECT DISTINCT group_jid FROM episodes WHERE status='gerando' AND trigger='auto'").fetchall()]
             n = self._c.execute(
                 "UPDATE episodes SET status='erro', error='Interrompido: o sistema reiniciou antes de terminar. "
                 "Gere de novo.' WHERE status='gerando'"
             ).rowcount
+            for jid in auto:
+                self._c.execute("UPDATE groups SET last_auto_date='' WHERE jid=?", (jid,))
             self._c.commit()
         return n
 
