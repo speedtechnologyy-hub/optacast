@@ -862,7 +862,7 @@ def episode_send(ep_id: int):
     return {"ok": True}
 
 
-SFX_NAMES = {"rimshot": "Piada (bateria)", "trombone": "Perrengue (trombone triste)", "socorro": "Pedido de socorro"}
+SFX_NAMES = {"rimshot": "Corte seco ou resposta afiada (ba-dum-tss)", "trombone": "Pérola ou \"viajei\" (trombone triste)", "socorro": "Não conseguiu fazer algo (por favor me ajuda)"}
 
 
 def _sfx_path(name: str) -> Path:

@@ -95,7 +95,11 @@ PESSOAS DO GRUPO (grafia correta dos nomes, use exatamente assim): {people}
 DADOS do dia (use exatamente):
 {facts}
 {weekly_block}{memory_block}{summary_block}
-EFEITOS SONOROS (campo "sfx", só no tom de comédia/zoeira; nos outros tons deixe sempre ""): use "rimshot" (bateria "ba-dum-tss") na fala que TERMINA com uma piada boa, "trombone" (trombone triste) na fala que termina contando um fracasso ou perrengue engraçado, e "socorro" (clipe "por favor me ajuda") na fala que termina com alguém pedindo ajuda desesperado ou exagerando o desespero. No máximo 4 no episódio inteiro, espaçados, e a fala com efeito deve terminar na própria piada. Nas demais falas use "".
+EFEITOS SONOROS (campo "sfx", só no tom de comédia/zoeira; nos outros tons deixe sempre ""). Cada efeito tem um momento certo, e a fala marcada deve TERMINAR contando aquele momento (que realmente aconteceu na transcrição):
+- "socorro" (clipe "por favor me ajuda"): alguém não conseguiu fazer algo, travou num problema ou ficou pedindo ajuda no desespero. Entra logo depois que o apresentador conta o perrengue.
+- "trombone" (trombone triste): alguém soltou uma pérola ou escorregou e depois se corrigiu ("viajei", "tava ratiando", "nem vi", "nem me liguei", "falei besteira").
+- "rimshot" (bateria "ba-dum-tss"): alguém soltou uma palavra firme, deu um corte seco ou uma resposta afiada em outro, ou cortou o assunto do outro.
+Só use quando o momento existir de verdade; se não tiver nenhum, não use efeito. No máximo 4 no episódio, espaçados. Nas demais falas use "".
 Marque com "transition": true a PRIMEIRA fala de cada parte nova (destaques, restante, fechamento); nas demais use false.
 Ao final, escreva em "memory" 1 a 3 linhas curtas com os assuntos e piadas deste dia que valem ser lembrados nos próximos episódios (sem dados pessoais sensíveis).
 
