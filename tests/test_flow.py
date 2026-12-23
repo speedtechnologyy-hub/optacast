@@ -1015,3 +1015,47 @@ def test_rate_drop_detects_deaf_session():
     assert not rate_drop(normal, tz, now)[0]
     assert not rate_drop(surda, tz, datetime(2026, 12, 23, 10, 0, tzinfo=z).timestamp())[0]  # janela fora do horário ativo
     assert not rate_drop([int(now - i * 60) for i in range(5)], tz, now)[0]  # grupo pouco movimentado: não alarma
+
+
+def test_efeitos_de_piada(tmp_path):
+    import numpy as np
+    from app import audio, jingle, voice
+    from app.script_writer import Turn
+
+    for nome, mk in jingle.SFX_MAKERS.items():
+        x = audio._read(mk(tmp_path / f"{nome}.wav"))
+        assert 1.0 < len(x) / audio.RATE < 3.5 and 0.3 < float(np.abs(x).max()) <= 1.0
+
+    # fala sintética em 3 trechos; efeito só antes do 2º
+    segs = voice.Segments()
+    for i in range(3):
+        p = tmp_path / f"s{i}.wav"
+        import wave
+        with wave.open(str(p), "wb") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(audio.RATE)
+            w.writeframes((np.ones(audio.RATE) * 3000).astype("<i2").tobytes())
+        segs.append(p)
+    segs.sfx_before = [False] * 3
+    segs.sfx_names = ["", "rimshot", ""]
+    eff = {"rimshot": np.ones(audio.RATE, dtype="float32") * 0.5}
+    com = audio._assemble_speech(segs, [False] * 3, None, segs.sfx_names, eff)
+    sem = audio._assemble_speech(segs, [False] * 3, None)
+    assert len(com) > len(sem) + audio.RATE
+
+    # parse: só aceita efeitos conhecidos
+    t = Turn("Caio", "", "oi", False, "rimshot")
+    assert t.sfx == "rimshot" and Turn("Bia", "", "oi").sfx == ""
+
+
+def test_corte_informa_quais_posicoes_viraram_corte(tmp_path):
+    import numpy as np, wave
+    from app import audio
+    r = audio.RATE
+    x = np.concatenate([np.ones(r * 5) * 0.3, np.zeros(r // 2), np.ones(r * 5) * 0.3]).astype("float32")
+    p = tmp_path / "a.wav"
+    with wave.open(str(p), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(r)
+        w.writeframes((x * 32767).astype("<i2").tobytes())
+    kept: list[int] = []
+    segs = audio.split_at_pauses(p, [0.01, 0.5, 0.99], tmp_path, kept=kept)  # 1ª e 3ª ficam perto demais das pontas
+    assert kept == [1] and len(segs) == 2

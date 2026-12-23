@@ -27,6 +27,7 @@ class Segments(list):
     """Lista de wavs em ordem; `sfx_before[i]` diz se toca o efeito de transição antes do trecho i."""
 
     sfx_before: list[bool]
+    sfx_names: list[str]  # efeito de piada antes do trecho i ("" = nenhum)
 
 
 def _chunks(turns: list[Turn]) -> list[list[Turn]]:
@@ -151,6 +152,7 @@ def _gemini_blocked(err: Exception | None) -> bool:
 def _with_gemini(s: Settings, turns: list[Turn], work: Path) -> Segments:
     wavs = Segments()
     wavs.sfx_before = []
+    wavs.sfx_names = []
     total = sum(len(t.text) for t in turns)
     parts = [turns] if total <= ONE_SHOT_CHARS else _chunks(turns)
     for i, chunk in enumerate(parts):
@@ -164,18 +166,23 @@ def _with_gemini(s: Settings, turns: list[Turn], work: Path) -> Segments:
                 src = work / f"g{i}.raw"
                 src.write_bytes(raw)
                 wav = to_wav(src, work / f"g{i}.wav")
-                if len(parts) == 1:  # episódio inteiro: corta nas pausas onde entram os efeitos
-                    cuts, acc = [], 0
+                if len(parts) == 1:  # episódio inteiro: corta nas pausas onde entram os efeitos de piada
+                    cuts, names, acc = [], [], 0
                     for t in turns:
-                        if t.transition and acc > 0:
-                            cuts.append(acc / max(1, total))
                         acc += len(t.text)
-                    segs = split_at_pauses(wav, cuts, work)
+                        if t.sfx and acc < total:  # o efeito toca DEPOIS desta fala
+                            cuts.append(acc / max(1, total))
+                            names.append(t.sfx)
+                    kept: list[int] = []
+                    segs = split_at_pauses(wav, cuts, work, kept=kept)
                     wavs.extend(segs)
-                    wavs.sfx_before = [False] + [True] * (len(segs) - 1)
+                    wavs.sfx_before = [False] * len(segs)
+                    wavs.sfx_names = [""] + [names[k] for k in kept][: len(segs) - 1]
+                    wavs.sfx_names += [""] * (len(segs) - len(wavs.sfx_names))
                 else:
                     wavs.append(wav)
-                    wavs.sfx_before.append(bool(chunk[0].transition) and i > 0)
+                    wavs.sfx_before.append(False)
+                    wavs.sfx_names.append("")
                 last = None
                 break
             except Exception as e:  # noqa: BLE001
@@ -190,11 +197,13 @@ def _with_gemini(s: Settings, turns: list[Turn], work: Path) -> Segments:
 def _with_edge(s: Settings, turns: list[Turn], work: Path) -> Segments:
     wavs = Segments()
     wavs.sfx_before = []
+    wavs.sfx_names = []
     for i, t in enumerate(turns):
         mp3 = work / f"e{i}.mp3"
         _edge_turn(s, t, mp3)
         wavs.append(to_wav(mp3, work / f"e{i}.wav"))
-        wavs.sfx_before.append(bool(t.transition) and i > 0)
+        wavs.sfx_before.append(False)
+        wavs.sfx_names.append(turns[i - 1].sfx if i else "")
     return wavs
 
 
@@ -230,6 +239,7 @@ def _speed_up(s: Settings, wavs: Segments, work: Path) -> Segments:
         return wavs
     out = Segments()
     out.sfx_before = wavs.sfx_before
+    out.sfx_names = getattr(wavs, "sfx_names", [""] * len(wavs))
     for i, w in enumerate(wavs):
         dst = work / f"fast{i}.wav"
         subprocess.run(

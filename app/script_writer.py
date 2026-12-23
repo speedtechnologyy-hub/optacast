@@ -21,6 +21,7 @@ class Turn:
     style: str
     text: str
     transition: bool = False  # começa um assunto novo: toca um efeito sonoro antes
+    sfx: str = ""  # efeito de piada que toca DEPOIS desta fala: "rimshot" ou "trombone"
 
 
 class Script(list):
@@ -94,11 +95,12 @@ PESSOAS DO GRUPO (grafia correta dos nomes, use exatamente assim): {people}
 DADOS do dia (use exatamente):
 {facts}
 {weekly_block}{memory_block}{summary_block}
+EFEITOS SONOROS (campo "sfx", só no tom de comédia/zoeira; nos outros tons deixe sempre ""): use "rimshot" (bateria "ba-dum-tss") na fala que TERMINA com uma piada boa, e "trombone" (trombone triste) na fala que termina contando um fracasso ou perrengue engraçado. No máximo 4 no episódio inteiro, espaçados, e a fala com efeito deve terminar na própria piada. Nas demais falas use "".
 Marque com "transition": true a PRIMEIRA fala de cada parte nova (destaques, restante, fechamento); nas demais use false.
 Ao final, escreva em "memory" 1 a 3 linhas curtas com os assuntos e piadas deste dia que valem ser lembrados nos próximos episódios (sem dados pessoais sensíveis).
 
 Responda SOMENTE com JSON neste formato:
-{{"turns":[{{"speaker":"{a}","style":"animado","transition":false,"text":"..."}},{{"speaker":"{b}","style":"curioso","transition":false,"text":"..."}}],"memory":"..."{summary_schema}}}
+{{"turns":[{{"speaker":"{a}","style":"animado","transition":false,"sfx":"","text":"..."}},{{"speaker":"{b}","style":"curioso","transition":false,"sfx":"rimshot","text":"..."}}],"memory":"..."{summary_schema}}}
 
 Transcrição do dia (hora, quem falou: mensagem):
 {transcript}
@@ -199,7 +201,8 @@ def _parse(raw: str, s: Settings) -> Script:
         if speaker is None:  # nome estranho: alterna
             speaker = s.host_a if i % 2 == 0 else s.host_b
         turns.append(
-            Turn(speaker, str(t.get("style", "")).strip(), text, t.get("transition") is True)
+            Turn(speaker, str(t.get("style", "")).strip(), text, t.get("transition") is True,
+                 str(t.get("sfx", "")).strip().lower() if str(t.get("sfx", "")).strip().lower() in ("rimshot", "trombone") else "")
         )
     if len(turns) < 2:
         raise ValueError("roteiro curto demais")
@@ -348,7 +351,7 @@ Revise cada fala do roteiro:
 3. Gírias, termos do jogo, códigos e valores ficam como foram escritos (não expanda, não "traduza", não corte letras: "10A" continua "10A").
 3b. Remova DETALHES FACTUAIS pequenos inventados (roupas, objetos, cenas, acontecimentos) que não estão na transcrição. Mas NÃO corte a graça: comparações absurdas, exageros de opinião e provocações dos apresentadores ficam, desde que não digam que algo novo aconteceu.
 4. Mantenha o tom, o humor e as reações dos apresentadores. Opiniões e brincadeiras dos apresentadores são permitidas, desde que não afirmem fatos novos.
-5. Mantenha a estrutura: os mesmos campos speaker, style, transition, o "memory"{summary_note}. Se uma fala só tinha invenção, troque por algo curto e verdadeiro ou remova.
+5. Mantenha a estrutura: os mesmos campos speaker, style, transition, sfx, o "memory"{summary_note}. Se uma fala só tinha invenção, troque por algo curto e verdadeiro ou remova.
 Devolva SOMENTE o JSON completo e corrigido, no mesmo formato.
 
 GRUPO (nome para falar): {group}
@@ -370,7 +373,8 @@ def verify_script(script: Script, transcript: str, s: Settings, facts: str = "",
     """Segunda passada: corta o que o roteiro inventou. Se algo falhar, fica o roteiro original."""
     payload = {
         "turns": [
-            {"speaker": t.speaker, "style": t.style, "transition": t.transition, "text": t.text} for t in script
+            {"speaker": t.speaker, "style": t.style, "transition": t.transition, "sfx": t.sfx, "text": t.text}
+            for t in script
         ],
         "memory": script.memory,
     }

@@ -40,7 +40,8 @@ def find_asset(assets_dir, stem: str) -> Path | None:
     return None
 
 
-def split_at_pauses(wav: Path, fractions: list[float], work: Path, window: float = 1.4) -> list[Path]:
+def split_at_pauses(wav: Path, fractions: list[float], work: Path, window: float = 1.4,
+                    kept: "list[int] | None" = None) -> list[Path]:
     """Divide uma fala longa em trechos, cortando na pausa mais próxima de cada posição estimada.
 
     `fractions` são posições (0 a 1) do começo de cada trecho novo. Devolve len(fractions)+1 arquivos.
@@ -53,7 +54,7 @@ def split_at_pauses(wav: Path, fractions: list[float], work: Path, window: float
     k = max(1, int(RATE * 0.05))
     env = np.convolve(np.abs(x), np.ones(k) / k, mode="same")
     cuts: list[int] = []
-    for f in fractions:
+    for fi, f in enumerate(fractions):
         c, w = int(f * n), int(window * RATE)
         lo, hi = max(0, c - w), min(n, c + w)
         if hi - lo < k * 4:
@@ -61,6 +62,8 @@ def split_at_pauses(wav: Path, fractions: list[float], work: Path, window: float
         pos = lo + int(np.argmin(env[lo:hi]))
         if (not cuts or pos - cuts[-1] > 2 * RATE) and pos > 2 * RATE and n - pos > 2 * RATE:
             cuts.append(pos)
+            if kept is not None:
+                kept.append(fi)  # qual das posições pedidas virou corte de verdade
     if not cuts:
         return [wav]
     out: list[Path] = []
@@ -77,15 +80,18 @@ def split_at_pauses(wav: Path, fractions: list[float], work: Path, window: float
     return out
 
 
-def _assemble_speech(wavs, marks, sfx):
-    """Junta os trechos de fala; antes de um assunto novo entra o efeito sonoro."""
+def _assemble_speech(wavs, marks, sfx, names=None, effects=None):
+    """Junta os trechos de fala; entre trechos pode entrar um efeito (`names[i]` = efeito antes do trecho i)."""
     import numpy as np
 
     gap = np.zeros(int(RATE * 0.2), dtype="float32")
     out: list = []
     for i, w in enumerate(wavs):
         if i:
-            if marks[i] and sfx is not None:
+            eff = effects.get(names[i]) if (names and effects and i < len(names) and names[i]) else None
+            if eff is not None:  # efeito de piada: um respiro, o efeito, e a fala seguinte
+                out += [np.zeros(int(RATE * 0.18), dtype="float32"), eff, np.zeros(int(RATE * 0.12), dtype="float32")]
+            elif marks[i] and sfx is not None:
                 out += [np.zeros(int(RATE * 0.12), dtype="float32"), sfx,
                         np.zeros(int(RATE * 0.05), dtype="float32")]
             else:
@@ -144,7 +150,16 @@ def build_episode(
     # sem "bip" de transição: soava por cima da fala. O corte entre trechos agora é só uma pausa curta.
     marks = [False] * len(voice_wavs)
     sfx = None
-    voice = _assemble_speech(voice_wavs, marks, _read(sfx) if sfx else None)
+    names = getattr(voice_wavs, "sfx_names", None)
+    effects = {}
+    for nm in {n for n in (names or []) if n}:
+        mk = jingle.SFX_MAKERS.get(nm)
+        if mk:
+            try:
+                effects[nm] = asset(f"sfx_{nm}", mk)
+            except Exception:  # noqa: BLE001  efeito é enfeite: nunca derruba o episódio
+                pass
+    voice = _assemble_speech(voice_wavs, marks, _read(sfx) if sfx else None, names, effects)
     intro = asset("intro", jingle.make_intro)
     outro = asset("outro", jingle.make_outro)
 

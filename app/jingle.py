@@ -186,3 +186,59 @@ def make_sfx(path: Path) -> Path:
     fade = int(RATE * 0.25)
     buf[-fade:] *= np.linspace(1, 0, fade)
     return _write(path, buf)
+
+
+def _drum(freq0: float, freq1: float, dur: float, amp: float, snare: float = 0.0, seed: int = 1) -> np.ndarray:
+    """Tambor sintético: seno que cai de tom (bumbo/tom) + ruído opcional (caixa)."""
+    t = np.arange(int(RATE * dur)) / RATE
+    f = freq1 + (freq0 - freq1) * np.exp(-t * 22)
+    x = np.sin(2 * np.pi * np.cumsum(f) / RATE) * np.exp(-t * 14)
+    if snare:
+        n = np.random.default_rng(seed).standard_normal(len(t))
+        x = x + snare * n * np.exp(-t * 26)
+    return amp * x * np.minimum(1, t / 0.002)
+
+
+def make_rimshot(path: Path) -> Path:
+    """Bateria de piada ("ba-dum-tss", ~1,3 s): dois tons + caixa e prato de ataque."""
+    buf = np.zeros(int(RATE * 1.5))
+    _place(buf, _drum(190, 110, 0.25, 0.9), 0.0)
+    _place(buf, _drum(150, 85, 0.3, 0.95), 0.19)
+    _place(buf, _drum(220, 150, 0.2, 0.5, snare=0.9, seed=5), 0.42)  # caixa
+    t = np.arange(int(RATE * 1.0)) / RATE
+    n = np.random.default_rng(11).standard_normal(len(t))
+    n = n - np.convolve(n, np.ones(6) / 6, mode="same")  # tira graves: sobra o "tss"
+    _place(buf, n * np.exp(-t * 4.2) * 0.55, 0.42)  # prato
+    buf *= 0.7 / max(1e-6, np.abs(buf).max())
+    fade = int(RATE * 0.2)
+    buf[-fade:] *= np.linspace(1, 0, fade)
+    return _write(path, buf)
+
+
+def _horn(freq_start: float, freq_end: float, dur: float, vib: float = 0.0) -> np.ndarray:
+    """Nota de trombone: dente de serra suavizado, com "wah" (filtro abre e fecha) e glissando."""
+    n = int(RATE * dur)
+    t = np.arange(n) / RATE
+    f = np.linspace(freq_start, freq_end, n) * (1 + vib * np.sin(2 * np.pi * 5.5 * t) * (t / dur))
+    ph = np.cumsum(f) / RATE
+    x = np.zeros(n)
+    for h in range(1, 9):  # poucos harmônicos = timbre de metal abafado
+        x += np.sin(2 * np.pi * h * ph) / h
+    env = np.minimum(1, t / 0.04) * np.minimum(1, (dur - t) / 0.06)
+    return x * env
+
+
+def make_trombone(path: Path) -> Path:
+    """Trombone triste ("uóm, uóm, uóm, uóóóm", ~2,6 s) descendo de tom."""
+    buf = np.zeros(int(RATE * 2.9))
+    notes = [(233, 220, 0.42, 0.0), (220, 208, 0.42, 0.5), (208, 196, 0.42, 1.0), (196, 150, 1.3, 1.5)]
+    for k, (f0, f1, d, at) in enumerate(notes):
+        _place(buf, _horn(f0, f1, d, vib=0.03 if k == 3 else 0.0), at)
+    buf = _lowpass(buf, 1500)
+    buf *= 0.6 / max(1e-6, np.abs(buf).max())
+    fade = int(RATE * 0.2)
+    buf[-fade:] *= np.linspace(1, 0, fade)
+    return _write(path, buf)
+
+
+SFX_MAKERS = {"rimshot": make_rimshot, "trombone": make_trombone}
