@@ -785,8 +785,10 @@ def activity(account: str | None = None):
         if g["enabled"] and (not scope or _of(g) == scope):
             a = db.activity(g["jid"], 7, S.tz)
             names = pipeline.clean_rows([(r["who"], "", 0) for r in a["ranking"]], db, None)  # número vira nome/apelido
+            merged: dict[str, int] = {}
             for r, nm in zip(a["ranking"], names):
-                r["who"] = nm[0]
+                merged[nm[0]] = merged.get(nm[0], 0) + r["n"]  # mesma pessoa com 2 identificadores: soma
+            a["ranking"] = [{"who": w, "n": n} for w, n in sorted(merged.items(), key=lambda x: -x[1])]
             out.append({"jid": g["jid"], "name": g["name"] or g["jid"], **a})
     return out
 
