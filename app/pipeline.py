@@ -261,6 +261,11 @@ def send_episode(s: Settings, db: DB, evo: Evolution, ep_id: int) -> None:
         if mid:
             db.ignore_message(mid, jid)
     db.update_episode(ep_id, status="enviado", sent=1, error="")
+    if ep.get("trigger") == "manual" and g:  # enviei na mão: o automático de hoje não repete; o próximo sai amanhã
+        try:
+            db.save_group(jid, skip_date=datetime.now(ZoneInfo(s.tz)).strftime("%Y-%m-%d"))
+        except Exception:  # noqa: BLE001
+            log.exception("não consegui pular o automático de hoje")
     db.purge_messages_older_than(ep["window_end"] - s.retention_days * 24 * 3600)
     try:
         data = json.loads((ogg.parent / "roteiro.json").read_text(encoding="utf-8"))

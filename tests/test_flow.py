@@ -4,6 +4,8 @@ import os
 import struct
 import tempfile
 import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
 import wave
 from datetime import datetime
 
@@ -1103,3 +1105,20 @@ def test_grupos_ligados_abrem_rapido_sem_consultar_a_evolution(monkeypatch):
     d = client.get("/api/groups/saved").json()
     assert d["voices"] and d["defaults"]["time"]
     assert all(g["enabled"] for g in d["groups"])
+
+
+def test_enviar_na_mao_pula_o_automatico_de_hoje(monkeypatch, tmp_path):
+    client.post("/api/login", json={"password": "senhaPainel1"})
+    ogg = tmp_path / "m.ogg"; ogg.write_bytes(b"x"); mp3 = tmp_path / "m.mp3"; mp3.write_bytes(b"x")
+    (tmp_path / "roteiro.json").write_text("{}")
+    main.db.save_group(JID, skip_date="")
+    ep = main.db.add_episode(JID, "G", 0, int(time.time()), "manual")
+    main.db.update_episode(ep, status="gerado", ogg_path=str(ogg), mp3_path=str(mp3))
+    assert client.post(f"/api/episodes/{ep}/send").status_code == 200
+    assert main.skipped_today(main.db.get_group(JID), datetime.now(ZoneInfo(main.S.tz)))
+    # episódio automático aprovado NÃO mexe na pausa
+    main.db.save_group(JID, skip_date="")
+    ep2 = main.db.add_episode(JID, "G", 0, int(time.time()), "auto")
+    main.db.update_episode(ep2, status="revisar", ogg_path=str(ogg), mp3_path=str(mp3))
+    assert client.post(f"/api/episodes/{ep2}/send").status_code == 200
+    assert not main.skipped_today(main.db.get_group(JID), datetime.now(ZoneInfo(main.S.tz)))

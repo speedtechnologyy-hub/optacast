@@ -192,7 +192,7 @@ async function dash(){
     </details>
     <div class="card"><h3 style="margin:0 0 6px">Grupos monitorados</h3>
     ${s.groups.map(g=>`<div class="row"><div class="grow"><div class="name">${esc(g.name)}</div>
-      <div class="muted">${g.paused?"Pausado hoje":"Próximo episódio às "+g.time} · ${g.pending} mensagens guardadas${g.pending<s.min_messages?` (mínimo ${s.min_messages})`:""}</div></div>
+      <div class="muted">${g.paused?"Sem episódio automático hoje (já enviado ou pausado) · próximo amanhã às "+g.time:"Próximo episódio às "+g.time} · ${g.pending} mensagens guardadas${g.pending<s.min_messages?` (mínimo ${s.min_messages})`:""}</div></div>
       ${g.running?'<span class="chip warn">Gerando…</span>':""}<button class="btn sec sm" data-qc="${esc(g.jid)}">Configurar</button></div>`).join("")||'<p class="muted">Nada por aqui ainda.</p>'}</div>
     ${act.map(activityCard).join("")}`;
     music();sfx();impGroups();
@@ -263,7 +263,7 @@ function drawGroups(){
   <div class="toolbar"><input type="text" id="gq" placeholder="Buscar grupo…" value="${esc(window._q||"")}" style="flex:1;min-width:200px"><button class="btn sec" id="gr">Atualizar lista</button></div>
   <div class="card">${list.map(g=>`<div class="row" data-j="${esc(g.jid)}">
      <label class="sw"><input type="checkbox" ${g.enabled?"checked":""} data-t="${esc(g.jid)}"><span></span></label>
-     <div class="grow"><div class="name">${esc(g.name)}</div><div class="muted">${g.size?g.size+" participantes · ":""}${g.enabled?(g.paused_today?"Pausado hoje":"Episódio diário às "+g.time):"Desligado"}</div></div>
+     <div class="grow"><div class="name">${esc(g.name)}</div><div class="muted">${g.size?g.size+" participantes · ":""}${g.enabled?(g.paused_today?"Sem automático hoje · próximo amanhã":"Episódio diário às "+g.time):"Desligado"}</div></div>
      ${g.running?'<span class="chip warn">Gerando…</span>':""}
      <button class="btn sec sm" data-c="${esc(g.jid)}">Configurar</button></div>`).join("")||'<p class="muted">Nenhum grupo encontrado.</p>'}</div>`;
   $("#gq").oninput=e=>{window._q=e.target.value;const p=e.target.selectionStart;drawGroups();const i=$("#gq");i.focus();i.setSelectionRange(p,p)};
@@ -349,7 +349,7 @@ async function history_(){
       m.innerHTML=`<div class="box"><h2>Roteiro do episódio</h2>${d.turns.map(t=>`<p style="margin:8px 0"><b>${esc(t.speaker)}:</b> ${esc(t.text)}</p>`).join("")}<div style="text-align:right;margin-top:14px"><button class="btn sec" id="rclose">Fechar</button></div></div>`;
       $("#rclose").onclick=()=>m.classList.add("hidden")}catch(e){toast(e.message)}});
     v.querySelectorAll("[data-ok]").forEach(b=>b.onclick=async()=>{if(!confirm("Enviar este episódio para o grupo agora?"))return;b.disabled=true;b.textContent="Enviando…";
-      try{await api("/api/episodes/"+b.dataset.ok+"/send",{method:"POST"});toast("Episódio enviado para o grupo")}catch(e){toast(e.message)}draw()});
+      try{await api("/api/episodes/"+b.dataset.ok+"/send",{method:"POST"});toast("Enviado! O automático de hoje foi pulado; o próximo sai amanhã no horário de sempre")}catch(e){toast(e.message)}draw()});
     v.querySelectorAll("[data-s]").forEach(b=>b.onclick=async()=>{await copyText(location.origin+"/e/"+b.dataset.s);toast("Link do episódio copiado")});
     v.querySelectorAll("[data-d]").forEach(b=>b.onclick=async()=>{await api("/api/episodes/"+b.dataset.d,{method:"DELETE"}).catch(e=>toast(e.message));draw()});
   };
