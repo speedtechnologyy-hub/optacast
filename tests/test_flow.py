@@ -1094,3 +1094,12 @@ def test_sons_de_efeito_enviar_e_remover(tmp_path):
     assert client.get("/api/sfx/socorro/audio").status_code == 200
     assert client.delete("/api/sfx/socorro").status_code == 200
     assert client.post("/api/sfx/xpto", content=b"1").status_code == 404
+
+
+def test_grupos_ligados_abrem_rapido_sem_consultar_a_evolution(monkeypatch):
+    client.post("/api/login", json={"password": "senhaPainel1"})
+    def boom(*a, **k): raise AssertionError("não pode chamar a Evolution")
+    monkeypatch.setattr(main, "_wa_groups", boom)
+    d = client.get("/api/groups/saved").json()
+    assert d["voices"] and d["defaults"]["time"]
+    assert all(g["enabled"] for g in d["groups"])

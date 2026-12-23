@@ -193,7 +193,7 @@ async function dash(){
     <div class="card"><h3 style="margin:0 0 6px">Grupos monitorados</h3>
     ${s.groups.map(g=>`<div class="row"><div class="grow"><div class="name">${esc(g.name)}</div>
       <div class="muted">${g.paused?"Pausado hoje":"Próximo episódio às "+g.time} · ${g.pending} mensagens guardadas${g.pending<s.min_messages?` (mínimo ${s.min_messages})`:""}</div></div>
-      ${g.running?'<span class="chip warn">Gerando…</span>':""}</div>`).join("")||'<p class="muted">Nada por aqui ainda.</p>'}</div>
+      ${g.running?'<span class="chip warn">Gerando…</span>':""}<button class="btn sec sm" data-qc="${esc(g.jid)}">Configurar</button></div>`).join("")||'<p class="muted">Nada por aqui ainda.</p>'}</div>
     ${act.map(activityCard).join("")}`;
     music();sfx();impGroups();
   };
@@ -274,6 +274,9 @@ function drawGroups(){
     catch(e){i.checked=!i.checked;toast(e.message)}});
   v.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>openGroup(b.dataset.c));
 }
+function redrawGroups(){if($("#gq"))drawGroups()}  // só redesenha a lista quando a tela de Grupos está aberta
+document.addEventListener("click",async e=>{const b=e.target.closest&&e.target.closest("[data-qc]");if(!b)return;
+  b.disabled=true;try{groupsData=await api(qs("/api/groups/saved"));openGroup(b.dataset.qc)}catch(x){toast(x.message)}b.disabled=false});
 function openGroup(jid){
   const d=groupsData,g=d.groups.find(x=>x.jid===jid),df=d.defaults;
   const opts=(sel,def)=>`<option value="">Padrão (${esc(d.voices[def]||def)})</option>`+Object.entries(d.voices).map(([k,l])=>`<option value="${k}" ${sel===k?"selected":""}>${esc(l)}</option>`).join("");
@@ -307,12 +310,12 @@ function openGroup(jid){
   $("#m_x").onclick=close;m.onclick=e=>{if(e.target===m)close()};
   const body=()=>({name:g.name,account:g.account,spoken_name:$("#m_sn").value,pronunciations:$("#m_pr").value,time:$("#m_time").value,podcast_name:$("#m_pn").value,host_a_name:$("#m_an").value,host_a_voice:$("#m_av").value,host_b_name:$("#m_bn").value,host_b_voice:$("#m_bv").value,intro_text:$("#m_it").value,tone:$("#m_tone").value,text_summary:$("#m_ts").checked,review:$("#m_rv").checked,skip_days:[...document.querySelectorAll("#m_days input:checked")].map(i=>+i.value)});
   const save=async()=>{const r=await api("/api/groups/"+encodeURIComponent(jid),{method:"PUT",body:body()});Object.assign(g,r)};
-  $("#m_save").onclick=async()=>{try{await save();toast("Salvo");close();drawGroups()}catch(e){toast(e.message)}};
+  $("#m_save").onclick=async()=>{try{await save();toast("Salvo");close();redrawGroups()}catch(e){toast(e.message)}};
   const run=send=>async()=>{try{await save();await api("/api/groups/"+encodeURIComponent(jid)+"/run?send="+send,{method:"POST"});
     toast(send?"Gerando e enviando… acompanhe no Histórico":"Gerando… o áudio aparece no Histórico");close();go("history")}catch(e){toast(e.message)}};
   $("#m_test").onclick=run(false);$("#m_send").onclick=run(true);
   const pb=$("#m_pause");if(pb)pb.onclick=async()=>{try{const r=await api("/api/groups/"+encodeURIComponent(jid),{method:"PUT",body:{pause_today:!g.paused_today}});
-    Object.assign(g,r);pb.textContent=g.paused_today?"Retomar hoje":"Pausar hoje";toast(g.paused_today?"Sem episódio hoje neste grupo":"Episódio de hoje liberado");drawGroups()}catch(e){toast(e.message)}};
+    Object.assign(g,r);pb.textContent=g.paused_today?"Retomar hoje":"Pausar hoje";toast(g.paused_today?"Sem episódio hoje neste grupo":"Episódio de hoje liberado");redrawGroups()}catch(e){toast(e.message)}};
   const fb=$("#m_feedbtn");if(fb)fb.onclick=async()=>{try{
     if(!g.feed_token){const r=await api("/api/groups/"+encodeURIComponent(jid)+"/feed",{method:"POST"});g.feed_token=r.token;
       $("#m_feed").value=location.origin+"/feed/"+r.token+".xml";fb.textContent="Copiar";return}

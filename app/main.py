@@ -552,8 +552,12 @@ def groups(refresh: bool = False, account: str | None = None):
         if jid not in seen and (not scope or _of(g) == scope):
             out.append(_view(jid, g["name"] or jid, None, g, g.get("account") or ""))
     out.sort(key=lambda x: (not x["enabled"], x["name"].lower()))
+    return {"groups": out, "error": " ".join(errors) or None, **_group_meta(accts)}
+
+
+def _group_meta(accts: list[dict]) -> dict:
     return {
-        "groups": out, "error": " ".join(errors) or None, "voices": VOICES,
+        "voices": VOICES,
         "accounts": [{"instance": a["instance"], "label": a["label"]} for a in accts],
         "defaults": {
             "time": f"{S.post_hour:02d}:{S.post_minute:02d}", "podcast_name": S.podcast_name,
@@ -561,6 +565,16 @@ def groups(refresh: bool = False, account: str | None = None):
             "host_b_name": S.host_b, "host_b_voice": S.host_b_voice, "intro_text": S.intro_text,
         },
     }
+
+
+@app.get("/api/groups/saved", dependencies=[Depends(require_login)])
+def groups_saved(account: str | None = None):
+    """Só os grupos já ligados, direto do banco (não consulta a Evolution): abre rápido no Dashboard."""
+    scope = _scope(account)
+    out = [_view(g["jid"], g["name"] or g["jid"], None, g, g.get("account") or "")
+           for g in db.list_groups() if g["enabled"] and (not scope or _of(g) == scope)]
+    out.sort(key=lambda x: x["name"].lower())
+    return {"groups": out, "error": None, **_group_meta(_accounts())}
 
 
 def _clean(body: dict) -> dict:
