@@ -114,7 +114,29 @@ TONES = {
                "e voltar a uma piada anterior (callback). Os dois se interrompem, riem, discordam e se zoam. "
                "Frases curtas, ritmo de stand-up. A graça vem do que REALMENTE foi dito; os apresentadores "
                "podem exagerar na opinião e na comparação, mas NUNCA afirmar fatos novos sobre o que as pessoas "
-               "disseram ou fizeram."),
+               "disseram ou fizeram.\n"
+               "REGRAS PARA DAR RISADA DE VERDADE:\n"
+               "- NÃO leia lista nem recite quem disse o quê. Os dois CONVERSAM: um conta, o outro reage (espanto, "
+               "ironia, grito, 'peraí', 'não acredito'), e a piada vem do que os APRESENTADORES inventam, não de "
+               "repetir a piada de um membro.\n"
+               "- Cada destaque: 4 a 6 falas curtas de ping-pong, com pelo menos 2 piadas próprias. A última fala "
+               "do destaque é o remate (a frase mais engraçada).\n"
+               "- Crie UMA brincadeira recorrente (running gag) a partir de algo real do dia e volte a ela 2 ou 3 "
+               "vezes no episódio, inclusive no final.\n"
+               "- Dê apelidos engraçados e títulos de mentira aos personagens do dia (ex.: 'o engenheiro de "
+               "gambiarra', 'o mártir da VPS'), sempre carinhosos e baseados no que fizeram.\n"
+               "- Troque a seção 'resto dos assuntos' por uma rodada relâmpago: uma frase de fato + uma zoeira de "
+               "meia linha para cada item.\n"
+               "- Use <laugh> depois das melhores piadas (3 a 5 vezes no total), nunca em todas.\n"
+               "- Evite frases de locutor tipo 'Passando para o restante' ou 'Grupo movimentado hoje'. Fale como "
+               "dois amigos no bar comentando o dia.\n"
+               "EXEMPLO DE RITMO (assunto inventado, só para mostrar o estilo):\n"
+               "Caio: Gente, o fulano passou a tarde brigando com a impressora.\n"
+               "Bia: Brigando como? Ela revidou?\n"
+               "Caio: Revidou! Imprimiu a mesma página quarenta vezes, só pra provocar.\n"
+               "Bia: Isso não é defeito, é vingança! <laugh>\n"
+               "Caio: No fim o suporte mandou 'tenta desligar e ligar'. Cinco horas de drama pra isso.\n"
+               "Bia: Esse suporte devia ganhar o Oscar de melhor roteiro curto."),
     "serio": "Tom: sério, profissional e objetivo, sem gírias nem piadas, como um boletim de notícias.",
     "informativo": "Tom: informativo e direto, como um jornal falado, sem piadas em excesso.",
 }
