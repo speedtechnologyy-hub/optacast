@@ -40,26 +40,41 @@ def find_asset(assets_dir, stem: str) -> Path | None:
     return None
 
 
-def split_at_pauses(wav: Path, fractions: list[float], work: Path, window: float = 1.4,
-                    kept: "list[int] | None" = None) -> list[Path]:
-    """Divide uma fala longa em trechos, cortando na pausa mais próxima de cada posição estimada.
+def split_at_pauses(wav: Path, fractions: list[float], work: Path, window: float = 3.0,
+                    kept: "list[int] | None" = None, min_pause: float = 0.2) -> list[Path]:
+    """Divide uma fala longa em trechos, cortando SÓ em pausas de verdade perto de cada posição estimada.
 
-    `fractions` são posições (0 a 1) do começo de cada trecho novo. Devolve len(fractions)+1 arquivos.
-    Se algo der errado, devolve o arquivo inteiro (sem efeitos de transição, mas sem estragar o áudio).
+    `fractions` são posições (0 a 1) do começo de cada trecho novo. Se não houver uma pausa real por perto,
+    aquela posição é descartada (melhor sem efeito do que cortar uma fala no meio).
+    Devolve len(cortes)+1 arquivos; `kept` recebe quais posições pedidas viraram corte.
     """
     import numpy as np
 
     x = _read(wav)
     n = len(x)
-    k = max(1, int(RATE * 0.05))
+    k = max(1, int(RATE * 0.04))
     env = np.convolve(np.abs(x), np.ones(k) / k, mode="same")
+    thr = max(0.003, 0.06 * float(np.percentile(env, 95)))
+    quiet = env < thr
+    pauses: list[tuple[int, int]] = []  # (centro, duração) de cada pausa de verdade
+    i = 0
+    while i < n:
+        if quiet[i]:
+            j = i
+            while j < n and quiet[j]:
+                j += 1
+            if (j - i) / RATE >= min_pause:
+                pauses.append(((i + j) // 2, j - i))
+            i = j
+        else:
+            i += 1
     cuts: list[int] = []
     for fi, f in enumerate(fractions):
         c, w = int(f * n), int(window * RATE)
-        lo, hi = max(0, c - w), min(n, c + w)
-        if hi - lo < k * 4:
+        cand = [(dur / RATE - 0.12 * abs(pos - c) / RATE, pos) for pos, dur in pauses if abs(pos - c) <= w]
+        if not cand:
             continue
-        pos = lo + int(np.argmin(env[lo:hi]))
+        pos = max(cand)[1]
         if (not cuts or pos - cuts[-1] > 2 * RATE) and pos > 2 * RATE and n - pos > 2 * RATE:
             cuts.append(pos)
             if kept is not None:

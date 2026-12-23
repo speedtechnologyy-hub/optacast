@@ -29,6 +29,7 @@ class Script(list):
 
     memory: str = ""
     summary: str = ""
+    warn: str = ""  # aviso que aparece no Histórico (ex.: o retoque de humor não rodou)
 
 
 def expand_units(text: str, spell: bool = True) -> str:
@@ -442,8 +443,9 @@ Devolva SOMENTE o JSON completo e reescrito, no mesmo formato.
 
 
 def punch_up(script: "Script", transcript: str, s: Settings, facts: str, group: str,
-             names: list[str] | None, words: int) -> "Script":
-    """Segunda mão só de humor (tom zoeira). Se falhar ou piorar a estrutura, fica o roteiro original."""
+             names: list[str] | None, words: int) -> "tuple[Script, str]":
+    """Segunda mão só de humor (tom zoeira). Se falhar ou piorar a estrutura, fica o roteiro original.
+    Devolve (roteiro, motivo_da_falha); motivo vazio = deu certo."""
     payload = {
         "turns": [{"speaker": t.speaker, "style": t.style, "transition": t.transition, "sfx": t.sfx, "text": t.text}
                   for t in script],
@@ -456,24 +458,24 @@ def punch_up(script: "Script", transcript: str, s: Settings, facts: str, group: 
             s,
             PUNCHUP_PROMPT.format(
                 words=words, group=group or "grupo", people=", ".join(names or []) or "(ver transcrição)",
-                facts=facts or "(nenhum)", transcript=transcript[:60000],
+                facts=facts or "(nenhum)", transcript=transcript[:30000],
                 script=json.dumps(payload, ensure_ascii=False),
                 summary_note=' e "summary"' if script.summary else "",
             ),
-            json_mode=True, temperature=1.0,
+            json_mode=True, temperature=1.0, timeout_s=150,
         )
         out = _parse(raw, s)
         if len(out) < max(6, len(script) // 2):
             log.warning("retoque de humor devolveu falas de menos (%d -> %d); mantendo o original", len(script), len(out))
-            return script
+            return script, f"o retoque devolveu só {len(out)} falas"
         if not out.summary and script.summary:
             out.summary = script.summary
         if not out.memory:
             out.memory = script.memory
-        return out
+        return out, ""
     except Exception as e:  # noqa: BLE001
         log.warning("retoque de humor falhou (%s); mantendo o roteiro original", e)
-        return script
+        return script, f"{type(e).__name__}: {e}"[:160]
 
 
 
@@ -527,23 +529,32 @@ def write_script(
         summary_schema=',"summary":"..."' if s.text_summary else "",
     )
     last_err: Exception | None = None
+    warn = ""
     for attempt in range(4):
         try:
+            warn = ""
             log.info("roteiro: pedindo ao Gemini (tentativa %d)", attempt + 1)
             script = _parse(_generate(s, prompt, json_mode=True,
                                       temperature=0.95 if s.tone == "zoeira" else None), s)
             if s.tone == "zoeira":
                 log.info("roteiro: escrito (%d falas); passando pelo retoque de humor", len(script))
-                funny = punch_up(script, full_transcript, s, build_facts(stats, s.top_title),
-                                 strip_emoji(group_name) or "grupo", names, words)
-                script = funny if _placar_ok(funny, stats) else script
+                funny, why = punch_up(script, full_transcript, s, build_facts(stats, s.top_title),
+                                      strip_emoji(group_name) or "grupo", names, words)
+                if why:
+                    warn = f"Retoque de humor não rodou ({why})."
+                elif not _placar_ok(funny, stats):
+                    warn = "Retoque de humor descartado (apagou o placar)."
+                else:
+                    script = funny
             log.info("roteiro: pronto (%d falas); revisando fatos", len(script))
             checked = verify_script(
                 script, full_transcript, s, facts=build_facts(stats, s.top_title),
                 group=strip_emoji(group_name) or "grupo", names=names,
             )
             script = checked if _placar_ok(checked, stats) else script  # revisão não pode apagar o placar
-            return fix_names(script, names or [], full_transcript)
+            done = fix_names(script, names or [], full_transcript)
+            done.warn = warn
+            return done
         except Exception as e:  # noqa: BLE001
             last_err = e
             log.warning("roteiro: tentativa %d falhou: %s", attempt + 1, e)

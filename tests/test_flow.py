@@ -1150,4 +1150,5 @@ def test_zoeira_passa_pelo_retoque_de_humor(monkeypatch):
             raise RuntimeError("fora do ar")
         return turns("Total de 5 mensagens Ana. ")
     monkeypatch.setattr(sw, "_generate", flaky)
-    assert len(sw.write_script("[10:00] Ana: oi", zo, "G", {"total": 5, "ranking": [("Ana", 5)]})) >= 2
+    out = sw.write_script("[10:00] Ana: oi", zo, "G", {"total": 5, "ranking": [("Ana", 5)]})
+    assert len(out) >= 2 and "Retoque de humor não rodou" in out.warn and "fora do ar" in out.warn
