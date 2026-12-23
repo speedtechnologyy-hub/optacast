@@ -408,6 +408,75 @@ def verify_script(script: Script, transcript: str, s: Settings, facts: str = "",
         return script
 
 
+PUNCHUP_PROMPT = """Você é roteirista de HUMOR de podcast brasileiro de resenha (estilo Porta dos Fundos, Hermes e Renato, Podpah). Abaixo está o roteiro de um podcast de grupo de WhatsApp com os FATOS certos, mas as falas estão sem graça: parecem locutor lendo lista. Reescreva as falas dos dois apresentadores para dar RISADA DE VERDADE, mantendo os fatos.
+
+COMO FAZER RIR:
+- Transforme cada destaque em cena: um conta, o outro reage com espanto, deboche ou grito e eles se zoam. Frases curtas, ritmo de stand-up, remate engraçado na última fala do destaque.
+- A piada precisa ser ESPECÍFICA do que aconteceu (use os detalhes reais: nomes, número da porta, apelidos, falas citadas), nunca genérica tipo "foi um dia quente" ou "derreter a tomada". Piada que serviria para qualquer grupo está proibida.
+- Técnicas: exagero absurdo e específico; falsa seriedade (narrar o perrengue como jornal policial, novela ou partida de futebol); dar apelido ao personagem do dia; um apresentador faz de conta que é o advogado, o médico ou o juiz do caso; resposta rápida que piora a piada do outro; uma brincadeira recorrente que volta 2 ou 3 vezes e fecha o episódio (callback).
+- Troque o placar seco por uma zoeira curta com os números reais (ex.: a pessoa que mais falou "merece um plano de dados"), sem recitar lista, e apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
+- A "Frase do dia" vira um momento: um apresentador lê a frase real de forma teatral e o outro reage.
+- Rodada relâmpago do restante: uma frase de fato + meia linha de zoeira por item.
+- No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
+- EFEITOS (campo "sfx"): "socorro" quando alguém não conseguiu fazer algo e pediu ajuda; "trombone" quando alguém soltou uma pérola e se corrigiu ("viajei", "nem vi", "tava ratiando"); "rimshot" quando alguém deu um corte seco ou resposta afiada. Só onde o momento existiu de verdade, no máximo 4 no episódio, e a fala marcada termina no momento. Demais falas: "".
+- Use <laugh> em 3 a 5 das melhores piadas, nunca em todas.
+
+LIMITES (não negociáveis):
+- FATOS: só reconte o que está na TRANSCRIÇÃO. Os apresentadores podem exagerar na OPINIÃO e na COMPARAÇÃO, mas nunca afirmar que alguém disse ou fez algo que não aparece. Não ofenda ninguém de verdade (nada de preconceito, nem ataque a defeito pessoal); zoe a situação e o perrengue, com carinho.
+- Mantenha a mesma estrutura: saudação com o nome do grupo e boas-vindas ao podcast, total de mensagens e ranking dos DADOS (pode ser com graça, mas com os números certos), destaques, rodada relâmpago, fechamento com a despedida de sempre.
+- Nomes exatamente como na lista de PESSOAS. Escreva para ser FALADO (números por extenso, sem emoji nem link).
+- Tamanho: no máximo {words} palavras. Mesmos campos: speaker, style, transition, sfx, text, e "memory"{summary_note}.
+
+GRUPO: {group}
+PESSOAS: {people}
+DADOS: {facts}
+
+TRANSCRIÇÃO (consulta):
+{transcript}
+
+ROTEIRO ATUAL:
+{script}
+
+Devolva SOMENTE o JSON completo e reescrito, no mesmo formato.
+"""
+
+
+def punch_up(script: "Script", transcript: str, s: Settings, facts: str, group: str,
+             names: list[str] | None, words: int) -> "Script":
+    """Segunda mão só de humor (tom zoeira). Se falhar ou piorar a estrutura, fica o roteiro original."""
+    payload = {
+        "turns": [{"speaker": t.speaker, "style": t.style, "transition": t.transition, "sfx": t.sfx, "text": t.text}
+                  for t in script],
+        "memory": script.memory,
+    }
+    if script.summary:
+        payload["summary"] = script.summary
+    try:
+        raw = _generate(
+            s,
+            PUNCHUP_PROMPT.format(
+                words=words, group=group or "grupo", people=", ".join(names or []) or "(ver transcrição)",
+                facts=facts or "(nenhum)", transcript=transcript[:60000],
+                script=json.dumps(payload, ensure_ascii=False),
+                summary_note=' e "summary"' if script.summary else "",
+            ),
+            json_mode=True, temperature=1.0,
+        )
+        out = _parse(raw, s)
+        if len(out) < max(6, len(script) // 2):
+            log.warning("retoque de humor devolveu falas de menos (%d -> %d); mantendo o original", len(script), len(out))
+            return script
+        if not out.summary and script.summary:
+            out.summary = script.summary
+        if not out.memory:
+            out.memory = script.memory
+        return out
+    except Exception as e:  # noqa: BLE001
+        log.warning("retoque de humor falhou (%s); mantendo o roteiro original", e)
+        return script
+
+
+
 def _placar_ok(script: "Script", stats: dict) -> bool:
     """O placar (total de mensagens e o líder do ranking) precisa continuar no roteiro."""
     if not stats or not stats.get("total"):
@@ -463,7 +532,12 @@ def write_script(
             log.info("roteiro: pedindo ao Gemini (tentativa %d)", attempt + 1)
             script = _parse(_generate(s, prompt, json_mode=True,
                                       temperature=0.95 if s.tone == "zoeira" else None), s)
-            log.info("roteiro: escrito (%d falas); revisando fatos", len(script))
+            if s.tone == "zoeira":
+                log.info("roteiro: escrito (%d falas); passando pelo retoque de humor", len(script))
+                funny = punch_up(script, full_transcript, s, build_facts(stats, s.top_title),
+                                 strip_emoji(group_name) or "grupo", names, words)
+                script = funny if _placar_ok(funny, stats) else script
+            log.info("roteiro: pronto (%d falas); revisando fatos", len(script))
             checked = verify_script(
                 script, full_transcript, s, facts=build_facts(stats, s.top_title),
                 group=strip_emoji(group_name) or "grupo", names=names,

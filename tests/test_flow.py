@@ -1122,3 +1122,32 @@ def test_enviar_na_mao_pula_o_automatico_de_hoje(monkeypatch, tmp_path):
     main.db.update_episode(ep2, status="revisar", ogg_path=str(ogg), mp3_path=str(mp3))
     assert client.post(f"/api/episodes/{ep2}/send").status_code == 200
     assert not main.skipped_today(main.db.get_group(JID), datetime.now(ZoneInfo(main.S.tz)))
+
+
+def test_zoeira_passa_pelo_retoque_de_humor(monkeypatch):
+    import dataclasses, json as _j
+    from app import script_writer as sw
+    def turns(txt):
+        return _j.dumps({"turns": [{"speaker": "Caio", "style": "a", "transition": False, "sfx": "", "text": txt + str(i)}
+                                    for i in range(8)], "memory": "m"})
+    prompts = []
+    def fake_gen(s, prompt, json_mode=False, temperature=None, timeout_s=100):
+        prompts.append(prompt)
+        return turns("Total de 5 mensagens Ana. " if len(prompts) == 1 else "versão engraçada Total de 5 mensagens Ana. ")
+    monkeypatch.setattr(sw, "_generate", fake_gen)
+    zo = dataclasses.replace(main.S, tone="zoeira", host_a="Caio", host_b="Bia")
+    out = sw.write_script("[10:00] Ana: oi", zo, "G", {"total": 5, "ranking": [("Ana", 5)]})
+    assert any("roteirista de HUMOR" in p for p in prompts) and len(prompts) == 3  # escrever, retocar, conferir
+    # fora da zoeira não tem retoque
+    prompts.clear()
+    sw.write_script("[10:00] Ana: oi", dataclasses.replace(zo, tone="serio"), "G", {"total": 5, "ranking": [("Ana", 5)]})
+    assert not any("roteirista de HUMOR" in p for p in prompts)
+    # retoque que falha não derruba o episódio
+    calls = {"n": 0}
+    def flaky(s, prompt, **k):
+        calls["n"] += 1
+        if "roteirista de HUMOR" in prompt:
+            raise RuntimeError("fora do ar")
+        return turns("Total de 5 mensagens Ana. ")
+    monkeypatch.setattr(sw, "_generate", flaky)
+    assert len(sw.write_script("[10:00] Ana: oi", zo, "G", {"total": 5, "ranking": [("Ana", 5)]})) >= 2
