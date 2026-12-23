@@ -164,7 +164,7 @@ function go(p){page=p;clearInterval(timer);
 async function dash(){
   const v=$("#view");
   const draw=async()=>{
-    if([...v.querySelectorAll("audio")].some(a=>!a.paused))return;
+    if(window._pick||[...v.querySelectorAll("audio")].some(a=>!a.paused))return;  // não redesenha com o seletor de arquivo aberto
     const [s,act]=await Promise.all([api(qs("/api/status")),api(qs("/api/activity")).catch(()=>[])]);
     v.innerHTML=`<h1>Dashboard${ACCTS.length>1?" · "+esc((ACCTS.find(a=>a.instance===acc)||{}).label||""):""}</h1><p class="sub">Visão geral do seu podcast diário.</p>
     ${s.accounts.filter(a=>a.state!=="open"&&(!acc||a.instance===acc)).map(a=>`<div class="banner bad">O número <b>${esc(a.label)}</b> não está conectado. Abra a aba <b>WhatsApp</b> e leia o QR code.</div>`).join("")}
@@ -220,13 +220,14 @@ async function music(){
 async function sfx(){const box=$("#sfxl");if(!box)return;
   try{const l=await api("/api/sfx");box.innerHTML=l.map(x=>`<div class="row" style="border:0;gap:8px;flex-wrap:wrap"><div class="grow"><div>${esc(x.label)}</div><div class="muted">${x.custom?"seu arquivo":x.builtin?"som padrão do sistema":"ainda sem som (não toca)"}</div>${x.custom?`<audio controls preload="none" src="/api/sfx/${x.name}/audio?${Date.now()}" style="margin-top:6px;width:100%;max-width:320px"></audio>`:""}</div>
     <button class="btn sec sm" data-sfx="${x.name}">Enviar som</button>${x.custom?`<button class="btn danger sm" data-sfxr="${x.name}">${x.builtin?"Voltar ao padrão":"Remover"}</button>`:""}</div>`).join("")}catch(e){box.innerHTML='<p class="muted">Não consegui carregar.</p>'}}
+window.addEventListener("focus",()=>setTimeout(()=>{window._pick=false},2000));
 document.addEventListener("click",e=>{const t=e.target;
-  if(t.dataset&&t.dataset.sfx){window._sfxName=t.dataset.sfx;$("#sfxf").click()}
+  if(t.dataset&&t.dataset.sfx){window._sfxName=t.dataset.sfx;window._pick=true;$("#sfxf").click()}
   if(t.dataset&&t.dataset.sfxr){api("/api/sfx/"+t.dataset.sfxr,{method:"DELETE"}).then(()=>{sfx();toast("Removido")}).catch(x=>toast(x.message))}});
 document.addEventListener("change",async e=>{if(e.target.id!=="sfxf")return;const f=e.target.files[0];e.target.value="";if(!f||!window._sfxName)return;
   try{const r=await fetch("/api/sfx/"+window._sfxName,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/octet-stream"},body:f});const d=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error(d.detail||"Falhou");toast("Som salvo");sfx()}catch(x){toast(x.message)}});
-document.addEventListener("click",e=>{if(e.target.id==="musb")$("#musf").click();
+    if(!r.ok)throw new Error(d.error||d.detail||("Erro "+r.status));toast("Som salvo");sfx()}catch(x){toast(x.message)}window._pick=false});
+document.addEventListener("click",e=>{if(e.target.id==="musb"){window._pick=true;$("#musf").click()};
   if(e.target.id==="musr"){api("/api/music",{method:"DELETE"}).then(()=>{$("#musa").removeAttribute("src");music();toast("Voltei para a música padrão")}).catch(x=>toast(x.message))}});
 document.addEventListener("change",async e=>{if(e.target.id!=="musf")return;const f=e.target.files[0];if(!f)return;
   $("#musm").textContent="Enviando e preparando…";
