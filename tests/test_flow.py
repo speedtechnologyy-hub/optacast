@@ -1190,3 +1190,15 @@ def test_gerar_com_data_inicial():
     from app import pipeline
     assert "custom_start" in inspect.signature(pipeline._run).parameters
     assert "start" in inspect.signature(pipeline.run_episode).parameters
+
+
+def test_polish_numeros_e_frases_de_locutor():
+    from app.script_writer import polish, Script, Turn
+    s = Script([Turn("Caio", "x", "Passando para o restante dos acontecimentos."),
+                Turn("Bia", "x", "Foram 398 mensagens, 1 pessoa e 50%. Ligue 55 93 8420-3648 às 19:30."),
+                Turn("Caio", "x", "Segunda fala normal"), Turn("Bia", "x", "Terceira fala normal")])
+    out = polish(s)
+    assert len(out) == 3
+    t = out[0].text
+    assert "trezentas e noventa e oito mensagens" in t and "uma pessoa" in t and "cinquenta por cento" in t
+    assert "55 93 8420-3648" in t and "19:30" in t

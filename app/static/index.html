@@ -253,8 +253,9 @@ function activityCard(a){
 /* ---------------- Grupos ---------------- */
 async function groups(refresh=false){
   const v=$("#view");v.innerHTML=`<h1>Grupos</h1><p class="sub">Escolha em quais grupos o podcast diário vai rodar.</p><p class="muted">Carregando…</p>`;
-  try{groupsData=await api(qs("/api/groups",refresh?"refresh=1":""))}catch(e){return}
-  drawGroups();
+  if(!refresh){try{const q=await api("/api/groups/saved");if(q&&q.groups&&q.groups.length&&$("#view h1")&&$("#view h1").textContent.startsWith("Grupos")){groupsData=q;drawGroups();$("#view .sub").insertAdjacentHTML("afterend",'<p class="muted" id="gld">Carregando os outros grupos do WhatsApp…</p>')}}catch(e){}}
+  try{groupsData=await api(qs("/api/groups",refresh?"refresh=1":""))}catch(e){const l=$("#gld");if(l)l.remove();return}
+  if($("#view h1")&&$("#view h1").textContent.startsWith("Grupos"))drawGroups();
 }
 function drawGroups(){
   const d=groupsData,v=$("#view"),q=(window._q||"").toLowerCase();

@@ -3,7 +3,7 @@ import json
 import logging
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from google import genai
 from google.genai import types
@@ -319,6 +319,48 @@ def _hide_ids(script) -> None:
         t.text = re.sub(r"(?<!\w)~+(?!\w)", "um membro", t.text)
 
 
+_LOCUTOR = re.compile(
+    r"(?i)(?:^|(?<=[.!?…]\s))(?:passando para o restante dos acontecimentos|passando para o restante|"
+    r"fechamos por aqui|grupo movimentado hoje)[^.!?…]{0,40}[.!?…]*\s*")
+
+
+_FEM = ("mensag", "pessoa", "vez", "vezes", "hora", "horas", "música", "musica", "foto", "fotos", "figurinha",
+        "imagem", "imagens", "reclamaç", "pergunta", "linha", "semana", "base", "bases")
+
+
+def _fem(words: str) -> str:
+    """"um"->"uma", "dois"->"duas", "trezentos"->"trezentas" (concordância com "mensagens", "pessoas"...)."""
+    w = re.sub(r"\bum\b", "uma", words)
+    w = re.sub(r"\bdois\b", "duas", w)
+    return re.sub(r"(\w+)entos\b", r"\1entas", w)
+
+
+def _words(text: str) -> str:
+    """Algarismos viram palavras (a voz lê melhor): "398 mensagens" -> "trezentas e noventa e oito mensagens";
+    "50%" -> "cinquenta por cento". Telefones, horas, decimais e códigos colados em letras ficam como estão."""
+    text = re.sub(r"(?<![\w.,:/-])(\d{1,3})\s?%", lambda m: f"{extenso(int(m[1]))} por cento", text)
+
+    def conv(m):
+        w = extenso(int(m[1]))
+        nxt = text[m.end():m.end() + 14].lstrip().lower()
+        return _fem(w) if nxt.startswith(_FEM) else w
+
+    return re.sub(r"(?<![\w.,:/-])(?<!\d )(\d{1,4})(?![\w,:/%-])(?!\.\d)(?! \d)", conv, text)
+
+
+def polish(script: "Script") -> "Script":
+    """Limpeza final, feita no código (não depende da IA): sem frases de locutor e sem algarismos."""
+    out = Script()
+    for k in ("memory", "summary", "warn", "punched"):
+        setattr(out, k, getattr(script, k, ""))
+    for t in script:
+        txt = _words(_LOCUTOR.sub("", t.text)).strip()
+        if len(re.sub(r"\W", "", txt)) < 2:  # a fala era só a frase de locutor
+            continue
+        out.append(replace(t, text=txt))
+    return out if len(out) >= 3 else script
+
+
 def fix_names(script: "Script", names: list[str], transcript: str) -> "Script":
     """Garante a grafia dos nomes: palavra que NÃO existe na transcrição mas é quase igual ao nome
     de alguém do grupo (ex.: "Joel" no lugar de "Jool") volta a ser escrita como a pessoa aparece."""
@@ -555,7 +597,7 @@ def write_script(
                 group=strip_emoji(group_name) or "grupo", names=names,
             )
             script = checked if _placar_ok(checked, stats) else script  # revisão não pode apagar o placar
-            done = fix_names(script, names or [], full_transcript)
+            done = polish(fix_names(script, names or [], full_transcript))
             done.warn = warn
             done.punched = punched
             return done

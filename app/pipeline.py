@@ -167,9 +167,10 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0) -> dict:
     jid = g["jid"]
     eff = effective_settings(s, g)
     end = int(time.time())
-    # automático continua de onde o último parou; manual sempre olha as últimas 24h
+    # automático continua de onde o último episódio ENVIADO parou (no máximo 48 h atrás); manual olha as últimas
+    # 24 h. O "só mensagens a partir de" escolhido no painel vence sobre tudo.
     last = db.last_sent_window_end(jid) if trigger == "auto" else None
-    start = custom_start or last or end - 24 * 3600  # "só a partir de" escolhido no painel vence
+    start = custom_start or (max(last, end - 48 * 3600) if last else end - 24 * 3600)
     _set_stage(jid, "conferindo mensagens")
     sync.backfill(s, db, evo, g, start)  # recupera o que o webhook não entregou (e aprende quem é quem)
     rows = clean_rows(db.messages_between(jid, start, end), db, evo)
@@ -191,7 +192,7 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0) -> dict:
     work = None
     try:
         if not rows:
-            raise RuntimeError("Nenhuma mensagem guardada ainda para este grupo.")
+            raise RuntimeError("Nenhuma mensagem guardada neste período para este grupo.")
         now = datetime.now(ZoneInfo(s.tz))
         _set_stage(jid, "escrevendo o roteiro")
         turns = script_writer.write_script(
