@@ -1,419 +1,52 @@
 <!doctype html>
-<html lang="pt-BR" data-theme="light">
+<html lang="pt-BR" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
 <title>OptaCast</title>
-<style>
-:root{--bg:#f0f5f1;--card:#fff;--ink:#14231b;--muted:#69796f;--line:#e1eae4;--brand:#0f6b4a;--brand-ink:#fff;--soft:#e4f3ea;--warn:#fff6dc;--warn-ink:#7a5b00;--bad:#b4381f;--bad-soft:#fde9e4;--shadow:0 1px 2px rgba(15,60,40,.06),0 6px 20px rgba(15,60,40,.05)}
-[data-theme=dark]{--bg:#0e1612;--card:#16221b;--ink:#e6f1ea;--muted:#8aa093;--line:#243429;--brand:#2fb47d;--brand-ink:#052315;--soft:#1b3326;--warn:#3a3114;--warn-ink:#f1d27a;--bad:#ff8a6b;--bad-soft:#3a1d16;--shadow:none}
-*{box-sizing:border-box}
-body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-button,input,select,textarea{font:inherit;color:inherit}
-.hidden{display:none!important}
-.app{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
-aside{background:var(--card);border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
-.logo{display:flex;gap:10px;align-items:center;padding:4px 10px 18px}
-.logo i{width:38px;height:38px;border-radius:11px;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;font-style:normal;font-size:19px}
-.logo b{display:block;font-size:16px}.logo small{color:var(--muted);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
-nav button{display:flex;gap:11px;align-items:center;width:100%;text-align:left;border:0;background:none;padding:11px 12px;border-radius:11px;color:var(--muted);cursor:pointer;font-weight:500}
-nav button:hover{background:var(--soft);color:var(--ink)}
-nav button.on{background:var(--soft);color:var(--brand);font-weight:600;box-shadow:inset 3px 0 0 var(--brand)}
-.side-foot{margin-top:auto;display:flex;gap:8px}
-.ghost{border:1px solid var(--line);background:none;border-radius:10px;padding:9px 12px;cursor:pointer;flex:1}
-.ghost:hover{background:var(--soft)}
-main{padding:28px 32px 60px;max-width:1100px;width:100%}
-h1{margin:0 0 4px;font-size:26px}.sub{color:var(--muted);margin:0 0 22px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-bottom:20px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;box-shadow:var(--shadow)}
-.stat small{color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:11px}
-.stat b{display:block;font-size:30px;margin-top:6px}
-.chip{display:inline-block;padding:3px 10px;border-radius:99px;font-size:12px;font-weight:600;background:var(--soft);color:var(--brand)}
-.chip.bad{background:var(--bad-soft);color:var(--bad)}.chip.warn{background:var(--warn);color:var(--warn-ink)}
-.row{display:flex;align-items:center;gap:14px;padding:14px 4px;border-top:1px solid var(--line)}
-.row:first-child{border-top:0}.row .grow{flex:1;min-width:0}
-.row .name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.muted{color:var(--muted);font-size:13px}
-.btn{border:0;background:var(--brand);color:var(--brand-ink);padding:10px 16px;border-radius:11px;font-weight:600;cursor:pointer}
-.btn:hover{filter:brightness(1.08)}.btn:disabled{opacity:.5;cursor:default}
-.btn.sec{background:var(--soft);color:var(--brand)}.btn.danger{background:var(--bad-soft);color:var(--bad)}
-.btn.sm{padding:6px 12px;font-size:13px}
-.toolbar{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap}
-input[type=text],input[type=password],input[type=time],select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
-textarea{min-height:110px;resize:vertical}
-.sw{position:relative;width:44px;height:25px;flex:none}.sw input{opacity:0;position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer;z-index:1}
-.sw span{position:absolute;inset:0;background:var(--line);border-radius:99px;transition:.15s}
-.sw span:after{content:"";position:absolute;left:3px;top:3px;width:19px;height:19px;border-radius:50%;background:#fff;transition:.15s}
-.sw input:checked+span{background:var(--brand)}.sw input:checked+span:after{left:22px}
-.banner{background:var(--warn);color:var(--warn-ink);padding:11px 14px;border-radius:12px;margin-bottom:16px;font-size:14px}
-.banner.bad{background:var(--bad-soft);color:var(--bad)}
-.modal{position:fixed;inset:0;background:rgba(5,20,12,.55);display:grid;place-items:center;padding:16px;z-index:5}
-.modal .box{background:var(--card);border-radius:18px;width:min(560px,100%);max-height:92vh;overflow:auto;padding:22px}
-.modal h2{margin:0 0 14px;font-size:19px}
-.f{margin-bottom:12px}.f label{display:block;font-size:13px;color:var(--muted);margin-bottom:5px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
-.qr{display:grid;place-items:center;padding:16px}.qr img{width:260px;max-width:100%;border-radius:12px;background:#fff;padding:8px}
-audio{width:100%;margin-top:8px;height:36px}
-.login{min-height:100vh;display:grid;place-items:center;padding:20px}
-.login .card{width:min(380px,100%);padding:28px}
-.bars{display:flex;align-items:flex-end;gap:6px;height:96px;margin:10px 0 4px}
-.bars>div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:11px;color:var(--muted);gap:3px}
-.bars .bar{background:var(--brand);border-radius:6px 6px 0 0;width:100%;min-height:2px;opacity:.9}
-.bars.hrs{height:48px;gap:2px;margin-top:6px}.bars.hrs>div{font-size:0}.bars.hrs .bar{border-radius:3px 3px 0 0;background:var(--brand);opacity:.7}
-.axis{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
-.rk{display:flex;align-items:center;gap:10px;margin:6px 0;font-size:14px}.rk b{min-width:24px;text-align:right}
-.rk .tr{flex:1;height:8px;background:var(--soft);border-radius:99px;overflow:hidden}.rk .tr i{display:block;height:100%;background:var(--brand);border-radius:99px}
-.accts{display:flex;flex-direction:column;gap:6px;margin:0 0 14px}.accts small{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.06em;padding:0 4px}
-.accts button{text-align:left;padding:9px 12px;border-radius:10px;border:1.5px solid var(--line,#ddd);background:transparent;color:inherit;font:inherit;font-size:14px;cursor:pointer}
-.accts button.on{background:var(--soft);color:var(--brand);border-color:var(--brand);font-weight:600}
-.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:12px;z-index:9;font-size:14px}
-@media(max-width:800px){.accts{flex-direction:row;flex-wrap:wrap;order:2;width:100%;margin:0}.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;padding:10px;align-items:center}.logo{padding:0 8px 0 4px}nav{display:flex;gap:4px;flex-wrap:wrap;order:3;width:100%}nav button{padding:8px 10px;width:auto}nav button.on{box-shadow:none}.side-foot{margin:0 0 0 auto}main{padding:18px 14px 50px}.two{grid-template-columns:1fr}}
-.ic{width:19px;height:19px;flex:none}
-.logo i{background:linear-gradient(135deg,var(--brand),#18a06b);box-shadow:0 4px 14px rgba(24,160,107,.35)}.logo i .ic{width:21px;height:21px}
-nav button{transition:background .15s,color .15s}nav button .ic{opacity:.85}
-.card{transition:border-color .15s,box-shadow .15s}.card:hover{border-color:color-mix(in srgb,var(--brand) 30%,var(--line))}
-input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(--brand) 55%,transparent);outline-offset:1px}
-.chip{display:inline-flex;align-items:center;gap:6px}.chip:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.9}
-.strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));padding:0;overflow:hidden;margin-bottom:16px}
-.strip>div{padding:14px 18px;border-left:1px solid var(--line)}.strip>div:first-child{border-left:0}
-.strip small{display:block;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-size:11px;margin-bottom:6px}
-.strip b{font-size:20px}
-details.tools{margin-bottom:14px}details.tools>summary{cursor:pointer;font-weight:600;padding:12px 4px;list-style:none;display:flex;align-items:center;gap:8px;color:var(--muted)}
-details.tools>summary::-webkit-details-marker{display:none}details.tools>summary:before{content:"›";font-size:20px;transition:transform .15s;display:inline-block}
-details.tools[open]>summary:before{transform:rotate(90deg)}details.tools[open]>summary{color:var(--ink)}
-.ep{display:grid;grid-template-columns:1fr auto;gap:6px 14px;padding:14px 4px;border-top:1px solid var(--line)}.ep:first-child{border-top:0}
-.ep audio{grid-column:1/-1;height:34px;margin:2px 0 0}.ep .btns{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.skel{height:14px;border-radius:7px;background:linear-gradient(90deg,var(--soft),var(--line),var(--soft));background-size:200% 100%;animation:sk 1.2s infinite}
-@keyframes sk{0%{background-position:200% 0}100%{background-position:-200% 0}}
-.banner{border:1px solid color-mix(in srgb,currentColor 20%,transparent)}
-</style>
+<script>try{var t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="preload" href="/static/fonts/onest.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/app.css?v={{v}}">
 </head>
 <body>
-<div id="login" class="login hidden">
-  <form class="card" id="loginForm">
-    <div class="logo" style="padding:0 0 14px"><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></i><div><b>OptaCast</b><small>Podcast do grupo</small></div></div>
-    <div class="f"><label>Senha do painel</label><input type="password" id="pw" autocomplete="current-password" autofocus></div>
-    <div class="muted" id="loginErr" style="color:var(--bad);min-height:20px"></div>
-    <button class="btn" style="width:100%;margin-top:6px">Entrar</button>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
+<symbol id="i-group" viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2A7.5 7.5 0 1 1 20 11.5z"/></symbol>
+<symbol id="i-set" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 6v12M15.5 6v12" stroke-width="3.2"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
+<symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 3 19.5h18zM12 10v4.5M12 17v.2"/></symbol>
+</defs></svg>
+<div id="login" class="login" hidden>
+  <form id="loginForm">
+    <div class="brand"><span class="mark"><i></i><i></i><i></i><i></i></span>OptaCast</div>
+    <label class="field"><span>Senha do painel</span><input type="password" id="pw" autocomplete="current-password" required></label>
+    <p class="err" id="loginErr" role="alert"></p>
+    <button class="btn wide">Entrar</button>
   </form>
 </div>
-
-<div id="app" class="app hidden">
-  <aside>
-    <div class="logo"><i><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></i><div><b>OptaCast</b><small>Podcast do grupo</small></div></div>
-    <div id="acctbar" class="accts hidden"></div>
-    <nav>
-      <button data-p="dash" class="on"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>Dashboard</span></button>
-      <button data-p="groups"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Grupos</span></button>
-      <button data-p="people"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><span>Pessoas</span></button>
-      <button data-p="history"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Histórico</span></button>
-      <button data-p="wa"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg><span>WhatsApp</span></button>
+<div id="app" class="app" hidden>
+  <header class="side">
+    <a class="brand" href="#/inicio"><span class="mark"><i></i><i></i><i></i><i></i></span>OptaCast</a>
+    <nav aria-label="Principal">
+      <a href="#/inicio"><svg><use href="#i-home"/></svg>Início</a>
+      <a href="#/episodios"><svg><use href="#i-mic"/></svg>Episódios</a>
+      <a href="#/grupos"><svg><use href="#i-group"/></svg>Grupos</a>
+      <a href="#/ajustes"><svg><use href="#i-set"/></svg>Ajustes</a>
     </nav>
-    <div class="side-foot"><button class="ghost" id="theme">🌙</button><button class="ghost" id="logout">Sair</button></div>
-  </aside>
-  <main id="view"></main>
+    <a class="conn" id="conn" href="#/ajustes/whatsapp"></a>
+  </header>
+  <main id="view" tabindex="-1"></main>
 </div>
-<div id="modal" class="modal hidden"></div>
-
-<script>
-const $=s=>document.querySelector(s);
-const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let page="dash",timer=null,groupsData=null,ACCTS=[],acc=localStorage.getItem("acc")||"";
-const q_=()=>acc?"account="+encodeURIComponent(acc):"";
-const qs=(path,extra="")=>{const p=[extra,q_()].filter(Boolean).join("&");return p?path+(path.includes("?")?"&":"?")+p:path};
-async function loadAccts(){
-  try{ACCTS=await api("/api/accounts")}catch(e){return}
-  if(!ACCTS.some(a=>a.instance===acc))acc=ACCTS[0]?ACCTS[0].instance:"";
-  const bar=$("#acctbar");
-  if(ACCTS.length<2){bar.classList.add("hidden");bar.innerHTML="";acc="";return}
-  if(!acc)acc=ACCTS[0].instance;
-  bar.classList.remove("hidden");
-  bar.innerHTML="<small>WhatsApp</small>"+ACCTS.map(a=>`<button data-i="${esc(a.instance)}" class="${a.instance===acc?"on":""}">📱 ${esc(a.label)}</button>`).join("");
-  bar.querySelectorAll("button").forEach(b=>b.onclick=()=>{acc=b.dataset.i;localStorage.setItem("acc",acc);window._q="";loadAccts();if(page!=="wa")go(page);else go("dash")});
-}
-
-async function api(path,opt={}){
-  const r=await fetch(path,{credentials:"same-origin",headers:{"Content-Type":"application/json"},...opt,body:opt.body?JSON.stringify(opt.body):undefined});
-  if(r.status===401&&path!=="/api/login"){showLogin();throw new Error("login")}
-  let d=null;try{d=await r.json()}catch(e){}
-  if(!r.ok)throw new Error((d&&(d.error||d.detail))||("Erro "+r.status));
-  return d;
-}
-async function copyText(t){try{await navigator.clipboard.writeText(t)}catch(e){const i=document.createElement("input");i.value=t;document.body.appendChild(i);i.select();document.execCommand("copy");i.remove()}}
-function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.appendChild(t);setTimeout(()=>t.remove(),3200)}
-function showLogin(){$("#app").classList.add("hidden");$("#login").classList.remove("hidden");clearInterval(timer)}
-function showApp(){$("#login").classList.add("hidden");$("#app").classList.remove("hidden");loadAccts().then(()=>go(page))}
-function fmtDate(ts){return new Date(ts*1000).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}
-const STATE={open:["Conectado",""],connecting:["Conectando…","warn"],close:["Desconectado","bad"],erro:["Sem resposta da Evolution","bad"]};
-function stateChip(s){const [t,c]=STATE[s]||[s,"warn"];return `<span class="chip ${c}">${esc(t)}</span>`}
-
-$("#loginForm").onsubmit=async e=>{e.preventDefault();$("#loginErr").textContent="";
-  try{await api("/api/login",{method:"POST",body:{password:$("#pw").value}});$("#pw").value="";showApp()}catch(err){$("#loginErr").textContent=err.message}};
-$("#logout").onclick=async()=>{await api("/api/logout",{method:"POST"}).catch(()=>{});showLogin()};
-$("#theme").onclick=()=>{const d=document.documentElement;const n=d.dataset.theme==="dark"?"light":"dark";d.dataset.theme=n;localStorage.setItem("theme",n);$("#theme").textContent=n==="dark"?"☀️":"🌙"};
-{const t=localStorage.getItem("theme");if(t){document.documentElement.dataset.theme=t;$("#theme").textContent=t==="dark"?"☀️":"🌙"}}
-document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go(b.dataset.p));
-
-function go(p){page=p;clearInterval(timer);
-  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.p===p));
-  ({dash:dash,groups:groups,history:history_,wa:wa,people:people})[p]();
-}
-
-/* ---------------- Dashboard ---------------- */
-async function dash(){
-  const v=$("#view");
-  const draw=async()=>{
-    if(window._pick||[...v.querySelectorAll("audio")].some(a=>!a.paused))return;  // não redesenha com o seletor de arquivo aberto
-    const [s,act]=await Promise.all([api(qs("/api/status")),api(qs("/api/activity")).catch(()=>[])]);
-    v.innerHTML=`<h1>Dashboard${ACCTS.length>1?" · "+esc((ACCTS.find(a=>a.instance===acc)||{}).label||""):""}</h1><p class="sub">Visão geral do seu podcast diário.</p>
-    ${s.accounts.filter(a=>a.state!=="open"&&(!acc||a.instance===acc)).map(a=>`<div class="banner bad">O número <b>${esc(a.label)}</b> não está conectado. Abra a aba <b>WhatsApp</b> e leia o QR code.</div>`).join("")}
-    ${s.review_pending?`<div class="banner" style="cursor:pointer" onclick="go('history')">🎧 ${s.review_pending} episódio(s) esperando você ouvir e aprovar. Toque aqui para abrir o Histórico.</div>`:""}
-    ${(s.alerts||[]).map(t=>`<div class="banner bad">${esc(t)}</div>`).join("")}
-    ${!s.groups.length?`<div class="banner">Nenhum grupo ligado ainda. Vá em <b>Grupos</b> e ative o podcast em um deles.</div>`:""}
-    <div class="card strip">
-      <div><small>WhatsApp${s.accounts.length>1?" · "+esc((s.accounts.find(a=>a.instance===acc)||{}).label||""):""}</small>${stateChip((s.accounts.find(a=>a.instance===acc)||s.accounts[0]).state)}</div>
-      <div><small>Grupos ativos</small><b>${s.groups.length}</b></div>
-      <div><small>Episódios enviados</small><b>${s.episodes_sent}</b></div>
-      <div><small>Último episódio</small><b>${s.last_episode?fmtDate(s.last_episode):"—"}</b></div>
-    </div>
-    <div class="card" style="margin-bottom:14px"><div class="name">Saúde do sistema</div>
-      ${(s.health||[]).map(h=>`<div class="row"><div class="grow muted">Última mensagem recebida · ${esc(h.group)}</div><span class="chip ${h.last_msg_min!=null&&h.last_msg_min>240?"warn":""}">${h.last_msg_min==null?"—":h.last_msg_min<60?"há "+h.last_msg_min+" min":"há "+Math.floor(h.last_msg_min/60)+" h"}</span></div>`).join("")}
-      <div class="row"><div class="grow muted">Backup do banco</div><span class="chip ${s.backup_h==null||s.backup_h>30?"warn":""}">${s.backup_h==null?"ainda não feito":s.backup_h<1?"agora há pouco":"há "+s.backup_h+" h"}</span></div>
-      <div class="row"><div class="grow muted">Aviso no seu WhatsApp (quedas e falhas)</div><span class="chip ${s.alert_set?"":"warn"}">${s.alert_set?"ligado":"usando o número do bot"}</span></div></div>
-    <details class="tools" id="tools" ${window._toolsOpen?"open":""}><summary>Ferramentas · importar conversa, música de fundo, teste de voz</summary>
-    <div class="card" style="margin-bottom:14px" id="impc"><div class="name">Importar conversa do WhatsApp</div><div class="muted">Se faltou mensagem, no grupo toque em ⋮ → Mais → Exportar conversa → <b>Sem mídia</b> e envie o .zip aqui. Repetidas são ignoradas.</div>
-      <div class="row" style="border:0;gap:8px;flex-wrap:wrap"><select id="impg" class="grow"></select><label class="muted" style="display:flex;align-items:center;gap:6px">a partir de <input type="datetime-local" id="impd"></label>
-      <button class="btn sec sm" id="impb">Escolher arquivo e importar</button></div><div class="muted" id="impm"></div></div>
-    <div class="card" style="margin-bottom:14px" id="musc"><div class="row" style="border:0;align-items:flex-start"><div class="grow"><div class="name">Música de fundo</div><div class="muted" id="musm">Carregando…</div><audio id="musa" controls preload="none" class="hidden" style="margin-top:8px;width:100%"></audio></div>
-      <input type="file" id="musf" accept="audio/*,.mp3,.wav,.m4a,.ogg" class="hidden"><button class="btn sec sm" id="musb">Enviar música</button><button class="btn danger sm hidden" id="musr" style="margin-left:6px">Voltar ao padrão</button></div></div>
-    <div class="card" style="margin-bottom:14px" id="sfxc"><div class="name">Sons de efeito</div><div class="muted">Cada som toca no momento certo da conversa (veja o nome de cada um). Envie o seu MP3 (até 8 s) para trocar.</div><div id="sfxl"><p class="muted">Carregando…</p></div><input type="file" id="sfxf" accept="audio/*,.mp3,.wav,.m4a,.ogg" class="hidden"></div>
-    <div class="card" style="margin-bottom:14px"><div class="row" style="border:0"><div class="grow"><div class="name">Voz do Gemini</div><div class="muted" id="ttsr">${esc(window._tts||"Teste se a voz natural está funcionando.")}</div></div><button class="btn sec sm" id="ttsb">Testar voz</button></div></div>
-    </details>
-    <div class="card"><h3 style="margin:0 0 6px">Grupos monitorados</h3>
-    ${s.groups.map(g=>`<div class="row"><div class="grow"><div class="name">${esc(g.name)}</div>
-      <div class="muted">${g.paused?"Sem episódio automático hoje (já enviado ou pausado) · próximo amanhã às "+g.time:"Próximo episódio às "+g.time} · ${g.pending} mensagens guardadas${g.pending<s.min_messages?` (mínimo ${s.min_messages})`:""}</div></div>
-      ${g.running?'<span class="chip warn">Gerando…</span>':""}<button class="btn sec sm" data-qc="${esc(g.jid)}">Configurar</button></div>`).join("")||'<p class="muted">Nada por aqui ainda.</p>'}</div>
-    ${act.map(activityCard).join("")}`;
-    music();sfx();impGroups();
-  };
-  await draw().catch(()=>{});timer=setInterval(()=>draw().catch(()=>{}),8000);
-}
-document.addEventListener("toggle",e=>{if(e.target.id==="tools")window._toolsOpen=e.target.open},true);
-window._imp=window._imp||{jid:"",since:"",msg:""};
-(function(){let f=document.getElementById("impf");if(!f){f=document.createElement("input");f.type="file";f.id="impf";f.style.display="none";document.body.appendChild(f)}})();
-function impDefault(){const e=$("#impd");if(!e)return;if(!window._imp.since){const d=new Date(Date.now()-86400000);d.setMinutes(0,0,0);const z=n=>String(n).padStart(2,"0");window._imp.since=`${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`}e.value=window._imp.since;const m=$("#impm");if(m)m.textContent=window._imp.msg}
-async function impGroups(){impDefault();const s=$("#impg");if(!s)return;try{const l=await api(qs("/api/import/groups"));s.innerHTML=l.map(g=>`<option value="${g.jid}">${g.name.replace(/</g,"&lt;")}</option>`).join("")||'<option value="">Nenhum grupo ligado</option>';if(window._imp.jid)s.value=window._imp.jid;window._imp.jid=s.value}catch(e){}}
-function impSay(t){window._imp.msg=t;const m=$("#impm");if(m)m.textContent=t}
-document.addEventListener("change",e=>{if(e.target.id==="impg")window._imp.jid=e.target.value;if(e.target.id==="impd")window._imp.since=e.target.value});
-document.addEventListener("click",e=>{if(e.target.id==="impb"){if(!window._imp.jid)return toast("Ligue um grupo primeiro");document.getElementById("impf").click()}});
-document.addEventListener("change",async e=>{if(e.target.id!=="impf")return;const f=e.target.files[0];if(!f)return;impSay("Importando…");
-  try{const r=await fetch("/api/import?jid="+encodeURIComponent(window._imp.jid)+"&since="+encodeURIComponent(window._imp.since),{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/octet-stream"},body:f});const d=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error(d.error||d.detail||("Erro "+r.status));impSay(`Pronto: ${d.importadas} mensagens novas (de ${d.lidas} lidas no arquivo).`);toast("Conversa importada")}catch(x){impSay("✗ "+x.message)}
-  e.target.value=""});
-async function music(){
-  const m=$("#musm");if(!m)return;
-  try{const d=await api("/api/music");
-    m.textContent=d.custom?`Sua música (${Math.floor(d.seconds/60)}:${String(d.seconds%60).padStart(2,"0")}) está em uso nos episódios.`:"Usando a música padrão (lo-fi gerada pelo sistema). Envie um MP3 de uma biblioteca livre, como Pixabay Music ou YouTube Audio Library.";
-    $("#musr").classList.toggle("hidden",!d.custom);const a=$("#musa");a.classList.toggle("hidden",!d.custom);if(d.custom&&!a.src.includes("/api/music/audio"))a.src="/api/music/audio?"+Date.now();
-  }catch(e){}}
-async function sfx(){const box=$("#sfxl");if(!box)return;
-  try{const l=await api("/api/sfx");box.innerHTML=l.map(x=>`<div class="row" style="border:0;gap:8px;flex-wrap:wrap"><div class="grow"><div>${esc(x.label)}</div><div class="muted">${x.custom?"seu arquivo":x.builtin?"som padrão do sistema":"ainda sem som (não toca)"}</div>${x.custom?`<audio controls preload="none" src="/api/sfx/${x.name}/audio?${Date.now()}" style="margin-top:6px;width:100%;max-width:320px"></audio>`:""}</div>
-    <button class="btn sec sm" data-sfx="${x.name}">Enviar som</button>${x.custom?`<button class="btn danger sm" data-sfxr="${x.name}">${x.builtin?"Voltar ao padrão":"Remover"}</button>`:""}</div>`).join("")}catch(e){box.innerHTML='<p class="muted">Não consegui carregar.</p>'}}
-window.addEventListener("focus",()=>setTimeout(()=>{window._pick=false},2000));
-document.addEventListener("click",e=>{const t=e.target;
-  if(t.dataset&&t.dataset.sfx){window._sfxName=t.dataset.sfx;window._pick=true;$("#sfxf").click()}
-  if(t.dataset&&t.dataset.sfxr){api("/api/sfx/"+t.dataset.sfxr,{method:"DELETE"}).then(()=>{sfx();toast("Removido")}).catch(x=>toast(x.message))}});
-document.addEventListener("change",async e=>{if(e.target.id!=="sfxf")return;const f=e.target.files[0];e.target.value="";if(!f||!window._sfxName)return;
-  try{const r=await fetch("/api/sfx/"+window._sfxName,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/octet-stream"},body:f});const d=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error(d.error||d.detail||("Erro "+r.status));toast("Som salvo");sfx()}catch(x){toast(x.message)}window._pick=false});
-document.addEventListener("click",e=>{if(e.target.id==="musb"){window._pick=true;$("#musf").click()};
-  if(e.target.id==="musr"){api("/api/music",{method:"DELETE"}).then(()=>{$("#musa").removeAttribute("src");music();toast("Voltei para a música padrão")}).catch(x=>toast(x.message))}});
-document.addEventListener("change",async e=>{if(e.target.id!=="musf")return;const f=e.target.files[0];if(!f)return;
-  $("#musm").textContent="Enviando e preparando…";
-  try{const r=await fetch("/api/music",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/octet-stream"},body:f});const d=await r.json().catch(()=>({}));
-    if(!r.ok)throw new Error(d.error||("Erro "+r.status));$("#musa").removeAttribute("src");toast("Música de fundo trocada")}catch(x){toast(x.message)}
-  e.target.value="";music()});
-document.addEventListener("click",async e=>{if(e.target.id!=="ttsb")return;const b=e.target,r=$("#ttsr");b.disabled=true;r.textContent="Testando…";
-  try{const d=await api("/api/tts-test",{method:"POST"});window._tts=d.ok?"✓ Voz do Gemini funcionando":"✗ Falhou: "+(d.error||"sem áudio");r.textContent=window._tts}catch(err){window._tts="✗ "+err.message;r.textContent=window._tts}b.disabled=false});
-
-function activityCard(a){
-  const mx=Math.max(1,...a.days.map(d=>d.n)),hm=Math.max(1,...a.hours);
-  const rk=Math.max(1,...a.ranking.map(r=>r.n));
-  return `<div class="card" style="margin-top:14px"><h3 style="margin:0">Atividade · ${esc(a.name)}</h3>
-   <div class="muted">Últimos 7 dias · ${a.total} mensagens guardadas</div>
-   <div class="bars">${a.days.map(d=>`<div title="${d.n} mensagens"><span>${d.n}</span><div class="bar" style="height:${Math.round(d.n/mx*70)}%"></div><span>${esc(d.d)}</span></div>`).join("")}</div>
-   <div class="muted" style="margin-top:12px">Horários mais movimentados</div>
-   <div class="bars hrs">${a.hours.map((n,h)=>`<div title="${h}h: ${n} mensagens"><div class="bar" style="height:${Math.round(n/hm*100)}%"></div></div>`).join("")}</div>
-   <div class="axis"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>23h</span></div>
-   <div class="muted" style="margin-top:14px">Quem mais falou nos últimos 7 dias</div>
-   ${a.ranking.map((r,i)=>`<div class="rk"><span>${i+1}º</span><span style="min-width:110px">${esc(r.who)}</span><div class="tr"><i style="width:${Math.round(r.n/rk*100)}%"></i></div><b>${r.n}</b></div>`).join("")||'<p class="muted">Ainda sem mensagens.</p>'}</div>`;
-}
-
-/* ---------------- Grupos ---------------- */
-async function groups(refresh=false){
-  const v=$("#view");v.innerHTML=`<h1>Grupos</h1><p class="sub">Escolha em quais grupos o podcast diário vai rodar.</p><p class="muted">Carregando…</p>`;
-  if(!refresh){try{const q=await api("/api/groups/saved");if(q&&q.groups&&q.groups.length&&$("#view h1")&&$("#view h1").textContent.startsWith("Grupos")){groupsData=q;drawGroups();$("#view .sub").insertAdjacentHTML("afterend",'<p class="muted" id="gld">Carregando os outros grupos do WhatsApp…</p>')}}catch(e){}}
-  try{groupsData=await api(qs("/api/groups",refresh?"refresh=1":""))}catch(e){const l=$("#gld");if(l)l.remove();return}
-  if($("#view h1")&&$("#view h1").textContent.startsWith("Grupos"))drawGroups();
-}
-function drawGroups(){
-  const d=groupsData,v=$("#view"),q=(window._q||"").toLowerCase();
-  const list=d.groups.filter(g=>g.name.toLowerCase().includes(q));
-  v.innerHTML=`<h1>Grupos${ACCTS.length>1?" · "+esc((ACCTS.find(a=>a.instance===acc)||{}).label||""):""}</h1><p class="sub">Escolha em quais grupos o podcast diário vai rodar. O bot só guarda mensagens dos grupos ligados.</p>
-  ${d.error?`<div class="banner bad">${esc(d.error)}</div>`:""}
-  <div class="toolbar"><input type="text" id="gq" placeholder="Buscar grupo…" value="${esc(window._q||"")}" style="flex:1;min-width:200px"><button class="btn sec" id="gr">Atualizar lista</button></div>
-  <div class="card">${list.map(g=>`<div class="row" data-j="${esc(g.jid)}">
-     <label class="sw"><input type="checkbox" ${g.enabled?"checked":""} data-t="${esc(g.jid)}"><span></span></label>
-     <div class="grow"><div class="name">${esc(g.name)}</div><div class="muted">${g.size?g.size+" participantes · ":""}${g.enabled?(g.paused_today?"Sem automático hoje · próximo amanhã":"Episódio diário às "+g.time):"Desligado"}</div></div>
-     ${g.running?'<span class="chip warn">Gerando…</span>':""}
-     <button class="btn sec sm" data-c="${esc(g.jid)}">Configurar</button></div>`).join("")||'<p class="muted">Nenhum grupo encontrado.</p>'}</div>`;
-  $("#gq").oninput=e=>{window._q=e.target.value;const p=e.target.selectionStart;drawGroups();const i=$("#gq");i.focus();i.setSelectionRange(p,p)};
-  $("#gr").onclick=()=>groups(true);
-  v.querySelectorAll("[data-t]").forEach(i=>i.onchange=async()=>{
-    const g=groupsData.groups.find(x=>x.jid===i.dataset.t);
-    try{const r=await api("/api/groups/"+encodeURIComponent(g.jid),{method:"PUT",body:{enabled:i.checked,name:g.name,account:g.account}});Object.assign(g,r);toast(i.checked?"Podcast ligado neste grupo":"Podcast desligado");drawGroups()}
-    catch(e){i.checked=!i.checked;toast(e.message)}});
-  v.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>openGroup(b.dataset.c));
-}
-function redrawGroups(){if($("#gq"))drawGroups()}  // só redesenha a lista quando a tela de Grupos está aberta
-document.addEventListener("click",async e=>{const b=e.target.closest&&e.target.closest("[data-qc]");if(!b)return;
-  b.disabled=true;try{groupsData=await api(qs("/api/groups/saved"));openGroup(b.dataset.qc)}catch(x){toast(x.message)}b.disabled=false});
-function openGroup(jid){
-  const d=groupsData,g=d.groups.find(x=>x.jid===jid),df=d.defaults;
-  const opts=(sel,def)=>`<option value="">Padrão (${esc(d.voices[def]||def)})</option>`+Object.entries(d.voices).map(([k,l])=>`<option value="${k}" ${sel===k?"selected":""}>${esc(l)}</option>`).join("");
-  const m=$("#modal");m.classList.remove("hidden");
-  m.innerHTML=`<div class="box"><h2>${esc(g.name)}</h2>
-   <div class="f"><label>Como chamar o grupo no podcast</label><input type="text" id="m_sn" value="${esc(g.spoken_name)}" placeholder="${esc(g.name.replace(/[^\p{L}\p{N} ]+/gu," ").replace(/\s+/g," ").trim())}"><div class="muted" style="margin-top:4px">Ex.: galera do Fênix. Em branco, usa o nome do grupo.</div></div>
-   <div class="f"><label>Pronúncia de nomes (uma por linha)</label><textarea id="m_pr" rows="3" placeholder="Jool = Djul">${esc(g.pronunciations)}</textarea><div class="muted" style="margin-top:4px">Se a voz ler um nome errado, escreva como ele deve soar. Ex.: Jool = Djul. Só muda a fala, não o texto.</div></div>
-   <div class="two"><div class="f"><label>Horário do episódio</label><input type="time" id="m_time" value="${g.time}"></div>
-   <div class="f"><label>Nome do podcast</label><input type="text" id="m_pn" value="${esc(g.podcast_name)}" placeholder="${esc(g.default_podcast)}"></div></div>
-   <div class="two"><div class="f"><label>Apresentador 1</label><input type="text" id="m_an" value="${esc(g.host_a_name)}" placeholder="${esc(df.host_a_name)}"></div>
-   <div class="f"><label>Voz do apresentador 1</label><select id="m_av">${opts(g.host_a_voice,df.host_a_voice)}</select></div></div>
-   <div class="two"><div class="f"><label>Apresentador 2</label><input type="text" id="m_bn" value="${esc(g.host_b_name)}" placeholder="${esc(df.host_b_name)}"></div>
-   <div class="f"><label>Voz do apresentador 2</label><select id="m_bv">${opts(g.host_b_voice,df.host_b_voice)}</select></div></div>
-   <div class="f"><label>Texto que vai junto do áudio (use {podcast} para o nome do podcast e {grupo} para o nome do grupo)</label><textarea id="m_it" placeholder="${esc(df.intro_text)}">${esc(g.intro_text)}</textarea></div>
-   <div class="two"><div class="f"><label>Tom do episódio</label><select id="m_tone">
-     ${[["","Padrão (animado)"],["zoeira","😂 Divertido e engraçado (zoeira)"],["serio","💼 Sério e profissional"],["informativo","📰 Informativo (jornal)"]].map(([v,l])=>`<option value="${v}" ${g.tone===v?"selected":""}>${l}</option>`).join("")}</select></div>
-   <div class="f"><label>Resumo em texto</label><label style="display:flex;gap:8px;align-items:center;margin-top:9px;color:var(--ink);font-size:14px"><input type="checkbox" id="m_ts" ${g.text_summary?"checked":""}> Mandar junto com o áudio</label></div></div>
-   <div class="f"><label>Revisão</label><label style="display:flex;gap:8px;align-items:center;margin-top:9px;color:var(--ink);font-size:14px"><input type="checkbox" id="m_rv" ${g.review?"checked":""}> Só enviar depois que eu ouvir e aprovar no painel</label><div class="muted" style="margin-top:4px">Nos horários automáticos o episódio fica esperando em Histórico e você recebe um aviso no WhatsApp. "Gerar e enviar agora" continua enviando direto.</div></div>
-   <div class="f"><label>Dias sem episódio</label><div id="m_days" style="display:flex;gap:6px;flex-wrap:wrap">
-     ${["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"].map((n,i)=>`<label class="chip" style="cursor:pointer;display:inline-flex;gap:5px;align-items:center"><input type="checkbox" value="${i}" ${(g.skip_days||[]).includes(i)?"checked":""}>${n}</label>`).join("")}</div></div>
-   ${g.enabled?`<div class="f"><label>Feed RSS privado (para ouvir no app de podcast)</label>
-   <div style="display:flex;gap:8px"><input type="text" id="m_feed" readonly value="${g.feed_token?esc(location.origin+"/feed/"+g.feed_token+".xml"):""}" placeholder="Clique em Gerar link">
-   <button class="btn sec sm" id="m_feedbtn" style="flex:none">${g.feed_token?"Copiar":"Gerar link"}</button></div></div>`:""}
-   <div class="actions"><button class="btn" id="m_save">Salvar</button>
-   ${g.enabled?`<button class="btn sec" id="m_pause">${g.paused_today?"Retomar hoje":"Pausar hoje"}</button>`:""}
-   <label class="muted" style="display:flex;align-items:center;gap:6px;flex-basis:100%;margin-bottom:6px">Só mensagens a partir de (opcional) <input type="datetime-local" id="m_since"></label>
-   <button class="btn sec" id="m_test" ${g.enabled?"":"disabled"}>Gerar para ouvir (não envia)</button>
-   <button class="btn sec" id="m_send" ${g.enabled?"":"disabled"}>Gerar e enviar agora</button>
-   <button class="ghost" id="m_x" style="flex:none">Fechar</button></div>
-   ${g.enabled?"":'<p class="muted">Ligue o grupo na lista para poder gerar episódios.</p>'}</div>`;
-  const close=()=>{m.classList.add("hidden");m.innerHTML=""};
-  $("#m_x").onclick=close;m.onclick=e=>{if(e.target===m)close()};
-  const body=()=>({name:g.name,account:g.account,spoken_name:$("#m_sn").value,pronunciations:$("#m_pr").value,time:$("#m_time").value,podcast_name:$("#m_pn").value,host_a_name:$("#m_an").value,host_a_voice:$("#m_av").value,host_b_name:$("#m_bn").value,host_b_voice:$("#m_bv").value,intro_text:$("#m_it").value,tone:$("#m_tone").value,text_summary:$("#m_ts").checked,review:$("#m_rv").checked,skip_days:[...document.querySelectorAll("#m_days input:checked")].map(i=>+i.value)});
-  const save=async()=>{const r=await api("/api/groups/"+encodeURIComponent(jid),{method:"PUT",body:body()});Object.assign(g,r)};
-  $("#m_save").onclick=async()=>{try{await save();toast("Salvo");close();redrawGroups()}catch(e){toast(e.message)}};
-  const run=send=>async()=>{try{await save();await api("/api/groups/"+encodeURIComponent(jid)+"/run?send="+send+($("#m_since").value?"&since="+encodeURIComponent($("#m_since").value):""),{method:"POST"});
-    toast(send?"Gerando e enviando… acompanhe no Histórico":"Gerando… o áudio aparece no Histórico");close();go("history")}catch(e){toast(e.message)}};
-  $("#m_test").onclick=run(false);$("#m_send").onclick=run(true);
-  const pb=$("#m_pause");if(pb)pb.onclick=async()=>{try{const r=await api("/api/groups/"+encodeURIComponent(jid),{method:"PUT",body:{pause_today:!g.paused_today}});
-    Object.assign(g,r);pb.textContent=g.paused_today?"Retomar hoje":"Pausar hoje";toast(g.paused_today?"Sem episódio hoje neste grupo":"Episódio de hoje liberado");redrawGroups()}catch(e){toast(e.message)}};
-  const fb=$("#m_feedbtn");if(fb)fb.onclick=async()=>{try{
-    if(!g.feed_token){const r=await api("/api/groups/"+encodeURIComponent(jid)+"/feed",{method:"POST"});g.feed_token=r.token;
-      $("#m_feed").value=location.origin+"/feed/"+r.token+".xml";fb.textContent="Copiar";return}
-    await copyText($("#m_feed").value);toast("Link do feed copiado")}catch(e){toast(e.message)}};
-}
-
-/* ---------------- Histórico ---------------- */
-const EP={enviado:["Enviado",""],revisar:["Aguardando sua aprovação","warn"],gerado:["Só gerado","warn"],gerando:["Gerando…","warn"],erro:["Erro","bad"]};
-async function history_(){
-  const v=$("#view");
-  const draw=async()=>{
-    if([...v.querySelectorAll("audio")].some(a=>!a.paused))return;
-    const eps=await api(qs("/api/episodes"));
-    const only=window._onlySent!==false;const off=!!window._showOff;const list=eps.filter(e=>(off||e.group_on)&&(!only||e.sent||e.status==="gerando"||e.status==="erro"||e.status==="revisar"));const hid=eps.filter(e=>e.group_on).length-eps.filter(e=>e.group_on&&(!only||e.sent||e.status==="gerando"||e.status==="erro"||e.status==="revisar")).length;
-    v.innerHTML=`<h1>Histórico${ACCTS.length>1?" · "+esc((ACCTS.find(a=>a.instance===acc)||{}).label||""):""}</h1><p class="sub">Episódios gerados. Os mais antigos são apagados automaticamente.</p>
-    <div class="toolbar"><label class="muted" style="display:flex;align-items:center;gap:8px"><span class="sw"><input type="checkbox" id="onlysent" ${only?"checked":""}><span></span></span>Mostrar só os enviados${hid?` (${hid} de teste ocultos)`:""}</label>
-    <label class="muted" style="display:flex;align-items:center;gap:8px"><span class="sw"><input type="checkbox" id="showoff" ${off?"checked":""}><span></span></span>Incluir grupos desligados</label></div>
-    <div class="card">${list.map(e=>{const [t,c]=EP[e.status]||[e.status,"warn"];return `<div class="ep"><div><div class="name">${esc(e.group)}</div>
-      <div class="muted">${fmtDate(e.created_at)} · ${e.messages} mensagens${e.engine?" · voz "+(e.engine==="gemini"?"Gemini":"Edge"):""}${e.trigger==="auto"?" · automático":""}</div>
-      ${e.error?`<div class="muted" style="color:var(--bad)">${esc(e.error)}</div>`:""}</div>
-      <div class="btns"><span class="chip ${c}">${t}${e.stage?" · "+esc(e.stage):""}</span>
-      ${e.audio&&!e.sent&&e.status!=="gerando"?`<button class="btn sm" data-ok="${e.id}">${e.status==="revisar"?"Aprovar e enviar":"Enviar agora"}</button>`:""}
-      ${e.audio?`<button class="btn sec sm" data-r="${e.id}">Ver roteiro</button>`:""}
-      ${e.share_token?`<button class="btn sec sm" data-s="${esc(e.share_token)}">Copiar link</button>`:""}
-      ${!e.sent&&e.status!=="gerando"?`<button class="btn danger sm" data-d="${e.id}">Apagar</button>`:""}</div>
-      ${e.audio?`<audio controls preload="none" src="${e.audio}"></audio>`:""}</div>`}).join("")||'<p class="muted">Nenhum episódio ainda.</p>'}</div>`;
-    const os=$("#onlysent");if(os)os.onchange=()=>{window._onlySent=os.checked;draw()};
-    const so=$("#showoff");if(so)so.onchange=()=>{window._showOff=so.checked;draw()};
-    v.querySelectorAll("[data-r]").forEach(b=>b.onclick=async()=>{try{const d=await api("/api/episodes/"+b.dataset.r+"/script");
-      const m=$("#modal");m.classList.remove("hidden");
-      m.innerHTML=`<div class="box"><h2>Roteiro do episódio</h2>${d.humor===true?'<p class="muted">😂 Retoque de humor aplicado</p>':d.humor===false?`<p class="muted">Retoque de humor não aplicado${d.warn?": "+esc(d.warn):""}</p>`:""}${d.turns.map(t=>`<p style="margin:8px 0"><b>${esc(t.speaker)}:</b> ${esc(t.text)}${t.sfx?` <span class="chip">${{rimshot:"🥁 ba-dum-tss",trombone:"🎺 trombone",socorro:"🆘 por favor me ajuda"}[t.sfx]||""}</span>`:""}</p>`).join("")}<div style="text-align:right;margin-top:14px"><button class="btn sec" id="rclose">Fechar</button></div></div>`;
-      $("#rclose").onclick=()=>m.classList.add("hidden")}catch(e){toast(e.message)}});
-    v.querySelectorAll("[data-ok]").forEach(b=>b.onclick=async()=>{if(!confirm("Enviar este episódio para o grupo agora?"))return;b.disabled=true;b.textContent="Enviando…";
-      try{await api("/api/episodes/"+b.dataset.ok+"/send",{method:"POST"});toast("Enviado! O automático de hoje foi pulado; o próximo sai amanhã no horário de sempre")}catch(e){toast(e.message)}draw()});
-    v.querySelectorAll("[data-s]").forEach(b=>b.onclick=async()=>{await copyText(location.origin+"/e/"+b.dataset.s);toast("Link do episódio copiado")});
-    v.querySelectorAll("[data-d]").forEach(b=>b.onclick=async()=>{await api("/api/episodes/"+b.dataset.d,{method:"DELETE"}).catch(e=>toast(e.message));draw()});
-  };
-  await draw().catch(()=>{});timer=setInterval(()=>draw().catch(()=>{}),6000);
-}
-
-/* ---------------- WhatsApp ---------------- */
-async function people(){
-  const v=$("#view");
-  v.innerHTML=`<h1>Pessoas</h1><p class="sub">Quem apareceu nas últimas 72 h sem nome certo. Digite como quer que o podcast chame cada um e toque em Salvar. Deixe vazio para voltar ao automático.</p><div id="pl"><p class="muted">Carregando…</p></div>`;
-  const l=await api("/api/people");
-  $("#pl").innerHTML=l.length?l.map(p=>`<div class="card" style="margin-bottom:10px" data-pid="${esc(p.pid)}"><div class="muted">Hoje aparece como <b>${esc(p.shown)}</b>${p.tel?" · telefone "+esc(p.tel):""} · ${p.count} mensagens</div>
-    <div class="muted" style="margin:4px 0 8px">“${esc(p.example)}”</div>
-    <div class="toolbar" style="margin:0"><input type="text" value="${esc(p.nickname)}" placeholder="Nome (ex.: Dei de Costa)" maxlength="60" style="flex:1;min-width:160px"><button class="btn sm" data-sv>Salvar</button></div></div>`).join(""):'<div class="banner">Todo mundo que falou recentemente está com nome. 🎉</div>';
-  v.querySelectorAll("[data-sv]").forEach(b=>b.onclick=async()=>{const c=b.closest("[data-pid]");
-    try{await api("/api/people",{method:"POST",body:{pid:c.dataset.pid,name:c.querySelector("input").value}});toast("Salvo")}catch(e){toast(e.message)}});
-}
-async function wa(){
-  const v=$("#view");
-  const accts=await api("/api/accounts");
-  v.innerHTML=`<h1>WhatsApp</h1><p class="sub">Os números que o podcast usa para ler e postar nos grupos. Cada grupo fica ligado a um número.</p>
-  ${accts.map((a,i)=>`<div class="card" style="margin-bottom:14px" data-a="${esc(a.instance)}"><div class="row" style="border:0"><div class="grow"><div class="name">${esc(a.label)}</div><div class="muted" data-st>Verificando…</div></div>
-   <button class="btn sec sm" data-ren style="margin-right:6px">Renomear</button><button class="btn sec sm" data-qr>Gerar QR code</button><button class="btn sec sm" data-relink style="margin-left:6px">Refazer conexão</button>${a.default?"":'<button class="btn sec sm" data-rm style="margin-left:6px">Remover</button>'}</div><div data-box></div></div>`).join("")}
-  <div class="card"><h3 style="margin:0 0 6px">Adicionar outro número</h3>
-   <p class="muted" style="margin:0 0 10px">Dê um apelido (ex.: Comercial). Vou criar o número novo na Evolution e mostrar o QR code para conectar. O número que já funciona não é alterado.</p>
-   <div class="toolbar" style="margin:0"><input type="text" id="na" placeholder="Apelido do número" maxlength="40" style="flex:1;min-width:180px"><button class="btn" id="nab">Adicionar</button></div><div id="nbox"></div></div>
-  <div class="card" id="wh" style="margin-top:14px"><h3 style="margin:0 0 6px">Segundo motor (teste)</h3><div class="muted" id="whs">Verificando…</div><div id="whb"></div></div>
-  <p class="muted" style="margin-top:12px">No celular do número: WhatsApp → Aparelhos conectados → Conectar um aparelho.</p>`;
-  (async()=>{const box=$("#whs");if(!box)return;
-    const draw=async()=>{let w;try{w=await api("/api/waha")}catch(e){box.textContent=e.message;return}
-      if(!w.configured){box.textContent="Desligado. Para testar: coloque WAHA_API_KEY no .env e rode docker compose --profile waha up -d.";return}
-      const c=w.hoje||{};
-      box.innerHTML=`Estado: <b>${esc(w.status)}</b>${w.reachable?"":" (container não responde)"}<br>Hoje: segundo motor viu <b>${c.waha||0}</b> · Evolution viu <b>${c.evo||0}</b> · só o segundo motor pegou <b>${c.evo_perdeu||0}</b> · só a Evolution pegou <b>${c.waha_perdeu||0}</b><br><span class="muted">Avisos recebidos do segundo motor: ${w.ultimo_aviso&&w.ultimo_aviso.n?w.ultimo_aviso.n+" (último: "+esc(w.ultimo_aviso.event)+", "+(w.ultimo_aviso.lido?"mensagem lida":"não era mensagem de grupo")+")":"nenhum ainda"}</span>`;
-      $("#whb").innerHTML=`<div class="toolbar" style="margin:10px 0 0"><button class="btn sm" id="whgo">Ligar e gerar QR</button><button class="btn sec sm" id="whlo">Desconectar</button></div><div id="whq"></div>`;
-      $("#whgo").onclick=async()=>{try{await api("/api/waha/start",{method:"POST",body:{}});let r={};for(let i=0;i<8&&!r.base64;i++){await new Promise(z=>setTimeout(z,1500));try{r=await api("/api/waha/qr")}catch(e){}}
-        $("#whq").innerHTML=r.base64?`<div class="qr"><img alt="QR code" src="${esc(r.base64)}"></div>`:'<p class="muted">Sem QR agora (talvez já conectado). Atualize a página.</p>'}catch(e){toast(e.message)}};
-      $("#whlo").onclick=async()=>{if(!confirm("Desconectar o segundo motor? A Evolution não é afetada."))return;try{await api("/api/waha/logout",{method:"POST",body:{}});toast("Desconectado");draw()}catch(e){toast(e.message)}};
-    };draw()})();
-  const qrHtml=r=>r.base64?`<div class="qr"><img alt="QR code" src="${esc(r.base64)}"></div>`:`<p class="muted" style="padding:0 4px">${r.pairingCode?"Código: "+esc(r.pairingCode):"Já conectado ou sem QR agora."}</p>`;
-  const inst=el=>el.closest("[data-a]").dataset.a;
-  const check=async()=>{for(const c of v.querySelectorAll("[data-a]")){
-    const s=await api("/api/connect/state?instance="+encodeURIComponent(c.dataset.a)).catch(()=>({state:"erro"}));
-    c.querySelector("[data-st]").innerHTML=stateChip(s.state);
-    if(s.state==="open")c.querySelector("[data-box]").innerHTML='<p class="muted" style="padding:0 4px">Tudo certo, número conectado ✓</p>'}};
-  await check().catch(()=>{});
-  timer=setInterval(()=>check().catch(()=>{}),3000);
-  v.querySelectorAll("[data-qr]").forEach(b=>b.onclick=async()=>{try{const r=await api("/api/connect/qr?instance="+encodeURIComponent(inst(b)),{method:"POST"});
-    b.closest("[data-a]").querySelector("[data-box]").innerHTML=qrHtml(r)}catch(e){toast(e.message)}});
-  v.querySelectorAll("[data-relink]").forEach(b=>b.onclick=async()=>{if(!confirm("Refazer a conexão deste número? Ele será desconectado e você lê um QR novo no celular (WhatsApp → Aparelhos conectados). Use quando o painel diz conectado mas as mensagens não chegam."))return;
-    b.disabled=true;try{const r=await api("/api/connect/relink?instance="+encodeURIComponent(inst(b)),{method:"POST"});b.closest("[data-a]").querySelector("[data-box]").innerHTML=qrHtml(r)}catch(e){toast(e.message)}b.disabled=false});
-  v.querySelectorAll("[data-ren]").forEach(b=>b.onclick=async()=>{const cur=b.closest("[data-a]").querySelector(".name").textContent;const n=prompt("Novo apelido para este número:",cur);if(!n||!n.trim())return;
-    try{await api("/api/accounts/"+encodeURIComponent(inst(b)),{method:"PUT",body:{label:n.trim()}});clearInterval(timer);await loadAccts();wa()}catch(e){toast(e.message)}});
-  v.querySelectorAll("[data-rm]").forEach(b=>b.onclick=async()=>{if(!confirm("Tirar este número do painel? (Ele continua existindo na Evolution.)"))return;
-    try{await api("/api/accounts/"+encodeURIComponent(inst(b)),{method:"DELETE"});clearInterval(timer);await loadAccts();wa()}catch(e){toast(e.message)}});
-  $("#nab").onclick=async()=>{const label=$("#na").value.trim();if(!label)return toast("Digite um apelido");
-    $("#nab").disabled=true;try{const r=await api("/api/accounts",{method:"POST",body:{label}});toast("Número criado. Leia o QR code.");
-      clearInterval(timer);await loadAccts();await wa();const c=v.querySelector(`[data-a="${CSS.escape(r.instance)}"]`);if(c)c.querySelector("[data-box]").innerHTML=qrHtml(r)}
-    catch(e){toast(e.message);$("#nab").disabled=false}};
-}
-
-api("/api/me").then(showApp).catch(()=>showLogin());
-</script>
+<div id="dock" class="dock" hidden></div>
+<dialog id="dlg"></dialog>
+<div id="toasts" aria-live="polite"></div>
+<audio id="au" preload="none"></audio>
+<script src="/static/app.js?v={{v}}"></script>
 </body>
 </html>

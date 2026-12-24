@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 
 def skipped_today(group: dict, now: datetime) -> bool:
@@ -18,3 +18,19 @@ def is_due(group: dict, now: datetime) -> bool:
     scheduled = group["post_hour"] * 60 + group["post_minute"]
     current = now.hour * 60 + now.minute
     return 0 <= current - scheduled < 180
+
+
+def next_run(group: dict, now: datetime) -> datetime | None:
+    """Quando sai o próximo episódio automático de verdade (respeita pausa de hoje, dias sem episódio e o que já rodou)."""
+    if not group.get("enabled"):
+        return None
+    if is_due(group, now):
+        return now
+    for i in range(8):
+        day = (now + timedelta(days=i)).replace(hour=group["post_hour"], minute=group["post_minute"], second=0, microsecond=0)
+        if day <= now or skipped_today(group, day):
+            continue
+        if group.get("last_auto_date") == day.strftime("%Y-%m-%d"):
+            continue
+        return day
+    return None

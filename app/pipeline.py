@@ -249,8 +249,26 @@ def render_intro(eff: Settings, g: dict, fallback_name: str = "") -> str:
     return eff.intro_text.replace("{podcast}", eff.podcast_name).replace("{grupo}", group)
 
 
+_sending: set[int] = set()
+_sending_lock = threading.Lock()
+
+
 def send_episode(s: Settings, db: DB, evo: Evolution, ep_id: int) -> None:
-    """Manda o texto + áudio de um episódio já gerado para o grupo (pode ser repetido se falhar)."""
+    """Manda o episódio para o grupo. Nunca manda o mesmo duas vezes, mesmo com dois cliques ou duas tentativas juntas."""
+    with _sending_lock:
+        if ep_id in _sending:
+            raise RuntimeError("este episódio já está sendo enviado")
+        if (db.get_episode(ep_id) or {}).get("sent"):
+            return
+        _sending.add(ep_id)
+    try:
+        _send_episode(s, db, evo, ep_id)
+    finally:
+        with _sending_lock:
+            _sending.discard(ep_id)
+
+
+def _send_episode(s: Settings, db: DB, evo: Evolution, ep_id: int) -> None:
     ep = db.get_episode(ep_id)
     if not ep or not ep["ogg_path"] or not Path(ep["ogg_path"]).exists():
         raise RuntimeError("o áudio deste episódio não existe mais")

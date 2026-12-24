@@ -1080,7 +1080,7 @@ def test_revisao_segura_o_envio_e_aprovar_envia(monkeypatch, tmp_path):
     called = []
     monkeypatch.setattr(pipeline, "send_episode", lambda s, db, evo, i: called.append(i))
     assert client.post(f"/api/episodes/{ep}/send").status_code == 200 and called == [ep]
-    assert client.get("/api/status").json()["review_pending"] >= 0
+    assert "groups" in client.get("/api/status").json()
 
 
 def test_sons_de_efeito_enviar_e_remover(tmp_path):
@@ -1202,3 +1202,52 @@ def test_polish_numeros_e_frases_de_locutor():
     t = out[0].text
     assert "trezentas e noventa e oito mensagens" in t and "uma pessoa" in t and "cinquenta por cento" in t
     assert "55 93 8420-3648" in t and "19:30" in t
+
+
+def test_proximo_episodio_real():
+    tz = ZoneInfo("America/Sao_Paulo")
+    g = {"enabled": 1, "post_hour": 18, "post_minute": 0, "skip_days": "4", "skip_date": "2026-12-24", "last_auto_date": ""}
+    n = schedule.next_run(g, datetime(2026, 12, 24, 12, 0, tzinfo=tz))  # quinta pausada, sexta sem episódio
+    assert n.strftime("%Y-%m-%d %H:%M") == "2026-12-26 18:00"
+    assert schedule.next_run({**g, "skip_days": "0,1,2,3,4,5,6"}, datetime(2026, 12, 24, 12, 0, tzinfo=tz)) is None
+
+
+def test_erro_vira_frase_simples():
+    from app.human import explain
+    assert "cota" in explain("Error code: 429 - {'error'...}")
+    assert "desconectado" in explain("Falha ao enviar: Client error '400 Bad Request' for url 'https://x'")
+    assert explain("Humor aplicado, mas o placar ficou diferente do padrão.") == ""
+
+
+def _ep_auto(age, **kw):
+    e = main.db.add_episode(JID, "Galera", 1, 2, "auto")
+    main.db.update_episode(e, status="gerado", error="Falha ao enviar: 400", **kw)
+    main.db._c.execute("UPDATE episodes SET created_at=? WHERE id=?", (int(time.time()) - age, e)); main.db._c.commit()
+    return e
+
+
+def test_envia_pendente_quando_whatsapp_volta(monkeypatch):
+    sent = []
+    monkeypatch.setattr(main.pipeline, "send_episode", lambda s, d, ev, i: sent.append(i))
+    main.db.save_group(JID, "Galera", enabled=1, skip_date="")
+    main.db._c.execute("UPDATE episodes SET created_at=created_at-90000"); main.db._c.commit()
+    monkeypatch.setattr(main, "PENDING_HOURS", 5)
+    e = _ep_auto(60)
+    main._deliver_pending({"OptaCast"}); assert sent == []  # muito recente: a tentativa normal ainda roda
+    main.db._c.execute("UPDATE episodes SET created_at=? WHERE id=?", (int(time.time()) - 2400, e)); main.db._c.commit()
+    main._deliver_pending(set()); assert sent == []  # ainda desconectado
+    if datetime.fromtimestamp(time.time() - 2400, ZoneInfo(main.S.tz)).date() == datetime.now(ZoneInfo(main.S.tz)).date():
+        main._deliver_pending({"OptaCast"}); assert sent == [e]
+
+
+def test_tela_e_arquivos_abrem():
+    t = client.get("/").text
+    assert "{{v}}" not in t and "app.js?v=" in t
+    for f in ("app.css", "app.js", "fonts/onest.woff2", "fonts/bricolage.woff2"):
+        assert client.get("/static/" + f).status_code == 200
+
+
+def test_contagem_por_periodo():
+    r = client.get(f"/api/groups/{JID}/count", params={"since": "2020-01-01T00:00"})
+    assert r.status_code == 200 and isinstance(r.json()["count"], int)
+    assert client.get(f"/api/groups/{JID}/count", params={"since": "xx"}).status_code == 400

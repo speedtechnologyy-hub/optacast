@@ -17,7 +17,8 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from concurrent.futures import ThreadPoolExecutor
 
@@ -25,8 +26,9 @@ from . import rate, auth, chatimport, media, pipeline, public, sync
 from .config import get_settings
 from .db import DB
 from .evolution import Evolution
+from .human import explain
 from .script_writer import TONES
-from .schedule import is_due, skipped_today
+from .schedule import is_due, next_run, skipped_today
 from .textutil import strip_emoji
 from .webhook import parse_event
 from . import waha
@@ -97,9 +99,9 @@ def _run_background(jid: str, send: bool, trigger: str, force: bool, start: int 
 def _friendly(e: Exception) -> str:
     """Erro técnico -> frase que o dono entende."""
     t = str(e).lower()
-    if any(k in t for k in ("500", "502", "503", "connect", "timeout", "timed out", "forbidden", "404")):
-        return "o WhatsApp deste número está desconectado ou fora do ar. Abra a aba WhatsApp e reconecte (QR code)."
-    return "algo deu errado ao falar com a Evolution. Tente de novo em instantes."
+    if any(k in t for k in ("400", "500", "502", "503", "connect", "timeout", "timed out", "forbidden", "404")):
+        return "o WhatsApp deste número está desconectado ou fora do ar. Abra Ajustes > WhatsApp e conecte."
+    return "algo deu errado ao falar com o WhatsApp. Tente de novo em instantes."
 
 
 def _alert(text: str) -> None:
@@ -128,7 +130,7 @@ def _auto_job(jid: str) -> None:
         res = {"status": "erro", "erro": str(e)}
     if res.get("status") == "revisar":
         _alert(f"🎧 OptaCast: o episódio de hoje do grupo \"{strip_emoji(name)}\" está pronto e esperando você. "
-               "Abra o painel, vá em Histórico, ouça e toque em Aprovar e enviar.")
+               "Abra o painel, vá em Episódios, ouça e toque em Enviar ao grupo.")
         return
     for _attempt in range(2, AUTO_ATTEMPTS + 1):
         if res.get("status") in _OK:
@@ -148,7 +150,7 @@ def _auto_job(jid: str) -> None:
         _alert(
             f"⚠️ OptaCast: não consegui postar o episódio de hoje do grupo \"{name}\" depois de "
             f"{AUTO_ATTEMPTS} tentativas.\nMotivo: {str(res.get('erro', 'desconhecido'))[:200]}\n"
-            "Abra o painel, vá em Histórico e gere de novo."
+            "Abra o painel, vá em Episódios e toque em Enviar ao grupo. Se o WhatsApp só caiu, eu envio sozinho quando ele voltar."
         )
 
 
@@ -180,6 +182,7 @@ def _conn_monitor() -> None:
     """Vigia cada número do WhatsApp. Fora há 10+ min: avisa por outro número que esteja conectado; ao voltar,
     avisa quanto tempo ficou fora. Quedas curtas (que se resolvem sozinhas) não geram aviso."""
     now = time.time()
+    _waha_keep_alive()
     states = {}
     for a in _accounts():
         try:
@@ -201,15 +204,76 @@ def _conn_monitor() -> None:
             if other and S.alert_number:
                 try:
                     _evo(other).send_text(S.alert_number, f"⚠️ O WhatsApp {label} está desconectado há {int((now - t0) // 60)} min. "
-                                          "Abra o painel > WhatsApp > Refazer conexão.")
+                                          "Abra o painel > Ajustes > WhatsApp.")
                 except Exception:  # noqa: BLE001
                     log.exception("não consegui avisar sobre a queda")
+
+
+    try:
+        _deliver_pending({i for i, (_, st) in states.items() if st == "open"})
+    except Exception:  # noqa: BLE001
+        log.exception("não consegui enviar o episódio pendente")
+
+
+PENDING_HOURS = 5
+
+
+def _deliver_pending(open_instances: set[str]) -> None:
+    """O automático ficou pronto mas o WhatsApp estava fora: envia sozinho quando ele volta (mesmo dia, até 5 h)."""
+    now = datetime.now(ZoneInfo(S.tz))
+    for g in db.list_groups():
+        if not g.get("enabled") or _of(g) not in open_instances or pipeline.is_running(g["jid"]):
+            continue
+        eps = db.list_episodes(g["jid"], limit=20)
+        e = next((x for x in eps if x["trigger"] == "auto"), None)
+        if not e or e["sent"] or e["status"] != "gerado" or "enviar" not in (e["error"] or ""):
+            continue
+        made = datetime.fromtimestamp(e["created_at"], ZoneInfo(S.tz))
+        age = time.time() - e["created_at"]
+        if made.date() != now.date() or not 1800 < age < PENDING_HOURS * 3600:  # antes de 30 min o _auto_job ainda tenta
+            continue
+        if any(x["sent"] and x["created_at"] > e["created_at"] for x in eps) or g.get("skip_date") == now.strftime("%Y-%m-%d"):
+            continue  # você já enviou outro, ou pausou hoje
+        pipeline.send_episode(S, db, evo, e["id"])
+        log.info("episódio pendente de %s enviado depois que o WhatsApp voltou", g.get("name"))
+
+
+_waha_cache: dict = {"t": 0.0, "v": {}}
+_waha_tried = 0.0
+
+
+def _waha_status() -> dict:
+    """Estado da conexão reserva (guardado por 15 s para o painel não ficar consultando toda hora)."""
+    w = Waha(S)
+    if not w.configured:
+        return {"configured": False, "status": "OFF"}
+    if time.time() - _waha_cache["t"] > 15:
+        _waha_cache.update(t=time.time(), v={"configured": True, **w.status()})
+    return _waha_cache["v"]
+
+
+def _waha_keep_alive() -> None:
+    """A conexão reserva já ligada parou (ex.: o servidor reiniciou): liga de novo, no máximo 1x a cada 10 min."""
+    global _waha_tried
+    try:
+        st = _waha_status()
+        if st.get("exists") and st.get("status") in ("STOPPED", "FAILED") and time.time() - _waha_tried > 600:
+            _waha_tried = time.time()
+            Waha(S).start()
+            _waha_cache["t"] = 0
+    except Exception:  # noqa: BLE001
+        log.exception("não consegui religar a conexão reserva")
+
+
+def _backup_healthy() -> bool:
+    """A reserva está conectada E recebeu mensagem nas últimas 6 h: silêncio no grupo é silêncio mesmo."""
+    return _waha_status().get("status") == "WORKING" and db.engine_compare(int(time.time()) - 6 * 3600)["waha"] > 0
 
 
 def _watchdog() -> None:
     """Se um grupo movimentado fica 2 h+ mudo de dia, reinicia SÓ a instância dele (no máx. 1x a cada 3 h)."""
     now = time.time()
-    if not (9 <= datetime.now(ZoneInfo(S.tz)).hour < 23):
+    if not (9 <= datetime.now(ZoneInfo(S.tz)).hour < 23) or _backup_healthy():
         return
     for g in db.list_groups():
         if not g.get("enabled"):
@@ -229,8 +293,8 @@ def _watchdog() -> None:
             _evo(inst).restart()
             log.warning("watchdog: %s %s; reiniciei a instância %s", g.get("name"), why, inst)
             _alert(f"⚠️ OptaCast: no grupo \"{strip_emoji(g.get('name') or '')}\" {why}. O WhatsApp pode estar "
-                   "perdendo mensagens. Reiniciei a conexão automaticamente. Se continuar, abra o painel > WhatsApp > "
-                   "Refazer conexão. As mensagens perdidas podem ser recuperadas com Exportar conversa > Importar.")
+                   "perdendo mensagens. Reiniciei a conexão automaticamente. Se continuar, abra o painel > Ajustes > "
+                   "WhatsApp. As mensagens perdidas podem ser recuperadas com Exportar conversa > Importar.")
         except Exception:  # noqa: BLE001
             log.exception("watchdog: não consegui reiniciar a instância %s", inst)
 
@@ -260,6 +324,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(public.make_router(db, S))
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
 # ---------------------------------------------------------------- webhook
@@ -362,56 +427,63 @@ def status(account: str | None = None):
             log.warning("estado da conexão (%s): %s", a["instance"], e)
             st = "erro"
         accounts.append({"instance": a["instance"], "label": a["label"], "state": st})
-    state = accounts[0]["state"]
-    groups = []
+    states = {a["instance"]: a["state"] for a in accounts}
+    now, now_dt = int(time.time()), datetime.now(ZoneInfo(S.tz))
+    backup = _waha_status()
+    healthy = _backup_healthy()
+    today = now_dt.strftime("%Y-%m-%d")
+    groups, problems, down = [], [], set()
     for g in db.list_groups():
         if not g["enabled"] or (scope and _of(g) != scope):
             continue
-        since = db.last_sent_window_end(g["jid"]) or int(time.time()) - 24 * 3600
+        name = strip_emoji(g["name"] or g["jid"])
+        last_end = db.last_sent_window_end(g["jid"])
+        since = max(last_end or 0, now - 48 * 3600) if last_end else now - 86400
+        last, n = db.last_incoming(g["jid"], S.owner_name)
+        nxt = next_run(g, now_dt)
+        eps = db.list_episodes(g["jid"], limit=20)
         groups.append({
-            "jid": g["jid"], "name": g["name"] or g["jid"], "time": _fmt_time(g),
-            "account": _label(g.get("account")),
-            "paused": skipped_today(g, datetime.now(ZoneInfo(S.tz))),
-            "pending": db.count_messages_since(g["jid"], since),
-            "running": pipeline.is_running(g["jid"]),
+            "jid": g["jid"], "name": name, "time": _fmt_time(g), "account": _label(g.get("account")),
+            "paused": skipped_today(g, now_dt), "paused_today": g.get("skip_date") == today,
+            "next": int(nxt.timestamp()) if nxt else None, "review": bool(g.get("review")),
+            "pending": db.count_messages_since(g["jid"], since), "since": since, "after_last": bool(last_end),
+            "day": db.count_messages_since(g["jid"], now - 86400),
+            "last_msg_min": (now - last) // 60 if last else None,
+            "running": pipeline.is_running(g["jid"]), "stage": pipeline.stage(g["jid"]),
+            "last_sent": next((_ep_view(e) for e in eps if e["sent"]), None),
+            "waiting": next((_ep_view(e) for e in eps if e["status"] == "revisar" and not e["sent"]), None),
         })
-    alerts = []
-    now_dt = datetime.now(ZoneInfo(S.tz))
-    if 9 <= now_dt.hour < 23:
-        for g in db.list_groups():
-            if not g["enabled"] or (scope and _of(g) != scope):
-                continue
-            last, n = db.last_incoming(g["jid"], S.owner_name)
-            if last and n >= 30 and time.time() - last > 4 * 3600:
-                h = int((time.time() - last) // 3600)
-                alerts.append(f"O grupo {strip_emoji(g['name'] or g['jid'])} está há {h} h sem receber mensagens de ninguém. "
-                              "O WhatsApp pode ter parado de receber: na aba WhatsApp, toque em Refazer conexão e leia o QR.")
-    for g in db.list_groups():
-        if g["enabled"] and not (scope and _of(g) != scope):
-            drop, recent, base = rate.rate_drop(db.message_times(g["jid"], int(time.time()) - 7 * 86400), S.tz)
-            if drop:
-                alerts.append(f"O grupo {strip_emoji(g['name'] or g['jid'])} tem só {recent} mensagens nas últimas 2 h "
-                              f"(o normal é ~{base}). O WhatsApp pode estar perdendo mensagens: toque em Refazer conexão "
-                              "na aba WhatsApp. Depois, Exportar conversa > Importar recupera o que faltou.")
-    health = []
-    for g in db.list_groups():
-        if not g["enabled"] or (scope and _of(g) != scope):
+        if states.get(_of(g)) not in ("open", None):
+            down.add(_of(g))
             continue
-        last, _n = db.last_incoming(g["jid"], S.owner_name)
-        health.append({"group": strip_emoji(g["name"] or g["jid"]),
-                       "last_msg_min": int((time.time() - last) // 60) if last else None})
+        auto = next((e for e in eps if e["trigger"] == "auto"), None)
+        if (auto and not auto["sent"] and auto["status"] in ("gerado", "erro") and auto["error"]
+                and datetime.fromtimestamp(auto["created_at"], ZoneInfo(S.tz)).strftime("%Y-%m-%d") == today
+                and not any(e["sent"] and e["created_at"] > auto["created_at"] for e in eps)):
+            problems.append({"title": f"O episódio de hoje não foi enviado ({name})",
+                             "text": explain(auto["error"]), "go": "episodes", "label": "Ver episódio"})
+        if healthy:
+            continue
+        silent = bool(9 <= now_dt.hour < 23 and last and n >= 30 and now - last > 4 * 3600)
+        drop, recent, base = rate.rate_drop(db.message_times(g["jid"], now - 7 * 86400), S.tz)
+        if silent or drop:
+            what = f"Nenhuma mensagem há {(now - last) // 3600} h" if silent else f"Só {recent} mensagens em 2 h (o normal é {round(base)})"
+            problems.append({"title": f"Mensagens podem estar se perdendo ({name})", "text": what + ". Confira a conexão.",
+                             "go": "settings/whatsapp", "label": "Ver conexão"})
+    for inst in sorted(down):
+        extra = ("As mensagens continuam sendo guardadas pela conexão reserva, mas nada é enviado ao grupo."
+                 if healthy else "Enquanto isso, nada é guardado nem enviado.")
+        problems.insert(0, {"title": f"WhatsApp desconectado ({_label(inst)})", "text": extra,
+                            "go": "settings/whatsapp", "label": "Conectar"})
+    if backup.get("configured") and backup.get("status") != "WORKING":
+        problems.append({"title": "A conexão reserva está desligada",
+                         "text": "Sem ela, mensagens podem se perder quando a principal falha.",
+                         "go": "settings/whatsapp", "label": "Ligar"})
     bk = sorted((S.data_dir / "backups").glob("optacast-*.db")) if (S.data_dir / "backups").exists() else []
-    backup_h = int((time.time() - bk[-1].stat().st_mtime) // 3600) if bk else None
-    amap = {g["jid"]: _of(g) for g in db.list_groups()}
-    on = {g["jid"] for g in db.list_groups() if g["enabled"]}  # números do painel só contam grupos ligados
-    eps = [e for e in db.list_episodes(limit=500) if e["group_jid"] in on
-           and (not scope or amap.get(e["group_jid"], S.evolution_instance) == scope)]
     return {
-        "review_pending": sum(1 for e in db.list_episodes(None) if e["status"] == "revisar" and not e["sent"]),
-        "alerts": alerts, "health": health, "backup_h": backup_h, "alert_set": bool(S.alert_number),
-        "connection": state, "accounts": accounts, "groups": groups, "min_messages": S.min_messages,
-        "episodes_total": len(eps), "episodes_sent": sum(1 for e in eps if e["sent"]),
-        "last_episode": eps[0]["created_at"] if eps else None,
+        "problems": problems, "accounts": accounts, "groups": groups, "min_messages": S.min_messages,
+        "connection": accounts[0]["state"], "backup_connection": backup.get("status", "OFF"),
+        "backup_h": int((time.time() - bk[-1].stat().st_mtime) // 3600) if bk else None,
     }
 
 
@@ -666,8 +738,12 @@ def save_group(jid: str, body: dict = Body(...)):
 
 
 @app.post("/api/groups/{jid}/run", dependencies=[Depends(require_login)])
-def run_group(jid: str, send: bool = False, since: str = ""):
-    start = 0
+def run_group(jid: str, send: bool = False, since: str = "", period: str = ""):
+    """period: "last" = desde o último episódio enviado; "day" = últimas 24 h; since = data e hora escolhidas."""
+    start = int(time.time()) - 86400 if period == "day" else 0
+    if period == "last":
+        last = db.last_sent_window_end(jid)
+        start = max(last, int(time.time()) - 48 * 3600) if last else 0
     if since:
         try:
             start = int(datetime.fromisoformat(since).replace(tzinfo=ZoneInfo(S.tz)).timestamp())
@@ -681,6 +757,16 @@ def run_group(jid: str, send: bool = False, since: str = ""):
         raise HTTPException(409, "Já está gerando um episódio deste grupo")
     threading.Thread(target=_run_background, args=(jid, send, "manual", True, start), daemon=True).start()
     return {"ok": True}
+
+
+@app.get("/api/groups/{jid}/count", dependencies=[Depends(require_login)])
+def count_since(jid: str, since: str):
+    """Quantas mensagens entram no episódio a partir dessa data (aparece antes de criar)."""
+    try:
+        ts = int(datetime.fromisoformat(since).replace(tzinfo=ZoneInfo(S.tz)).timestamp())
+    except ValueError:
+        raise HTTPException(400, "Data inválida")
+    return {"count": db.count_messages_since(jid, ts)}
 
 
 @app.post("/api/groups/{jid}/feed", dependencies=[Depends(require_login)])
@@ -847,7 +933,8 @@ def _ep_view(e: dict) -> dict:
     return {
         "id": e["id"], "group": e["group_name"] or e["group_jid"], "jid": e["group_jid"],
         "created_at": e["created_at"], "messages": e["messages"], "engine": e["engine"],
-        "status": e["status"], "error": e["error"], "sent": bool(e["sent"]),
+        "status": e["status"], "error": explain(e["error"], bool(e["sent"])),
+        "start": e["window_start"], "end": e["window_end"], "sent": bool(e["sent"]),
         "stage": stage_txt, "trigger": e["trigger"], "audio": f"/api/episodes/{e['id']}/audio" if has_audio else None,
         "share_token": e.get("share_token", "") if has_audio else "",
     }
@@ -870,6 +957,42 @@ def episode_audio(ep_id: int):
     return FileResponse(e["mp3_path"], media_type="audio/mpeg")
 
 
+@app.get("/api/episodes/{ep_id}/wave", dependencies=[Depends(require_login)])
+def episode_wave(ep_id: int):
+    """Desenho do áudio (120 alturas reais) e quem fala em cada parte (estimado pelo tamanho das falas)."""
+    import numpy as np
+    e = db.get_episode(ep_id)
+    if not e or not e["mp3_path"] or not Path(e["mp3_path"]).exists():
+        raise HTTPException(404)
+    mp3, n = Path(e["mp3_path"]), 120
+    cache = mp3.parent / f"wave_{ep_id}.json"
+    if cache.exists():
+        return json.loads(cache.read_text())
+    r = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(mp3), "-ac", "1", "-ar", "4000", "-f", "s16le", "-"],
+                       capture_output=True, timeout=60)
+    pcm = np.abs(np.frombuffer(r.stdout[:len(r.stdout) // 2 * 2], dtype=np.int16).astype(np.float32))
+    if len(pcm) < n:
+        raise HTTPException(404)
+    lv = np.array([float(np.sqrt(np.mean(c * c))) for c in np.array_split(pcm, n)])
+    peaks = [round(float(x), 2) for x in np.clip(lv / (np.percentile(lv, 97) or 1), 0.06, 1)]
+    who = [0] * n
+    f = mp3.parent / "roteiro.json"
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+        turns = d.get("turns", []) if isinstance(d, dict) else d
+        names = list(dict.fromkeys(t["speaker"] for t in turns))
+        total, acc_ = sum(len(t["text"]) for t in turns) or 1, 0
+        for t in turns:
+            a, acc_ = acc_, acc_ + len(t["text"])
+            for i in range(int(a / total * n), int(acc_ / total * n)):
+                who[i] = min(names.index(t["speaker"]), 1)
+    except (OSError, ValueError, KeyError):
+        pass
+    out = {"peaks": peaks, "who": who, "seconds": round(len(pcm) / 4000)}
+    cache.write_text(json.dumps(out))
+    return out
+
+
 @app.get("/api/episodes/{ep_id}/script", dependencies=[Depends(require_login)])
 def episode_script(ep_id: int):
     e = db.get_episode(ep_id)
@@ -879,7 +1002,7 @@ def episode_script(ep_id: int):
         raise HTTPException(404, "Roteiro não disponível para este episódio")
     data = json.loads(f.read_text(encoding="utf-8"))
     d = data if isinstance(data, dict) else {}
-    return {"turns": d.get("turns", []) if d else data, "humor": d.get("humor"), "warn": d.get("warn", "")}
+    return {"turns": d.get("turns", []) if d else data, "humor": d.get("humor"), "warn": explain(d.get("warn") or "")}
 
 
 @app.post("/api/episodes/{ep_id}/send", dependencies=[Depends(require_login)])
@@ -901,7 +1024,7 @@ def episode_send(ep_id: int):
     return {"ok": True}
 
 
-SFX_NAMES = {"rimshot": "Corte seco ou resposta afiada (ba-dum-tss)", "trombone": "Pérola ou \"viajei\" (trombone triste)", "socorro": "Não conseguiu fazer algo (por favor me ajuda)"}
+SFX_NAMES = {"rimshot": "Ba-dum-tss", "trombone": "Trombone triste", "socorro": "Por favor me ajuda"}
 
 
 def _sfx_path(name: str) -> Path:
@@ -1017,7 +1140,10 @@ def delete_episode(ep_id: int):
 # ---------------------------------------------------------------- tela
 @app.get("/")
 def index():
-    return FileResponse(STATIC / "index.html")
+    """A versão no endereço do CSS/JS muda a cada atualização: o navegador nunca fica com a tela velha."""
+    v = str(int(max((STATIC / f).stat().st_mtime for f in ("index.html", "app.css", "app.js"))))
+    return HTMLResponse((STATIC / "index.html").read_text(encoding="utf-8").replace("{{v}}", v),
+                        headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/favicon.ico")
