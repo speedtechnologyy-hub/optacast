@@ -278,7 +278,11 @@ async def webhook(secret: str, request: Request, rest: str = ""):
         return {"ok": False}
     amap = db.enabled_map()
     if rest.startswith("waha"):  # segundo motor (WAHA): só guarda o que chegou, sem enviar nada
-        for m in parse_waha(payload):
+        got = parse_waha(payload)
+        _waha_last.update(t=int(time.time()), event=str(payload.get("event")), n=_waha_last.get("n", 0) + 1,
+                          lido=len(got), de=str((payload.get("payload") or {}).get("from") or "")[-12:],
+                          grupo_ligado=any(m.group_jid in amap for m in got))
+        for m in got:
             if m.group_jid not in amap or m.from_me and not m.text:
                 continue
             db.mark_seen(m.msg_id, "waha", m.group_jid, m.ts)
@@ -899,13 +903,15 @@ def _sfx_path(name: str) -> Path:
 
 
 # ---------------------------------------------------------------- segundo motor (WAHA)
+_waha_last: dict = {}
+
 @app.get("/api/waha", dependencies=[Depends(require_login)])
 def waha_state():
     w = Waha(S)
     if not w.configured:
         return {"configured": False}
     day = int(datetime.now(ZoneInfo(S.tz)).replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
-    return {"configured": True, **w.status(), "hoje": db.engine_compare(day), "ultimas_24h": db.engine_compare(int(time.time()) - 86400)}
+    return {"configured": True, **w.status(), "ultimo_aviso": _waha_last, "hoje": db.engine_compare(day), "ultimas_24h": db.engine_compare(int(time.time()) - 86400)}
 
 
 @app.post("/api/waha/start", dependencies=[Depends(require_login)])
