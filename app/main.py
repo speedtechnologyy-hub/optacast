@@ -29,6 +29,8 @@ from .script_writer import TONES
 from .schedule import is_due, skipped_today
 from .textutil import strip_emoji
 from .webhook import parse_event
+from . import waha
+from .waha import Waha, parse_waha
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("main")
@@ -275,6 +277,15 @@ async def webhook(secret: str, request: Request, rest: str = ""):
     except Exception:  # noqa: BLE001
         return {"ok": False}
     amap = db.enabled_map()
+    if rest.startswith("waha"):  # segundo motor (WAHA): só guarda o que chegou, sem enviar nada
+        for m in parse_waha(payload):
+            if m.group_jid not in amap or m.from_me and not m.text:
+                continue
+            db.mark_seen(m.msg_id, "waha", m.group_jid, m.ts)
+            acct = amap[m.group_jid] or S.evolution_instance
+            db.add_message(m.msg_id, m.group_jid, sync.learn_and_resolve(db, _evo(acct), m), m.text, m.ts)
+            waha.keep_sample(S.data_dir / "waha_samples.json", payload)
+        return {"ok": True}
     inst = str(payload.get("instance") or "")
     log.info("webhook recebido: evento=%s instância=%s", payload.get("event"), inst)
     for m in parse_event(payload, S.owner_name):
@@ -283,6 +294,7 @@ async def webhook(secret: str, request: Request, rest: str = ""):
         acct = amap[m.group_jid] or S.evolution_instance
         if inst and inst != acct:  # o mesmo grupo visto por outro número: ignora (evita duplicar)
             continue
+        db.mark_seen(m.msg_id, "evo", m.group_jid, m.ts)
         db.add_message(m.msg_id, m.group_jid, sync.learn_and_resolve(db, _evo(acct), m), m.text, m.ts)
         if media.worth_processing(S, m):
             _media_pool.submit(media.process, S, db, _evo(acct), m)
@@ -884,6 +896,50 @@ def _sfx_path(name: str) -> Path:
     if name not in SFX_NAMES:
         raise HTTPException(404)
     return S.data_dir / "assets" / f"sfx_{name}.mp3"
+
+
+# ---------------------------------------------------------------- segundo motor (WAHA)
+@app.get("/api/waha", dependencies=[Depends(require_login)])
+def waha_state():
+    w = Waha(S)
+    if not w.configured:
+        return {"configured": False}
+    day = int(datetime.now(ZoneInfo(S.tz)).replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+    return {"configured": True, **w.status(), "hoje": db.engine_compare(day), "ultimas_24h": db.engine_compare(int(time.time()) - 86400)}
+
+
+@app.post("/api/waha/start", dependencies=[Depends(require_login)])
+def waha_start():
+    w = Waha(S)
+    if not w.configured:
+        raise HTTPException(400, "Falta WAHA_API_KEY no .env (e subir o container do WAHA).")
+    try:
+        return w.start()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"Não consegui ligar o WAHA: {_friendly(e)}")
+
+
+@app.get("/api/waha/qr", dependencies=[Depends(require_login)])
+def waha_qr():
+    try:
+        return {"base64": Waha(S).qr()}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, f"Sem QR agora: {_friendly(e)}")
+
+
+@app.post("/api/waha/logout", dependencies=[Depends(require_login)])
+def waha_logout():
+    try:
+        Waha(S).logout()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, _friendly(e))
+    return {"ok": True}
+
+
+@app.get("/api/waha/samples", dependencies=[Depends(require_login)])
+def waha_samples():
+    f = S.data_dir / "waha_samples.json"
+    return json.loads(f.read_text()) if f.exists() else []
 
 
 @app.get("/api/sfx", dependencies=[Depends(require_login)])

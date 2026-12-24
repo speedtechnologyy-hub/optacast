@@ -377,7 +377,18 @@ async function wa(){
   <div class="card"><h3 style="margin:0 0 6px">Adicionar outro número</h3>
    <p class="muted" style="margin:0 0 10px">Dê um apelido (ex.: Comercial). Vou criar o número novo na Evolution e mostrar o QR code para conectar. O número que já funciona não é alterado.</p>
    <div class="toolbar" style="margin:0"><input type="text" id="na" placeholder="Apelido do número" maxlength="40" style="flex:1;min-width:180px"><button class="btn" id="nab">Adicionar</button></div><div id="nbox"></div></div>
+  <div class="card" id="wh" style="margin-top:14px"><h3 style="margin:0 0 6px">Segundo motor (teste)</h3><div class="muted" id="whs">Verificando…</div><div id="whb"></div></div>
   <p class="muted" style="margin-top:12px">No celular do número: WhatsApp → Aparelhos conectados → Conectar um aparelho.</p>`;
+  (async()=>{const box=$("#whs");if(!box)return;
+    const draw=async()=>{let w;try{w=await api("/api/waha")}catch(e){box.textContent=e.message;return}
+      if(!w.configured){box.textContent="Desligado. Para testar: coloque WAHA_API_KEY no .env e rode docker compose --profile waha up -d.";return}
+      const c=w.hoje||{};
+      box.innerHTML=`Estado: <b>${esc(w.status)}</b>${w.reachable?"":" (container não responde)"}<br>Hoje: segundo motor viu <b>${c.waha||0}</b> · Evolution viu <b>${c.evo||0}</b> · só o segundo motor pegou <b>${c.evo_perdeu||0}</b> · só a Evolution pegou <b>${c.waha_perdeu||0}</b>`;
+      $("#whb").innerHTML=`<div class="toolbar" style="margin:10px 0 0"><button class="btn sm" id="whgo">Ligar e gerar QR</button><button class="btn sec sm" id="whlo">Desconectar</button></div><div id="whq"></div>`;
+      $("#whgo").onclick=async()=>{try{await api("/api/waha/start",{method:"POST",body:{}});let r={};for(let i=0;i<8&&!r.base64;i++){await new Promise(z=>setTimeout(z,1500));try{r=await api("/api/waha/qr")}catch(e){}}
+        $("#whq").innerHTML=r.base64?`<div class="qr"><img alt="QR code" src="${esc(r.base64)}"></div>`:'<p class="muted">Sem QR agora (talvez já conectado). Atualize a página.</p>'}catch(e){toast(e.message)}};
+      $("#whlo").onclick=async()=>{if(!confirm("Desconectar o segundo motor? A Evolution não é afetada."))return;try{await api("/api/waha/logout",{method:"POST",body:{}});toast("Desconectado");draw()}catch(e){toast(e.message)}};
+    };draw()})();
   const qrHtml=r=>r.base64?`<div class="qr"><img alt="QR code" src="${esc(r.base64)}"></div>`:`<p class="muted" style="padding:0 4px">${r.pairingCode?"Código: "+esc(r.pairingCode):"Já conectado ou sem QR agora."}</p>`;
   const inst=el=>el.closest("[data-a]").dataset.a;
   const check=async()=>{for(const c of v.querySelectorAll("[data-a]")){

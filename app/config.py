@@ -49,6 +49,9 @@ class Settings:
     tone: str
     pronunciations: str
     internal_url: str
+    waha_url: str
+    waha_hook: str
+    waha_api_key: str
     voice_speed: float
     max_words: int
     max_words_busy: int
@@ -102,6 +105,9 @@ def get_settings() -> Settings:
         tone=_env("TONE", ""),
         pronunciations=_env("PRONUNCIATIONS", ""),
         internal_url=_env("INTERNAL_URL", "http://optacast:8000").rstrip("/"),
+        waha_url=_env("WAHA_URL", "http://waha:3000"),
+        waha_hook=_env("WAHA_HOOK", "http://podcast:8000").rstrip("/"),
+        waha_api_key=_env("WAHA_API_KEY", ""),
         voice_speed=float(_env("VOICE_SPEED", "1.15")),
         max_words=int(_env("MAX_WORDS", "400")),
         max_words_busy=int(_env("MAX_WORDS_BUSY", "500")),

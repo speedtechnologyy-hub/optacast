@@ -79,6 +79,8 @@ class DB:
                 "CREATE TABLE IF NOT EXISTS people(pid TEXT PRIMARY KEY, name TEXT NOT NULL, updated_at INTEGER NOT NULL)"
             )
             self._c.execute("CREATE TABLE IF NOT EXISTS nicknames(pid TEXT PRIMARY KEY, name TEXT NOT NULL)")
+            self._c.execute("CREATE TABLE IF NOT EXISTS seen(id TEXT NOT NULL, src TEXT NOT NULL, "
+                            "group_jid TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(id, src))")
             try:  # revisar antes de enviar (por grupo); só acrescenta coluna
                 self._c.execute("ALTER TABLE groups ADD COLUMN review INTEGER NOT NULL DEFAULT 0")
             except sqlite3.OperationalError:
@@ -132,6 +134,28 @@ class DB:
                 (msg_id, group_jid, sender, text, ts),
             )
             self._c.commit()
+
+    def mark_seen(self, msg_id: str, src: str, group_jid: str, ts: int) -> None:
+        """Anota por qual motor ("evo" ou "waha") cada mensagem chegou, para comparar os dois."""
+        with self._lock:
+            self._c.execute("INSERT OR IGNORE INTO seen(id,src,group_jid,ts) VALUES(?,?,?,?)",
+                            (msg_id, src, group_jid, ts))
+            self._c.commit()
+
+    def engine_compare(self, since_ts: int, grace_s: int = 600) -> dict:
+        """Quantas mensagens cada motor recebeu e quantas o WAHA viu que a Evolution nunca entregou."""
+        now = int(time.time())
+        with self._lock:
+            def n(q, *a):
+                return self._c.execute(q, a).fetchone()[0]
+            return {
+                "evo": n("SELECT COUNT(*) FROM seen WHERE src='evo' AND ts>=?", since_ts),
+                "waha": n("SELECT COUNT(*) FROM seen WHERE src='waha' AND ts>=?", since_ts),
+                "evo_perdeu": n("SELECT COUNT(*) FROM seen w WHERE w.src='waha' AND w.ts>=? AND w.ts<? AND NOT EXISTS("
+                                "SELECT 1 FROM seen e WHERE e.id=w.id AND e.src='evo')", since_ts, now - grace_s),
+                "waha_perdeu": n("SELECT COUNT(*) FROM seen e WHERE e.src='evo' AND e.ts>=? AND e.ts<? AND NOT EXISTS("
+                                 "SELECT 1 FROM seen w WHERE w.id=e.id AND w.src='waha')", since_ts, now - grace_s),
+            }
 
     def get_person(self, pid: str) -> str:
         with self._lock:

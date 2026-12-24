@@ -1160,3 +1160,26 @@ def test_reinicio_no_meio_do_automatico_refaz_o_episodio_do_dia():
     assert main.db.fail_orphans() >= 1
     assert (main.db.get_group(JID).get("last_auto_date") or "") == ""  # volta a dever o de hoje
     assert main.db.get_episode(ep)["status"] == "erro"
+
+
+def test_waha_le_mensagem_de_grupo():
+    from app.waha import parse_waha
+    p = {"event": "message", "session": "optacast", "payload": {
+        "id": "false_1203@g.us_ABC123_5551999@lid", "timestamp": 1766600000, "from": "1203@g.us",
+        "fromMe": False, "participant": "5551999@lid", "body": "oi galera",
+        "_data": {"Info": {"PushName": "Maria"}}}}
+    (m,) = parse_waha(p)
+    assert m.group_jid == "1203@g.us" and m.text == "oi galera" and m.push == "Maria" and m.msg_id == "ABC123"
+    assert parse_waha({"event": "message", "payload": {"from": "5551@c.us", "body": "x", "id": "a"}}) == []
+    assert parse_waha({"event": "session.status", "payload": {}}) == []
+
+
+def test_comparar_motores(tmp_path):
+    import time
+    from app.db import DB
+    d = DB(tmp_path / "x.db")
+    t = int(time.time()) - 3600
+    d.mark_seen("a", "evo", "g", t); d.mark_seen("a", "waha", "g", t)
+    d.mark_seen("b", "waha", "g", t)
+    c = d.engine_compare(t - 10)
+    assert c["evo"] == 1 and c["waha"] == 2 and c["evo_perdeu"] == 1 and c["waha_perdeu"] == 0

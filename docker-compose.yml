@@ -21,6 +21,24 @@ services:
         aliases:
           - optacast
 
+  # Segundo motor de WhatsApp (teste). NÃO sobe com o comando normal; só com: docker compose --profile waha up -d
+  waha:
+    image: devlikeapro/waha:latest
+    profiles: ["waha"]
+    restart: unless-stopped
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: GOWS
+      WAHA_API_KEY: ${WAHA_API_KEY}
+      WAHA_DASHBOARD_ENABLED: "false"
+      WHATSAPP_SWAGGER_ENABLED: "false"
+    volumes:
+      - ./waha-sessions:/app/.sessions
+    ports:
+      - "127.0.0.1:3000:3000"
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+
 networks:
   evolution:
     external: true
