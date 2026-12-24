@@ -86,9 +86,9 @@ AUTO_ATTEMPTS = 3
 _OK = ("enviado", "poucas_mensagens", "ja_rodando", "grupo_desconhecido", "revisar")
 
 
-def _run_background(jid: str, send: bool, trigger: str, force: bool) -> None:
+def _run_background(jid: str, send: bool, trigger: str, force: bool, start: int = 0) -> None:
     try:
-        res = pipeline.run_episode(S, db, evo, jid, send, trigger, force)
+        res = pipeline.run_episode(S, db, evo, jid, send, trigger, force, start)
         log.info("Episódio %s: %s", jid, res)
     except Exception:  # noqa: BLE001
         log.exception("Falha no episódio de %s", jid)
@@ -666,12 +666,20 @@ def save_group(jid: str, body: dict = Body(...)):
 
 
 @app.post("/api/groups/{jid}/run", dependencies=[Depends(require_login)])
-def run_group(jid: str, send: bool = False):
+def run_group(jid: str, send: bool = False, since: str = ""):
+    start = 0
+    if since:
+        try:
+            start = int(datetime.fromisoformat(since).replace(tzinfo=ZoneInfo(S.tz)).timestamp())
+        except ValueError:
+            raise HTTPException(400, "Data inválida em \"só mensagens a partir de\".")
+        if start >= time.time():
+            raise HTTPException(400, "Essa data está no futuro.")
     if not db.get_group(jid):
         raise HTTPException(404, "Ative o grupo antes de gerar")
     if pipeline.is_running(jid):
         raise HTTPException(409, "Já está gerando um episódio deste grupo")
-    threading.Thread(target=_run_background, args=(jid, send, "manual", True), daemon=True).start()
+    threading.Thread(target=_run_background, args=(jid, send, "manual", True, start), daemon=True).start()
     return {"ok": True}
 
 

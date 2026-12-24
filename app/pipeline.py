@@ -129,7 +129,7 @@ def format_transcript(rows, tz: str) -> str:
 
 
 def run_episode(s: Settings, db: DB, evo: Evolution, jid: str, send: bool,
-                trigger: str = "manual", force: bool = False) -> dict:
+                trigger: str = "manual", force: bool = False, start: int = 0) -> dict:
     g = db.get_group(jid)
     if not g:
         return {"status": "grupo_desconhecido"}
@@ -140,7 +140,7 @@ def run_episode(s: Settings, db: DB, evo: Evolution, jid: str, send: bool,
             log.warning("[%s] geração anterior travou há mais de %ds; liberando nova tentativa", jid, STALE_AFTER)
         _running[jid] = time.time()
     try:
-        return _run(s, db, evo.for_instance(g.get("account")), g, send, trigger, force)
+        return _run(s, db, evo.for_instance(g.get("account")), g, send, trigger, force, start)
     finally:
         with _running_lock:
             _running.pop(jid, None)
@@ -163,13 +163,13 @@ def _weekly(s: Settings, db: DB, jid: str, now: datetime, end: int) -> dict | No
     return {"total": st["total"], "ranking": st["ranking"]}
 
 
-def _run(s, db, evo, g, send, trigger, force) -> dict:
+def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0) -> dict:
     jid = g["jid"]
     eff = effective_settings(s, g)
     end = int(time.time())
     # automático continua de onde o último parou; manual sempre olha as últimas 24h
     last = db.last_sent_window_end(jid) if trigger == "auto" else None
-    start = last or end - 24 * 3600
+    start = custom_start or last or end - 24 * 3600  # "só a partir de" escolhido no painel vence
     _set_stage(jid, "conferindo mensagens")
     sync.backfill(s, db, evo, g, start)  # recupera o que o webhook não entregou (e aprende quem é quem)
     rows = clean_rows(db.messages_between(jid, start, end), db, evo)

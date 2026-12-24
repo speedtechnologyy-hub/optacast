@@ -1183,3 +1183,10 @@ def test_comparar_motores(tmp_path):
     d.mark_seen("b", "waha", "g", t)
     c = d.engine_compare(t - 10)
     assert c["evo"] == 1 and c["waha"] == 2 and c["evo_perdeu"] == 1 and c["waha_perdeu"] == 0
+
+
+def test_gerar_com_data_inicial():
+    import inspect
+    from app import pipeline
+    assert "custom_start" in inspect.signature(pipeline._run).parameters
+    assert "start" in inspect.signature(pipeline.run_episode).parameters

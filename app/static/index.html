@@ -303,6 +303,7 @@ function openGroup(jid){
    <button class="btn sec sm" id="m_feedbtn" style="flex:none">${g.feed_token?"Copiar":"Gerar link"}</button></div></div>`:""}
    <div class="actions"><button class="btn" id="m_save">Salvar</button>
    ${g.enabled?`<button class="btn sec" id="m_pause">${g.paused_today?"Retomar hoje":"Pausar hoje"}</button>`:""}
+   <label class="muted" style="display:flex;align-items:center;gap:6px;flex-basis:100%;margin-bottom:6px">Só mensagens a partir de (opcional) <input type="datetime-local" id="m_since"></label>
    <button class="btn sec" id="m_test" ${g.enabled?"":"disabled"}>Gerar para ouvir (não envia)</button>
    <button class="btn sec" id="m_send" ${g.enabled?"":"disabled"}>Gerar e enviar agora</button>
    <button class="ghost" id="m_x" style="flex:none">Fechar</button></div>
@@ -312,7 +313,7 @@ function openGroup(jid){
   const body=()=>({name:g.name,account:g.account,spoken_name:$("#m_sn").value,pronunciations:$("#m_pr").value,time:$("#m_time").value,podcast_name:$("#m_pn").value,host_a_name:$("#m_an").value,host_a_voice:$("#m_av").value,host_b_name:$("#m_bn").value,host_b_voice:$("#m_bv").value,intro_text:$("#m_it").value,tone:$("#m_tone").value,text_summary:$("#m_ts").checked,review:$("#m_rv").checked,skip_days:[...document.querySelectorAll("#m_days input:checked")].map(i=>+i.value)});
   const save=async()=>{const r=await api("/api/groups/"+encodeURIComponent(jid),{method:"PUT",body:body()});Object.assign(g,r)};
   $("#m_save").onclick=async()=>{try{await save();toast("Salvo");close();redrawGroups()}catch(e){toast(e.message)}};
-  const run=send=>async()=>{try{await save();await api("/api/groups/"+encodeURIComponent(jid)+"/run?send="+send,{method:"POST"});
+  const run=send=>async()=>{try{await save();await api("/api/groups/"+encodeURIComponent(jid)+"/run?send="+send+($("#m_since").value?"&since="+encodeURIComponent($("#m_since").value):""),{method:"POST"});
     toast(send?"Gerando e enviando… acompanhe no Histórico":"Gerando… o áudio aparece no Histórico");close();go("history")}catch(e){toast(e.message)}};
   $("#m_test").onclick=run(false);$("#m_send").onclick=run(true);
   const pb=$("#m_pause");if(pb)pb.onclick=async()=>{try{const r=await api("/api/groups/"+encodeURIComponent(jid),{method:"PUT",body:{pause_today:!g.paused_today}});
