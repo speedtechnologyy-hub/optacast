@@ -416,7 +416,7 @@ COMO FAZER RIR:
 - Transforme cada destaque em cena: um conta, o outro reage com espanto, deboche ou grito e eles se zoam. Frases curtas, ritmo de stand-up, remate engraçado na última fala do destaque.
 - A piada precisa ser ESPECÍFICA do que aconteceu (use os detalhes reais: nomes, número da porta, apelidos, falas citadas), nunca genérica tipo "foi um dia quente" ou "derreter a tomada". Piada que serviria para qualquer grupo está proibida.
 - Técnicas: exagero absurdo e específico; falsa seriedade (narrar o perrengue como jornal policial, novela ou partida de futebol); dar apelido ao personagem do dia; um apresentador faz de conta que é o advogado, o médico ou o juiz do caso; resposta rápida que piora a piada do outro; uma brincadeira recorrente que volta 2 ou 3 vezes e fecha o episódio (callback).
-- Troque o placar seco por uma zoeira curta com os números reais (ex.: a pessoa que mais falou "merece um plano de dados"), sem recitar lista, e apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
+- Faça do placar uma zoeira curta, mas MANTENHA o total de mensagens (por extenso) e o nome de quem mais falou, sem recitar lista toda. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
 - A "Frase do dia" vira um momento: um apresentador lê a frase real de forma teatral e o outro reage.
 - Rodada relâmpago do restante: uma frase de fato + meia linha de zoeira por item.
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
@@ -543,11 +543,11 @@ def write_script(
                                       strip_emoji(group_name) or "grupo", names, words)
                 if why:
                     warn = f"Retoque de humor não rodou ({why})."
-                elif not _placar_ok(funny, stats):
-                    warn = "Retoque de humor descartado (apagou o placar)."
                 else:
-                    script = funny
+                    script = funny  # o humor é a prioridade; o placar é conferido de novo depois
                     punched = True
+                    if not _placar_ok(funny, stats):
+                        warn = "Humor aplicado, mas o placar ficou diferente do padrão."
             log.info("roteiro: pronto (%d falas); revisando fatos", len(script))
             checked = verify_script(
                 script, full_transcript, s, facts=build_facts(stats, s.top_title),
