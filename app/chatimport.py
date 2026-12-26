@@ -9,6 +9,8 @@ import zipfile
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from .textutil import phone_digits
+
 # iPhone: [13/12/2026 21:26:05] Nome: texto   |   Android: 13/12/2026 21:26 - Nome: texto
 _IOS = re.compile(r"^‎?\[(\d{1,2})/(\d{1,2})/(\d{2,4})[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp]\.?[Mm]\.?)?\]\s(.*)$")
 _AND = re.compile(r"^‎?(\d{1,2})/(\d{1,2})/(\d{2,4})[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp]\.?[Mm]\.?)?\s-\s(.*)$")
@@ -95,10 +97,22 @@ def import_into(db, jid: str, data: bytes, tz_name: str, days: float = 2.0, now:
     now = now or int(_t.time())
     rows = parse(read_text(data), tz_name)
     since = since if since is not None else now - int(days * 86400)
+    def norm(t: str) -> str:
+        return " ".join(re.sub(r"[\u200e\u202a-\u202f]", "", t).split()).lower()
+
+    live: dict[str, list[int]] = {}  # o que já chegou pelo WhatsApp: a importação não pode repetir
+    for _who, body, ts in db.live_messages(jid, since - 60):
+        live.setdefault(norm(body), []).append(ts)
     added = 0
     for ts, who, body in rows:
         if ts < since or ts > now + 3600:
             continue
+        near = live.get(norm(body), [])
+        hit = next((x for x in near if abs(x - ts) <= 60), None)
+        if hit is not None:
+            near.remove(hit)
+            continue
+        who = phone_digits(who) or who
         mid = "imp-" + hashlib.sha1(f"{jid}|{ts}|{who}|{body}".encode()).hexdigest()[:24]
         before = db.count_message(mid)
         db.add_message(mid, jid, who, body, ts)

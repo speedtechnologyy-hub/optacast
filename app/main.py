@@ -29,10 +29,10 @@ from .evolution import Evolution
 from .human import explain
 from .script_writer import TONES
 from .schedule import is_due, next_run, skipped_today
-from .textutil import strip_emoji
+from .textutil import phone_digits, strip_emoji
 from .webhook import parse_event
 from . import waha
-from .waha import Waha, parse_waha
+from .waha import Waha, WahaMedia, parse_waha
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("main")
@@ -240,6 +240,7 @@ def _deliver_pending(open_instances: set[str]) -> None:
 
 _waha_cache: dict = {"t": 0.0, "v": {}}
 _waha_tried = 0.0
+_waha_down = {"since": 0.0, "told": 0.0}
 
 
 def _waha_status() -> dict:
@@ -257,6 +258,15 @@ def _waha_keep_alive() -> None:
     global _waha_tried
     try:
         st = _waha_status()
+        if st.get("status") in ("WORKING", "OFF"):
+            _waha_down["since"] = 0.0
+        else:  # fora há 15 min: avisa no WhatsApp (no máximo 1x a cada 12 h)
+            t = time.time()
+            _waha_down["since"] = _waha_down["since"] or t
+            if t - _waha_down["since"] > 900 and t - _waha_down["told"] > 12 * 3600:
+                _waha_down["told"] = t
+                _alert("⚠️ OptaCast: a conexão reserva do WhatsApp caiu, e é ela que garante que nenhuma mensagem se perca. "
+                       "Abra o painel > Ajustes > WhatsApp e toque em Conectar.")
         if st.get("exists") and st.get("status") in ("STOPPED", "FAILED") and time.time() - _waha_tried > 600:
             _waha_tried = time.time()
             Waha(S).start()
@@ -343,7 +353,7 @@ async def webhook(secret: str, request: Request, rest: str = ""):
         return {"ok": False}
     amap = db.enabled_map()
     if rest.startswith("waha"):  # segundo motor (WAHA): só guarda o que chegou, sem enviar nada
-        got = parse_waha(payload)
+        got = parse_waha(payload, S.owner_name)
         _waha_last.update(t=int(time.time()), event=str(payload.get("event")), n=_waha_last.get("n", 0) + 1,
                           lido=len(got), de=str((payload.get("payload") or {}).get("from") or "")[-12:],
                           grupo_ligado=any(m.group_jid in amap for m in got))
@@ -353,6 +363,8 @@ async def webhook(secret: str, request: Request, rest: str = ""):
             db.mark_seen(m.msg_id, "waha", m.group_jid, m.ts)
             acct = amap[m.group_jid] or S.evolution_instance
             db.add_message(m.msg_id, m.group_jid, sync.learn_and_resolve(db, _evo(acct), m), m.text, m.ts)
+            if media.worth_processing(S, m):
+                _media_pool.submit(media.process, S, db, WahaMedia(S, payload), m)
             waha.keep_sample(S.data_dir / "waha_samples.json", payload)
         return {"ok": True}
     inst = str(payload.get("instance") or "")
@@ -881,7 +893,11 @@ def people_list():
     since = int(time.time()) - 72 * 3600
     nick = db.list_nicknames()
     out = []
-    for sender, n, ex in db.recent_senders(since):
+    found: dict[str, list] = {}  # o mesmo telefone pode ter vindo escrito de dois jeitos: junta
+    for who, n, ex in db.recent_senders(since):
+        f = found.setdefault(phone_digits(who) or who, [0, ex])
+        f[0] += n
+    for sender, (n, ex) in found.items():
         if not (sync.is_id(sender) or not any(ch.isalnum() for ch in sender)):
             continue
         shown = pipeline.clean_rows([(sender, "", 0)], db, None)[0][0]

@@ -1111,7 +1111,7 @@ def test_enviar_na_mao_pula_o_automatico_de_hoje(monkeypatch, tmp_path):
     client.post("/api/login", json={"password": "senhaPainel1"})
     ogg = tmp_path / "m.ogg"; ogg.write_bytes(b"x"); mp3 = tmp_path / "m.mp3"; mp3.write_bytes(b"x")
     (tmp_path / "roteiro.json").write_text("{}")
-    main.db.save_group(JID, skip_date="")
+    main.db.save_group(JID, skip_date="", skip_days="")
     ep = main.db.add_episode(JID, "G", 0, int(time.time()), "manual")
     main.db.update_episode(ep, status="gerado", ogg_path=str(ogg), mp3_path=str(mp3))
     assert client.post(f"/api/episodes/{ep}/send").status_code == 200
@@ -1251,3 +1251,53 @@ def test_contagem_por_periodo():
     r = client.get(f"/api/groups/{JID}/count", params={"since": "2020-01-01T00:00"})
     assert r.status_code == 200 and isinstance(r.json()["count"], int)
     assert client.get(f"/api/groups/{JID}/count", params={"since": "xx"}).status_code == 400
+
+
+def _waha_audio(mid="AUD1", url="http://localhost:3000/api/files/optacast/x.oga", mt="audio/ogg; codecs=opus", kind="ptt", me=False, push="Maria"):
+    return {"event": "message", "payload": {"id": f"false_{JID}_{mid}_99@lid", "timestamp": int(time.time()), "from": JID, "fromMe": me,
+            "participant": "99887766554433@lid", "body": "", "hasMedia": True, "media": {"url": url, "mimetype": mt},
+            "_data": {"Info": {"Chat": JID, "ID": mid, "PushName": push, "MediaType": kind}}}}
+
+
+def test_audio_da_conexao_reserva_e_transcrito_uma_vez(monkeypatch):
+    from app import media, waha
+    (m,) = waha.parse_waha(_waha_audio())
+    assert m.media == "audio" and m.sender == "Maria"
+    main.db.add_message(m.msg_id, JID, m.sender, m.text, m.ts)
+    calls = []
+
+    class R:
+        content = b"som"
+        def raise_for_status(self): pass
+    monkeypatch.setattr(waha.httpx, "get", lambda u, **k: calls.append(u) or R())
+    monkeypatch.setattr(media, "_allow_today", lambda n: True)
+    monkeypatch.setattr(media, "understand", lambda *a: "vou subir a atualização hoje")
+    src = waha.WahaMedia(main.S, _waha_audio())
+    media.process(main.S, main.db, src, m); media.process(main.S, main.db, src, m)
+    assert calls == [main.S.waha_url.rstrip("/") + "/api/files/optacast/x.oga"]
+    row = main.db._c.execute("SELECT text FROM messages WHERE id=?", (m.msg_id,)).fetchone()
+    assert row["text"] == "[áudio] vou subir a atualização hoje"
+    assert waha.WahaMedia(main.S, _waha_audio(url="http://mau.site/roubo")).media_base64("x") == (b"", "")
+
+
+def test_reserva_ignora_figurinha_e_marca_dono():
+    from app.waha import parse_waha
+    assert parse_waha(_waha_audio(mt="image/webp", kind="sticker")) == []
+    assert parse_waha(_waha_audio(me=True), "Dono")[0].sender == "Dono"
+    assert parse_waha(_waha_audio(push="+55 93 8420-3648"))[0].push == ""
+
+
+def test_telefone_formatado_nunca_e_lido():
+    a, b = main.pipeline.clean_rows([("+55 93 8420-0001", "oi", 1), ("559384200001", "oi", 2)], main.db, None)
+    assert a[0] == b[0] == "número final 0001"
+    main.db.set_nickname("559384200001", "Zeca")
+    assert main.pipeline.clean_rows([("55 93 8420-0001", "oi", 1)], main.db, None)[0][0] == "Zeca"
+
+
+def test_importar_nao_repete_o_que_ja_chegou():
+    from app import chatimport
+    g, t = "imp@g.us", int(time.time()) - 3600
+    main.db.add_message("vivo1", g, "Ana", "Bom  dia pessoal", t)
+    ln = lambda ts, x: datetime.fromtimestamp(ts, ZoneInfo(main.S.tz)).strftime("[%d/%m/%Y %H:%M:%S] ") + x
+    txt = "\n".join([ln(t + 1, "Ana: Bom dia pessoal"), ln(t + 20, "Ana: Bom dia pessoal"), ln(t + 30, "Beto: opa")])
+    assert chatimport.import_into(main.db, g, txt.encode(), main.S.tz)["importadas"] == 2  # a 1ª já existia

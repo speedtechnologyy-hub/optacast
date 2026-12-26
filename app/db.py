@@ -6,6 +6,8 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from .textutil import phone_digits
+
 GROUP_COLUMNS = (
     "enabled", "post_hour", "post_minute", "podcast_name", "host_a_name",
     "host_a_voice", "host_b_name", "host_b_voice", "intro_text",
@@ -165,7 +167,7 @@ class DB:
                     return n["name"]
             r = self._c.execute("SELECT name FROM people WHERE pid=?", (pid,)).fetchone()
         name = r["name"] if r else ""
-        if not pid.startswith("tel:") and name.replace("+", "").replace(" ", "").isdigit():
+        if not pid.startswith("tel:") and phone_digits(name):
             return ""  # "nome" que é só número não é nome (lixo de versões antigas)
         return name
 
@@ -210,6 +212,13 @@ class DB:
                 "ON CONFLICT(pid) DO UPDATE SET name=excluded.name, updated_at=excluded.updated_at",
                 (pid, name, int(time.time())))
             self._c.commit()
+
+    def live_messages(self, group_jid: str, since_ts: int) -> list:
+        """(quem, texto, ts) do que chegou pelo WhatsApp, sem as importadas de arquivo."""
+        with self._lock:
+            return [tuple(r) for r in self._c.execute(
+                "SELECT sender, text, ts FROM messages WHERE group_jid=? AND ts>=? AND id NOT LIKE 'imp-%'",
+                (group_jid, since_ts)).fetchall()]
 
     def count_message(self, msg_id: str) -> int:
         with self._lock:

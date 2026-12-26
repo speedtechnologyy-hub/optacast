@@ -9,9 +9,11 @@ import json
 import re
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 import httpx
 
+from .textutil import clean_sender, phone_digits
 from .webhook import ParsedMessage
 
 SESSION = "optacast"
@@ -47,7 +49,7 @@ def _media_text(p: dict) -> str:
     return "[mandou um documento]"
 
 
-def parse_waha(payload: dict) -> list[ParsedMessage]:
+def parse_waha(payload: dict, owner_name: str = "") -> list[ParsedMessage]:
     """Lê um aviso do WAHA (evento "message") e devolve a mensagem de grupo. Tolerante: o formato varia por motor."""
     if str(payload.get("event", "")).lower() not in ("message", "message.any"):
         return []
@@ -73,8 +75,14 @@ def parse_waha(payload: dict) -> list[ParsedMessage]:
                   _g(p, "_data", "pushName"))
     text = _first(p.get("body"), _g(p, "_data", "Message", "conversation"),
                   _g(p, "_data", "Message", "extendedTextMessage", "text"))
-    if not text and p.get("hasMedia"):
-        text = _media_text(p)
+    media = ""
+    if p.get("hasMedia"):
+        mt = str(_g(p, "media", "mimetype", default="")).lower()
+        if str(_g(info, "MediaType", default="")).lower() == "sticker" or mt == "image/webp":
+            return []  # figurinha não vira assunto (igual à conexão principal)
+        label = _media_text(p)
+        media = "audio" if "áudio" in label else "image" if "imagem" in label else ""
+        text = f"{label} {text}".strip()
     if not text:
         return []
     try:
@@ -86,8 +94,14 @@ def parse_waha(payload: dict) -> list[ParsedMessage]:
     pid = _digits(sender_jid)
     phone = _digits(alt) if alt.endswith("@s.whatsapp.net") or alt.endswith("@c.us") else (
         pid if sender_jid.endswith(("@s.whatsapp.net", "@c.us")) else "")
+    push = "" if p.get("fromMe") else clean_sender(push)
+    if phone_digits(push):
+        push = ""
+    sender = owner_name if p.get("fromMe") and owner_name else push or pid or "-"
+    secs = _g(p, "_data", "Message", "audioMessage", "seconds", default=0)
     return [ParsedMessage(
-        msg_id=mid, group_jid=chat, sender=push or pid or "-", text=text, ts=ts,
+        msg_id=mid, group_jid=chat, sender=sender,
+        media=media, seconds=secs if isinstance(secs, int) else 0, text=text, ts=ts,
         from_me=bool(p.get("fromMe")), pid=pid, push=push, phone=phone,
     )]
 
@@ -143,6 +157,22 @@ class Waha:
 
     def logout(self) -> None:
         self._req("POST", f"/api/sessions/{SESSION}/logout")
+
+
+class WahaMedia:
+    """Baixa o áudio/imagem de uma mensagem que chegou pela conexão reserva."""
+
+    def __init__(self, s, payload: dict):
+        self.base, self.key = (s.waha_url or "").rstrip("/"), s.waha_api_key
+        self.media = _g(payload, "payload", "media", default={}) or {}
+
+    def media_base64(self, _msg_id: str) -> tuple[bytes, str]:
+        path = urlparse(str(self.media.get("url") or "")).path
+        if not path.startswith("/api/files/") or ".." in path:  # só arquivos do nosso próprio serviço
+            return b"", ""
+        r = httpx.get(self.base + path, headers={"X-Api-Key": self.key}, timeout=60)
+        r.raise_for_status()
+        return r.content, str(self.media.get("mimetype") or "")
 
 
 def keep_sample(path: Path, payload: dict, keep: int = 30) -> None:

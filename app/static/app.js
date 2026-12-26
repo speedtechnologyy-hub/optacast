@@ -102,10 +102,10 @@ async function home(){
       const title=g.running?"Criando episódio":g.next?"Sai "+when(g.next):"Sem horário marcado";
       const base=g.after_last?"desde o último episódio":"nas últimas 24 horas";
       const text=g.running?`${esc(cap(g.stage||"preparando"))}. Leva alguns minutos, pode sair desta tela.`:
-        `<b>${msgs(g.pending)}</b> ${base}${g.last_msg_min!=null?`, a última ${ago(g.last_msg_min)}`:""}.${g.review?" O episódio espera sua aprovação antes de ir para o grupo.":""}`;
+        `<b>${g.pending?msgs(g.pending):"Nenhuma mensagem"}</b> ${base}${g.last_msg_min!=null?`, a última ${ago(g.last_msg_min)}`:""}.${g.next&&g.pending<s.min_messages?` O episódio só sai com pelo menos ${s.min_messages}.`:""}${g.review?" O episódio espera sua aprovação antes de ir para o grupo.":""}`;
       return`<article class="hero"><div class="who"><span>${esc(g.name)}</span><a href="#/grupos/${enc(g.jid)}">Configurar</a></div>
         <div class="when">${esc(title)}</div>${g.running?`<div class="live" aria-hidden="true">${"<i></i>".repeat(14)}</div>`:""}<p>${text}</p>
-        ${g.running?"":`<div class="btns"><button class="btn" data-new="${esc(g.jid)}">Criar episódio agora</button><button class="btn quiet" data-pause="${esc(g.jid)}">${g.paused_today?"Retomar hoje":"Pular hoje"}</button></div>`}</article>
+        ${g.running?"":`<div class="btns"><button class="btn" data-new="${esc(g.jid)}">Criar episódio agora</button>${g.paused_today||g.next&&dayName(g.next)==="hoje"?`<button class="btn quiet" data-pause="${esc(g.jid)}">${g.paused_today?"Retomar hoje":"Pular hoje"}</button>`:""}</div>`}</article>
       ${w?epPanel(w,"Esperando sua aprovação",`<button class="btn" data-send="${w.id}">Enviar ao grupo</button>`):""}
       ${e?epPanel(e,"Último episódio enviado",""):""}`}).join("");
     $$("[data-new]").forEach(b=>b.onclick=()=>create(s.groups.find(g=>g.jid===b.dataset.new),s.min_messages,redo));
@@ -235,13 +235,14 @@ async function setWa(box){
   box.innerHTML=ac.map(a=>`<div class="link" data-a="${esc(a.instance)}"><span class="dot wait"></span><div class="g"><h3>${esc(a.label)}</h3><p class="dim" data-t>Verificando…</p><div data-q></div></div><div class="btns"><button class="btn min" data-qr hidden>Conectar</button><button class="btn min soft" data-m>Opções</button></div></div>`).join("")
    +`<div class="link" id="bk"><span class="dot wait"></span><div class="g"><h3>Conexão reserva</h3><p class="dim" data-t></p><div data-q></div></div><div class="btns"><button class="btn min" data-qr hidden>Conectar</button><button class="btn min soft" data-off hidden>Desligar</button></div></div>
    <div style="margin-top:28px"><button class="btn soft" id="newn">Adicionar outro número</button></div>`;
+  const deaf=()=>one&&w.status==="WORKING"&&c.evo===0&&c.waha>=10;
   const qrs={};let gone=false;const stop=leave;leave=()=>{gone=true;Object.values(qrs).forEach(clearInterval);stop&&stop()};
   const showQr=(el,r)=>{$("[data-q]",el).innerHTML=r&&r.base64?`<div class="qr"><img alt="Código QR para conectar" src="${esc(r.base64)}">${STEPS}</div>`:'<p class="hint">Preparando o código…</p>'};
   const startQr=(el,key,get)=>{clearInterval(qrs[key]);showQr(el);const f=async()=>{try{const r=await get();if(!gone&&qrs[key]&&r.base64)showQr(el,r)}catch(e){}};qrs[key]=setInterval(f,20000);return f()};
   const endQr=(el,key)=>{clearInterval(qrs[key]);delete qrs[key];$("[data-q]",el).innerHTML=""};
   const seen={};
   const setState=(el,key,st)=>{const ok=st==="open",wait=st==="connecting";$(".dot",el).className="dot "+(ok?"":wait?"wait":"bad");
-    $("[data-t]",el).textContent=ok?"Conectado. Lê as mensagens e envia o podcast.":wait?"Conectando. Se demorar mais de um minuto, toque em Conectar.":st==="erro"?"O serviço do WhatsApp no servidor não respondeu.":"Desconectado. O podcast não consegue ser enviado.";
+    $("[data-t]",el).textContent=ok?deaf()?"Conectado e enviando o podcast, mas não está recebendo mensagens. A conexão reserva está guardando todas, não precisa refazer nada.":"Conectado. Lê as mensagens e envia o podcast.":wait?"Conectando. Se demorar mais de um minuto, toque em Conectar.":st==="erro"?"O serviço do WhatsApp no servidor não respondeu.":"Desconectado. O podcast não consegue ser enviado.";
     $("[data-qr]",el).hidden=ok||!!qrs[key];if(ok&&qrs[key]){endQr(el,key);toast("WhatsApp conectado")}seen[key]=st};
   const check=async()=>{for(const el of $$("[data-a]",box)){const i=el.dataset.a;const s=await api("/api/connect/state?instance="+enc(i)).catch(()=>({state:"erro"}));if(gone)return;setState(el,i,s.state)}
     if(qrs.waha){const x=await api("/api/waha").catch(()=>null);if(gone||!x)return;if(x.status==="WORKING"){endQr($("#bk"),"waha");toast("Conexão reserva ligada");drawBk(x)}}};
@@ -265,7 +266,7 @@ async function setWa(box){
   tick=setInterval(()=>{if(!document.hidden)check()},4000);await check()}
 
 async function setNames(box){const l=await api("/api/people");if(!box.isConnected)return;
-  box.innerHTML=l.length?`<p class="dim" style="margin-bottom:22px;max-width:60ch">Estas pessoas falaram nos últimos 3 dias e estão sem nome. Escreva como o Caio e a Bia devem chamar cada uma.</p><div class="list">${l.map(p=>`<form class="item" data-p="${esc(p.pid)}" style="padding:18px 0"><p><b style="font-weight:600">${esc(p.tel?"Final "+p.tel.replace(/\D/g,"").slice(-4):p.shown)}</b> <span class="dim">${msgs(p.count)}</span></p><p class="dim" style="margin:2px 0 12px;overflow-wrap:anywhere">“${esc(p.example)}”</p><div style="display:flex;gap:10px"><input value="${esc(p.nickname)}" maxlength="60" placeholder="Nome ou apelido" aria-label="Nome da pessoa"><button class="btn soft">Salvar</button></div></form>`).join("")}</div>`
+  box.innerHTML=l.length?`<p class="dim" style="margin-bottom:22px;max-width:60ch">Estas pessoas falaram nos últimos 3 dias e estão sem nome. Escreva como o Caio e a Bia devem chamar cada uma.</p><div class="list">${l.map(p=>`<form class="item" data-p="${esc(p.pid)}" style="padding:18px 0"><p><b style="font-weight:600">${esc(p.tel.replace(/\D/g,"")?"Final "+p.tel.replace(/\D/g,"").slice(-4):/^Membro/.test(p.shown)?"Sem nome no perfil":p.shown)}</b> <span class="dim">${msgs(p.count)}</span></p><p class="dim" style="margin:2px 0 12px;overflow-wrap:anywhere">“${esc(p.example)}”</p><div style="display:flex;gap:10px"><input value="${esc(p.nickname)}" maxlength="60" placeholder="Nome ou apelido" aria-label="Nome da pessoa"><button class="btn soft">Salvar</button></div></form>`).join("")}</div>`
    :'<div class="empty"><h2>Todo mundo tem nome</h2><p>Quando alguém sem nome falar no grupo, aparece aqui.</p></div>';
   $$("[data-p]",box).forEach(f=>f.onsubmit=e=>{e.preventDefault();act($("button",f),"Salvando…",async()=>{await api("/api/people",{method:"POST",body:{pid:f.dataset.p,name:$("input",f).value.trim()}});toast("Nome salvo")})})}
 

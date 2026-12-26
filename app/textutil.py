@@ -35,6 +35,15 @@ def extenso(n: int) -> str:
     return head + (f" e {extenso(r)}" if r and (r < 100 or r % 100 == 0) else (f" {extenso(r)}" if r else ""))
 
 
+_PHONE = re.compile(r"[\d\s().+\-\u200e\u202a-\u202f]+")
+
+
+def phone_digits(name: str) -> str:
+    """"+55 93 8420-3648" -> "559384203648". Vazio se não for número (telefone ou identificador do WhatsApp)."""
+    d = re.sub(r"\D", "", name or "")
+    return d if len(d) >= 8 and _PHONE.fullmatch(name) else ""
+
+
 _PARTICULAS = {"de", "da", "do", "das", "dos", "e", "di", "du", "van", "von"}
 
 

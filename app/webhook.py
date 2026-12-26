@@ -2,7 +2,7 @@
 import time
 from dataclasses import dataclass
 
-from .textutil import clean_sender
+from .textutil import clean_sender, phone_digits
 
 
 @dataclass
@@ -88,6 +88,8 @@ def parse_event(payload: dict, owner_name: str = "Eu") -> list[ParsedMessage]:
                 phone = alt.split("@")[0]
                 break
         push = "" if key.get("fromMe") else clean_sender(item.get("pushName") or "")
+        if phone_digits(push):  # perfil cujo "nome" é o próprio telefone: não serve de nome
+            push = ""
         if key.get("fromMe"):
             sender = owner_name  # as minhas mensagens: nunca "Você", que soaria como se falasse com o ouvinte
         else:

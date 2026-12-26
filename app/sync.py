@@ -1,7 +1,7 @@
 """Rede de segurança: busca na Evolution as mensagens que o aviso (webhook) não entregou."""
 import logging
 
-from .textutil import clean_sender
+from .textutil import clean_sender, phone_digits
 
 from .webhook import parse_event
 
@@ -80,8 +80,7 @@ def learn_from_history(s, db, evo, group_jid: str) -> int:
 
 
 def is_id(name: str) -> bool:
-    d = name.replace("+", "").replace(" ", "")
-    return d.isdigit() and len(d) >= 8
+    return bool(phone_digits(name))
 
 
 def learn_and_resolve(db, evo, m) -> str:
@@ -91,6 +90,8 @@ def learn_and_resolve(db, evo, m) -> str:
     if m.push:
         if m.pid:
             db.set_person(m.pid, m.push)
+        if m.phone:  # assim o mesmo contato tem nome também quando aparece só pelo telefone
+            db.set_person(m.phone, m.push)
         return m.push
     if m.pid and is_id(m.sender):
         known = db.get_person(m.pid)

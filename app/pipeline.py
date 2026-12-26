@@ -14,7 +14,7 @@ from . import audio, script_writer, sync, voice
 from .config import DEFAULT_INTRO, Settings
 from .db import DB
 from .script_writer import expand_units
-from .textutil import clean_sender, strip_emoji
+from .textutil import clean_sender, strip_emoji, phone_digits
 from .evolution import Evolution
 
 log = logging.getLogger("pipeline")
@@ -102,6 +102,7 @@ def clean_rows(rows, db=None, evo=None):
             out.append((known or anon.setdefault(who, f"Membro {len(anon) + 1}"), text, ts))
             continue
         if sync.is_id(name):
+            name = phone_digits(name)  # "55 93 8420-3648" e "559384203648" são a mesma pessoa
             known = db.get_person(name) if db is not None else ""
             if not known and db is not None:  # nome guardado pelo telefone dessa pessoa
                 known = db.get_person(db.get_person("tel:" + name) or "-")

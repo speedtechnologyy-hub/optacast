@@ -29,6 +29,8 @@ PROMPTS = {
 }
 
 _lock = threading.Lock()
+_busy: dict[str, threading.Lock] = {}
+_done: dict[str, int] = {}
 _quota = {"day": "", "n": 0}
 
 
@@ -72,17 +74,29 @@ def _default_mime(kind: str, mime: str) -> str:
 
 def process(s: Settings, db: DB, evo: Evolution, m: ParsedMessage) -> None:
     """Roda em segundo plano: baixa a mídia, entende e troca o texto da mensagem guardada."""
+    with _lock:
+        one = _busy.setdefault(m.msg_id, threading.Lock())
+        while len(_busy) > 500:
+            _busy.pop(next(iter(_busy)))
+    with one:  # a mesma mensagem chega pelas duas conexões: só uma gasta cota; a outra entra se a primeira falhar
+        if m.msg_id not in _done and _process(s, db, evo, m):
+            _done[m.msg_id] = 1
+            while len(_done) > 2000:
+                _done.pop(next(iter(_done)))
+
+
+def _process(s: Settings, db: DB, evo: Evolution, m: ParsedMessage) -> bool:
     if not _allow_today(s.media_max_per_day):
         log.info("limite diário de mídia atingido; deixando %s como está", m.msg_id)
-        return
+        return False
     try:
         data, mime = evo.media_base64(m.msg_id)
         limit = MAX_AUDIO_BYTES if m.media == "audio" else MAX_IMAGE_BYTES
         if not data or len(data) > limit:
-            return
+            return False
         text = understand(s, m.media, data, _default_mime(m.media, mime))
         if not text:
-            return
+            return False
         if m.media == "audio":
             new = f"[áudio] {text}"
         else:
@@ -90,5 +104,7 @@ def process(s: Settings, db: DB, evo: Evolution, m: ParsedMessage) -> None:
             new = f"[imagem: {text}]" + (f" {caption}" if caption else "")
         db.update_message_text(m.msg_id, new)
         log.info("mídia %s entendida (%d caracteres)", m.media, len(text))
+        return True
     except Exception as e:  # noqa: BLE001
         log.warning("não consegui entender a mídia %s: %s", m.msg_id, e)
+    return False
