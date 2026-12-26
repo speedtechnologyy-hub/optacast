@@ -1253,7 +1253,7 @@ def test_contagem_por_periodo():
     assert client.get(f"/api/groups/{JID}/count", params={"since": "xx"}).status_code == 400
 
 
-def _waha_audio(mid="AUD1", url="http://localhost:3000/api/files/optacast/x.oga", mt="audio/ogg; codecs=opus", kind="ptt", me=False, push="Maria"):
+def _waha_audio(mid="RESERVA-AUD1", url="http://localhost:3000/api/files/optacast/x.oga", mt="audio/ogg; codecs=opus", kind="ptt", me=False, push="Maria"):
     return {"event": "message", "payload": {"id": f"false_{JID}_{mid}_99@lid", "timestamp": int(time.time()), "from": JID, "fromMe": me,
             "participant": "99887766554433@lid", "body": "", "hasMedia": True, "media": {"url": url, "mimetype": mt},
             "_data": {"Info": {"Chat": JID, "ID": mid, "PushName": push, "MediaType": kind}}}}
