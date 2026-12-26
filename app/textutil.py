@@ -54,6 +54,39 @@ def phone_variants(d: str) -> list[str]:
     return out
 
 
+_ANTES = {"dona", "seu", "sr", "sra", "dr", "dra", "prof", "professor", "professora", "tio", "tia", "vó", "vô", "pastor",
+          "padre", "grupo", "loja", "equipe", "canal", "mc", "dj", "mr", "o", "a", "os", "as"}
+
+
+def spoken_names(names, keep=()) -> dict[str, str]:
+    """Nome inteiro -> como falar no podcast: só o primeiro nome ("Glemison - GD Tecnologia" -> "Glemison").
+    Se duas pessoas ficariam iguais, vai junto o que diferencia. Os de `keep` (escritos no painel) saem como estão."""
+    keep, names = set(keep), list(dict.fromkeys(names))
+
+    def cut(name: str, n: int) -> str:
+        w = [x for x in name.split() if any(c.isalnum() for c in x)]
+        i = 0
+        while i < len(w) - 1 and (w[i].lower().strip(".") in _ANTES or len(w[i].strip(".")) < 2):
+            i += 1  # "Dona Lu", "Grupo Bnsc", "DJ Alok": a primeira palavra sozinha não é nome
+        end = i + n
+        while end < len(w) and w[end - 1].lower() in _PARTICULAS:
+            end += 1  # não termina em "de", "da"
+        return " ".join(w[:end]).strip(" -._") or name
+
+    fixed = {n for n in names if n in keep or n.startswith(("número final", "Membro "))}
+    out = {n: n if n in fixed else cut(n, 1) for n in names}
+    for size in (2, 3, 99):
+        count: dict[str, int] = {}
+        for v in out.values():
+            count[v.lower()] = count.get(v.lower(), 0) + 1
+        same = [n for n in names if n not in fixed and count[out[n].lower()] > 1]
+        if not same:
+            break
+        for n in same:
+            out[n] = n if size == 99 else cut(n, size)
+    return out
+
+
 _PARTICULAS = {"de", "da", "do", "das", "dos", "e", "di", "du", "van", "von"}
 
 

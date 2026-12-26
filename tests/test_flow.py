@@ -1351,3 +1351,23 @@ def test_etiqueta_na_mensagem():
     assert parse_waha(p)[0].tag == "Suporte"
     del p["payload"]["_data"]["Message"]["extendedTextMessage"]["contextInfo"]["memberLabel"]
     assert parse_waha(p)[0].tag == ""
+
+
+def test_fala_so_o_primeiro_nome():
+    from app.textutil import spoken_names
+    n = ["Glemison - GD Tecnologia", "Dann Nogueira VPN e Streaming", "Dona Lu", "Grupo Bnsc", "número final 7766", "Membro 2",
+         "Lucas VPN", "Lucas da Silva", "Rafa do Suporte", "I9NET VPN", "Osvaldo"]
+    s = spoken_names(n, {"Rafa do Suporte"})
+    assert list(s.values()) == ["Glemison", "Dann", "Dona Lu", "Grupo Bnsc", "número final 7766", "Membro 2",
+                                "Lucas VPN", "Lucas da Silva", "Rafa do Suporte", "I9NET", "Osvaldo"]
+    assert spoken_names(["Ana", "Ana Paula"]) == {"Ana": "Ana", "Ana Paula": "Ana Paula"}
+    assert len(set(spoken_names(["João P.", "João P. Lima", "João"]).values())) == 3
+
+
+def test_resumao_da_semana_segue_a_regra_dos_nomes():
+    from dataclasses import replace
+    g, end, now = "sem@g.us", int(time.time()), datetime.now(ZoneInfo(main.S.tz))
+    for i in range(40):
+        main.db.add_message(f"sem{i}", g, ["+55 93 8420-9191", "Bruno - Loja X", "Eu"][i % 3], "oi", end - 3600 - i * 12000)
+    w = main.pipeline._weekly(replace(main.S, weekly_day=now.weekday()), main.db, g, now, end, "Dono Silva")
+    assert {x[0] for x in w["ranking"]} == {"número final 9191", "Bruno", "Dono"}

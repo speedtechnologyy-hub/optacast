@@ -14,7 +14,7 @@ from . import audio, script_writer, sync, voice
 from .config import DEFAULT_INTRO, Settings
 from .db import DB
 from .script_writer import expand_units
-from .textutil import clean_sender, strip_emoji, phone_digits
+from .textutil import clean_sender, strip_emoji, phone_digits, spoken_names
 from .evolution import Evolution
 
 log = logging.getLogger("pipeline")
@@ -154,7 +154,13 @@ def run_episode(s: Settings, db: DB, evo: Evolution, jid: str, send: bool,
             _stage.pop(jid, None)
 
 
-def _weekly(s: Settings, db: DB, jid: str, now: datetime, end: int) -> dict | None:
+def _short(rows, db):
+    """No podcast, só o primeiro nome (o que foi escrito no painel sai como está)."""
+    names = spoken_names([r[0] for r in rows], {clean_sender(n) or n for n in db.list_nicknames().values()})
+    return [(names[who], t, ts) for who, t, ts in rows]
+
+
+def _weekly(s: Settings, db: DB, jid: str, now: datetime, end: int, owner: str = "") -> dict | None:
     if now.weekday() != s.weekly_day:
         return None
     rows = db.messages_between(jid, end - 7 * 86400, end)
@@ -166,7 +172,8 @@ def _weekly(s: Settings, db: DB, jid: str, now: datetime, end: int) -> dict | No
     today = sum(1 for _, _, ts in rows if ts >= end - 86400)
     if len(days) < 3 or len(rows) < today * 1.5:
         return None
-    st = compute_stats(rows, top=3, tz=s.tz)
+    rows = [(owner if owner and who in ("Você", "Eu") else who, t, ts) for who, t, ts in clean_rows(rows, db, None, jid)]
+    st = compute_stats(_short(rows, db), top=3, tz=s.tz)
     return {"total": st["total"], "ranking": st["ranking"]}
 
 
@@ -190,6 +197,7 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0) -> dict:
             pass
         owner = clean_sender(owner) or "o dono do podcast"
     rows = [(owner if who in ("Você", "Eu") else who, t, ts) for who, t, ts in rows]  # minhas mensagens
+    rows = _short(rows, db)
     if len(rows) < s.min_messages and not force:
         log.info("%s: só %d mensagens; sem episódio.", g["name"], len(rows))
         return {"status": "poucas_mensagens", "mensagens": len(rows)}
@@ -204,7 +212,7 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0) -> dict:
         _set_stage(jid, "escrevendo o roteiro")
         turns = script_writer.write_script(
             format_transcript(rows, s.tz), eff, g.get("spoken_name") or g["name"], compute_stats(rows, tz=s.tz),
-            now.hour, db.recent_memory(jid), _weekly(s, db, jid, now, end),
+            now.hour, db.recent_memory(jid), _weekly(s, db, jid, now, end, owner),
             sorted({who for who, _t, _ts in rows}),
         )
         safe = re.sub(r"[^0-9A-Za-z]+", "_", jid)
