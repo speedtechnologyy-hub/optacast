@@ -1301,3 +1301,20 @@ def test_importar_nao_repete_o_que_ja_chegou():
     ln = lambda ts, x: datetime.fromtimestamp(ts, ZoneInfo(main.S.tz)).strftime("[%d/%m/%Y %H:%M:%S] ") + x
     txt = "\n".join([ln(t + 1, "Ana: Bom dia pessoal"), ln(t + 20, "Ana: Bom dia pessoal"), ln(t + 30, "Beto: opa")])
     assert chatimport.import_into(main.db, g, txt.encode(), main.S.tz)["importadas"] == 2  # a 1ª já existia
+
+
+def test_mesma_pessoa_por_telefone_e_nome_e_uma_so(tmp_path):
+    from app.db import DB
+    d, t = DB(tmp_path / "p.db"), int(time.time()) - 7200
+    d.set_person("tel:236482828282828", "559384203648"); d.set_person("236482828282828", "Glê - GD 🚀")
+    rows = [("+55 93 8420-3648", "a", 1), ("55 93 98420-3648", "b", 2), ("236482828282828", "c", 3), ("Glê - GD 🚀", "d", 4)]
+    assert {r[0] for r in main.pipeline.clean_rows(rows, d, None)} == {"Glê - GD"}
+    # já importadas antes: repetidas somem, e quem só tinha telefone ou nome da agenda ganha o nome do perfil
+    for i, x in enumerate(["subi a base nova agora", "testem aí por favor"]):
+        d.add_message(f"v{i}", "g", "Lucas VPN", x, t + i * 100)
+        d.add_message(f"imp-{i}", "g", "Lucas da Loja", x, t + i * 100 + 1)
+    d.add_message("imp-9", "g", "Lucas da Loja", "essa só veio no arquivo", t + 900)
+    d.add_message("imp-x", "outro", "Lucas da Loja", "subi a base nova agora", t)  # outro grupo: intocado
+    assert d.reconcile_imported() == (2, 1) and d.reconcile_imported() == (0, 0)
+    assert [r[0] for r in d.messages_between("g", 0, t + 9999)] == ["Lucas VPN"] * 3
+    assert d.messages_between("outro", 0, t + 9999)[0][0] == "Lucas da Loja"

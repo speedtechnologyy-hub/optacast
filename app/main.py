@@ -41,6 +41,12 @@ S = get_settings()
 db = DB(S.data_dir / "podcast.db")
 evo = Evolution(S)
 STATIC = Path(__file__).parent / "static"
+try:
+    _fixed = db.reconcile_imported()
+    if any(_fixed):
+        log.info("importadas: %d repetidas escondidas, %d com o nome acertado", *_fixed)
+except Exception:  # noqa: BLE001
+    log.exception("não consegui conferir as mensagens importadas")
 if db.fail_orphans():
     logging.getLogger("main").warning("Episódios interrompidos por reinício foram marcados como erro.")
 

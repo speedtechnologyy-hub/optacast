@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from .textutil import phone_digits
+from .textutil import phone_digits, phone_variants
 
 GROUP_COLUMNS = (
     "enabled", "post_hour", "post_minute", "podcast_name", "host_a_name",
@@ -203,6 +203,20 @@ class DB:
                 out.append((r["sender"], r["n"], (ex["text"] if ex else "")[:90]))
         return out
 
+    def name_by_phone(self, phone: str) -> str:
+        """Nome de quem tem esse telefone. A pessoa pode estar guardada só pelo identificador interno do WhatsApp:
+        nesse caso acha o identificador pelo telefone e usa o nome dele."""
+        for p in phone_variants(phone):
+            if nm := self.get_person(p):
+                return nm
+            with self._lock:
+                rows = self._c.execute("SELECT pid FROM people WHERE pid LIKE 'tel:%' AND name=? "
+                                       "ORDER BY updated_at DESC", (p,)).fetchall()
+            for r in rows:
+                if nm := self.get_person(r["pid"][4:]):
+                    return nm
+        return ""
+
     def set_person(self, pid: str, name: str) -> None:
         if not pid.startswith("tel:") and name.replace("+", "").replace(" ", "").isdigit():
             return
@@ -219,6 +233,29 @@ class DB:
             return [tuple(r) for r in self._c.execute(
                 "SELECT sender, text, ts FROM messages WHERE group_jid=? AND ts>=? AND id NOT LIKE 'imp-%'",
                 (group_jid, since_ts)).fetchall()]
+
+    def reconcile_imported(self) -> tuple[int, int]:
+        """Conserta o que já foi importado: esconde a mensagem que também chegou ao vivo e dá à importada o mesmo nome
+        que a pessoa tem ao vivo. Cada grupo é tratado sozinho. Devolve (repetidas, nomes acertados)."""
+        from .chatimport import match_live
+        hidden = renamed = 0
+        with self._lock:
+            jids = [r[0] for r in self._c.execute("SELECT DISTINCT group_jid FROM messages WHERE id LIKE 'imp-%'")]
+        for jid in jids:
+            with self._lock:
+                imp = [tuple(r) for r in self._c.execute(
+                    "SELECT id,ts,sender,text FROM messages WHERE group_jid=? AND id LIKE 'imp-%' AND ignored=0 ORDER BY ts", (jid,))]
+            dup, alias = match_live(self.live_messages(jid, 0), [r[1:] for r in imp])
+            with self._lock:
+                for i, (mid, _ts, who, _t) in enumerate(imp):
+                    if i in dup:
+                        self._c.execute("UPDATE messages SET ignored=1 WHERE id=?", (mid,))
+                        hidden += 1
+                    elif who in alias:
+                        self._c.execute("UPDATE messages SET sender=? WHERE id=?", (alias[who], mid))
+                        renamed += 1
+                self._c.commit()
+        return hidden, renamed
 
     def count_message(self, msg_id: str) -> int:
         with self._lock:

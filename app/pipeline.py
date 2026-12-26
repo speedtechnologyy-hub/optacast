@@ -104,8 +104,8 @@ def clean_rows(rows, db=None, evo=None):
         if sync.is_id(name):
             name = phone_digits(name)  # "55 93 8420-3648" e "559384203648" são a mesma pessoa
             known = db.get_person(name) if db is not None else ""
-            if not known and db is not None:  # nome guardado pelo telefone dessa pessoa
-                known = db.get_person(db.get_person("tel:" + name) or "-")
+            if not known and db is not None:  # nome guardado pelo telefone (ou pelo identificador) dessa pessoa
+                known = db.name_by_phone(db.get_person("tel:" + name) or name)
             if not known and evo is not None and db is not None:
                 try:
                     known = evo.contact_name(name, db.get_person("tel:" + name))
@@ -113,6 +113,7 @@ def clean_rows(rows, db=None, evo=None):
                     known = ""
                 if known:
                     db.set_person(name, known)
+            known = clean_sender(known) or known  # igual ao nome ao vivo: soma na mesma pessoa
             if not known and db is not None:
                 tel = db.get_person("tel:" + name) or (name if len(name) <= 13 else "")  # LID tem 14+ dígitos
                 if tel:

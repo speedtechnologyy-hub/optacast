@@ -44,6 +44,16 @@ def phone_digits(name: str) -> str:
     return d if len(d) >= 8 and _PHONE.fullmatch(name) else ""
 
 
+def phone_variants(d: str) -> list[str]:
+    """Celular do Brasil pode vir com ou sem o 9 da frente: devolve as duas formas."""
+    out = [d]
+    if d.startswith("55") and len(d) == 13 and d[4] == "9":
+        out.append(d[:4] + d[5:])
+    elif d.startswith("55") and len(d) == 12:
+        out.append(d[:4] + "9" + d[4:])
+    return out
+
+
 _PARTICULAS = {"de", "da", "do", "das", "dos", "e", "di", "du", "van", "von"}
 
 
