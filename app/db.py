@@ -83,6 +83,10 @@ class DB:
             self._c.execute("CREATE TABLE IF NOT EXISTS nicknames(pid TEXT PRIMARY KEY, name TEXT NOT NULL)")
             self._c.execute("CREATE TABLE IF NOT EXISTS seen(id TEXT NOT NULL, src TEXT NOT NULL, "
                             "group_jid TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(id, src))")
+            try:  # quem mandou (identificador), para o nome escolhido no painel valer sempre; só acrescenta coluna
+                self._c.execute("ALTER TABLE messages ADD COLUMN pid TEXT NOT NULL DEFAULT ''")
+            except sqlite3.OperationalError:
+                pass
             try:  # revisar antes de enviar (por grupo); só acrescenta coluna
                 self._c.execute("ALTER TABLE groups ADD COLUMN review INTEGER NOT NULL DEFAULT 0")
             except sqlite3.OperationalError:
@@ -129,11 +133,11 @@ class DB:
         return n
 
     # ---------- mensagens ----------
-    def add_message(self, msg_id, group_jid, sender, text, ts) -> None:
+    def add_message(self, msg_id, group_jid, sender, text, ts, pid="") -> None:
         with self._lock:
             self._c.execute(
-                "INSERT OR IGNORE INTO messages(id,group_jid,sender,text,ts) VALUES(?,?,?,?,?)",
-                (msg_id, group_jid, sender, text, ts),
+                "INSERT OR IGNORE INTO messages(id,group_jid,sender,text,ts,pid) VALUES(?,?,?,?,?,?)",
+                (msg_id, group_jid, sender, text, ts, pid),
             )
             self._c.commit()
 
@@ -189,19 +193,6 @@ class DB:
         with self._lock:
             return [r["ts"] for r in self._c.execute(
                 "SELECT ts FROM messages WHERE group_jid=? AND ts>? AND ignored=0", (group_jid, since_ts))]
-
-    def recent_senders(self, since_ts: int) -> list:
-        """(remetente, quantas mensagens, uma mensagem de exemplo) desde since_ts."""
-        with self._lock:
-            rows = self._c.execute(
-                "SELECT sender, COUNT(*) n, MAX(ts) t FROM messages WHERE ts>? AND ignored=0 GROUP BY sender "
-                "ORDER BY n DESC", (since_ts,)).fetchall()
-            out = []
-            for r in rows:
-                ex = self._c.execute("SELECT text FROM messages WHERE sender=? AND ts>? AND ignored=0 "
-                                     "ORDER BY LENGTH(text) DESC LIMIT 1", (r["sender"], since_ts)).fetchone()
-                out.append((r["sender"], r["n"], (ex["text"] if ex else "")[:90]))
-        return out
 
     def name_by_phone(self, phone: str) -> str:
         """Nome de quem tem esse telefone. A pessoa pode estar guardada só pelo identificador interno do WhatsApp:
@@ -278,11 +269,63 @@ class DB:
     def messages_between(self, group_jid, start, end) -> list[tuple[str, str, int]]:
         with self._lock:
             rows = self._c.execute(
-                "SELECT sender,text,ts FROM messages WHERE group_jid=? AND ignored=0 "
+                "SELECT sender,text,ts,pid FROM messages WHERE group_jid=? AND ignored=0 "
                 "AND ts>=? AND ts<? ORDER BY ts",
                 (group_jid, start, end),
             ).fetchall()
-        return [(r["sender"], r["text"], r["ts"]) for r in rows]
+        who = self._chosen_names(group_jid)
+        return [(who(r["sender"], r["pid"]), r["text"], r["ts"]) for r in rows]
+
+    def _pid_by_name(self, group_jid: str) -> dict[str, str]:
+        """Nome do perfil -> identificador, só quando não há dúvida (mensagens antigas e importadas não têm identificador)."""
+        out: dict[str, set] = {}
+        with self._lock:
+            mine = self._c.execute("SELECT DISTINCT sender,pid FROM messages WHERE group_jid=? AND pid!=''", (group_jid,)).fetchall()
+            known = self._c.execute("SELECT name,pid FROM people WHERE pid NOT LIKE '%:%' AND LENGTH(pid)>=14").fetchall()
+        for r in mine:
+            out.setdefault(r["sender"], set()).add(r["pid"])
+        for r in known:
+            if r["name"] not in {m["sender"] for m in mine}:
+                out.setdefault(r["name"], set()).add(r["pid"])
+        return {n: next(iter(p)) for n, p in out.items() if len(p) == 1}
+
+    def _chosen_names(self, group_jid: str):
+        """Devolve uma função (remetente, identificador) -> nome: o que você cadastrou no painel vence qualquer outro."""
+        nick = self.list_nicknames()
+        if not nick:
+            return lambda sender, pid: sender
+        ids = self._pid_by_name(group_jid)
+
+        def name(sender: str, pid: str) -> str:
+            pid = pid or ids.get(sender) or phone_digits(sender)
+            if not pid:
+                return sender
+            tel = self.get_person("tel:" + pid)
+            for k in [pid, *(phone_variants(tel) if tel else phone_variants(pid))]:
+                if k in nick:
+                    return nick[k]
+            return sender
+        return name
+
+    def recent_people(self, group_jid: str, since_ts: int) -> list[tuple[str, str, int, str]]:
+        """(identificador, nome guardado, quantas mensagens, exemplo) de quem falou no grupo desde since_ts."""
+        ids = self._pid_by_name(group_jid)
+        with self._lock:
+            rows = self._c.execute("SELECT sender,pid,text FROM messages WHERE group_jid=? AND ts>? AND ignored=0",
+                                   (group_jid, since_ts)).fetchall()
+        out: dict[str, list] = {}
+        for r in rows:
+            pid = r["pid"] or ids.get(r["sender"]) or phone_digits(r["sender"]) or (
+                "" if any(c.isalnum() for c in r["sender"]) else r["sender"])
+            if not pid:
+                continue
+            o = out.setdefault(pid, [r["sender"], 0, ""])
+            o[1] += 1
+            if phone_digits(o[0]) and not phone_digits(r["sender"]):
+                o[0] = r["sender"]
+            if len(r["text"]) > len(o[2]):
+                o[2] = r["text"]
+        return sorted(((p, o[0], o[1], o[2][:90]) for p, o in out.items()), key=lambda x: -x[2])
 
     def last_incoming(self, group_jid: str, exclude_sender: str) -> tuple[int, int]:
         """(hora da última mensagem de OUTRA pessoa, quantas houve nas 48 h antes dela)."""

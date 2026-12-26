@@ -41,6 +41,7 @@ S = get_settings()
 db = DB(S.data_dir / "podcast.db")
 evo = Evolution(S)
 STATIC = Path(__file__).parent / "static"
+sync.contact_lookup = lambda pid, phone: Waha(S).saved_contact(pid, phone) if Waha(S).configured else ""
 try:
     _fixed = db.reconcile_imported()
     if any(_fixed):
@@ -368,7 +369,7 @@ async def webhook(secret: str, request: Request, rest: str = ""):
                 continue
             db.mark_seen(m.msg_id, "waha", m.group_jid, m.ts)
             acct = amap[m.group_jid] or S.evolution_instance
-            db.add_message(m.msg_id, m.group_jid, sync.learn_and_resolve(db, _evo(acct), m), m.text, m.ts)
+            db.add_message(m.msg_id, m.group_jid, sync.learn_and_resolve(db, _evo(acct), m), m.text, m.ts, "" if m.from_me else m.pid)
             if media.worth_processing(S, m):
                 _media_pool.submit(media.process, S, db, WahaMedia(S, payload), m)
             waha.keep_sample(S.data_dir / "waha_samples.json", payload)
@@ -382,7 +383,7 @@ async def webhook(secret: str, request: Request, rest: str = ""):
         if inst and inst != acct:  # o mesmo grupo visto por outro número: ignora (evita duplicar)
             continue
         db.mark_seen(m.msg_id, "evo", m.group_jid, m.ts)
-        db.add_message(m.msg_id, m.group_jid, sync.learn_and_resolve(db, _evo(acct), m), m.text, m.ts)
+        db.add_message(m.msg_id, m.group_jid, sync.learn_and_resolve(db, _evo(acct), m), m.text, m.ts, "" if m.from_me else m.pid)
         if media.worth_processing(S, m):
             _media_pool.submit(media.process, S, db, _evo(acct), m)
     return {"ok": True}
@@ -899,18 +900,18 @@ def people_list():
     since = int(time.time()) - 72 * 3600
     nick = db.list_nicknames()
     out = []
-    found: dict[str, list] = {}  # o mesmo telefone pode ter vindo escrito de dois jeitos: junta
-    for who, n, ex in db.recent_senders(since):
-        f = found.setdefault(phone_digits(who) or who, [0, ex])
-        f[0] += n
-    for sender, (n, ex) in found.items():
-        if not (sync.is_id(sender) or not any(ch.isalnum() for ch in sender)):
+    for g in db.list_groups():
+        if not g["enabled"]:
             continue
-        shown = pipeline.clean_rows([(sender, "", 0)], db, None)[0][0]
-        tel = db.get_person("tel:" + sender) or (sender if len(sender) <= 13 else "")
-        if sender in nick or shown.startswith(("Membro", "número final")):
-            out.append({"pid": sender, "shown": shown, "nickname": nick.get(sender, ""),
-                        "tel": ("…" + tel[-6:]) if tel else "", "count": n, "example": ex})
+        for pid, stored, n, ex in db.recent_people(g["jid"], since):
+            auto = pipeline.clean_rows([(stored, "", 0)], db, None, g["jid"])[0][0]
+            tel = db.get_person("tel:" + pid) or (pid if pid.isdigit() and len(pid) <= 13 else "")
+            nameless = auto.startswith(("Membro", "número final"))
+            out.append({"pid": pid, "shown": auto, "nickname": nick.get(pid) or nick.get(tel, ""), "nameless": nameless,
+                        "tel": ("…" + tel[-6:]) if tel else "", "count": n, "example": ex if nameless else "",
+                        "group": strip_emoji(g["name"] or "")})
+    seen: set[str] = set()
+    out = [x for x in out if not (x["pid"] in seen or seen.add(x["pid"]))]
     return out
 
 
@@ -937,7 +938,7 @@ def activity(account: str | None = None):
     for g in db.list_groups():
         if g["enabled"] and (not scope or _of(g) == scope):
             a = db.activity(g["jid"], 7, S.tz)
-            names = pipeline.clean_rows([(r["who"], "", 0) for r in a["ranking"]], db, None)  # número vira nome/apelido
+            names = pipeline.clean_rows([(r["who"], "", 0) for r in a["ranking"]], db, None, g["jid"])  # número vira nome/apelido
             merged: dict[str, int] = {}
             for r, nm in zip(a["ranking"], names):
                 merged[nm[0]] = merged.get(nm[0], 0) + r["n"]  # mesma pessoa com 2 identificadores: soma

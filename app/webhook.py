@@ -18,7 +18,24 @@ class ParsedMessage:
     from_me: bool = False
     pid: str = ""   # identificador da pessoa (número ou LID)
     push: str = ""  # nome do perfil, quando veio
+    tag: str = ""    # etiqueta da pessoa neste grupo, quando vem na mensagem
     phone: str = ""  # telefone real (só dígitos), quando a Evolution informa
+
+
+def find_tag(node, depth: int = 0) -> str:
+    """Etiqueta de membro do grupo ("memberLabel"), em qualquer ponto da mensagem. Não entra na mensagem citada."""
+    if not isinstance(node, dict) or depth > 7:
+        return ""
+    for k, v in node.items():
+        if k.lower() == "memberlabel":
+            t = v.get("label") if isinstance(v, dict) else v
+            if isinstance(t, str) and t.strip():
+                return clean_sender(t)[:40]
+    for k, v in node.items():
+        if isinstance(v, dict) and k.lower() != "quotedmessage":
+            if t := find_tag(v, depth + 1):
+                return t
+    return ""
 
 
 def _text_of(message: dict) -> str | None:
@@ -110,7 +127,7 @@ def parse_event(payload: dict, owner_name: str = "Eu") -> list[ParsedMessage]:
                 sender=sender,
                 text=text,
                 ts=_ts_of(item),
-                media=media, seconds=seconds, size=size, from_me=bool(key.get("fromMe")), pid=pid, push=push, phone=phone,
+                media=media, seconds=seconds, size=size, from_me=bool(key.get("fromMe")), pid=pid, push=push, phone=phone, tag=find_tag(item),
             )
         )
     return out

@@ -83,8 +83,31 @@ def is_id(name: str) -> bool:
     return bool(phone_digits(name))
 
 
+contact_lookup = None  # função (identificador, telefone) -> nome salvo na agenda; o main liga na conexão reserva
+_contact_at: dict[str, float] = {}
+
+
+def saved_contact(db, pid: str, phone: str) -> str:
+    """Contato salvo na agenda. Guarda o que achou; quando não acha, só pergunta de novo depois de 6 h."""
+    import time as _t
+    known = db.get_person("contact:" + pid)
+    if known or contact_lookup is None or _t.time() - _contact_at.get(pid, 0) < 6 * 3600:
+        return known
+    _contact_at[pid] = _t.time()
+    try:
+        known = contact_lookup(pid, phone)
+    except Exception as e:  # noqa: BLE001
+        log.warning("não consegui ler o contato salvo: %s", e)
+        return ""
+    if known:
+        db.set_person("contact:" + pid, known)
+    return known
+
+
 def learn_and_resolve(db, evo, m) -> str:
     """Nome para mostrar: o do perfil (e guarda), senão o já conhecido, senão o que a Evolution sabe."""
+    if m.pid and m.tag:
+        db.set_person(f"tag:{m.group_jid}:{m.pid}", m.tag)  # a etiqueta vale só no grupo dela
     if m.pid and m.phone:
         db.set_person("tel:" + m.pid, m.phone)  # telefone real, para usar só se não houver nome
     if m.push:
@@ -122,7 +145,7 @@ def backfill(s, db, evo, g: dict, since_ts: int) -> int:
             continue
         if db.count_message(m.msg_id):
             continue
-        db.add_message(m.msg_id, m.group_jid, learn_and_resolve(db, evo, m), m.text, m.ts)
+        db.add_message(m.msg_id, m.group_jid, learn_and_resolve(db, evo, m), m.text, m.ts, "" if m.from_me else m.pid)
         added += 1
     if added:
         log.info("%s: recuperei %d mensagens que o webhook não entregou", g.get("name"), added)

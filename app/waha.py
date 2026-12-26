@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 import httpx
 
 from .textutil import clean_sender, phone_digits
-from .webhook import ParsedMessage
+from .webhook import ParsedMessage, find_tag
 
 SESSION = "optacast"
 
@@ -102,7 +102,7 @@ def parse_waha(payload: dict, owner_name: str = "") -> list[ParsedMessage]:
     return [ParsedMessage(
         msg_id=mid, group_jid=chat, sender=sender,
         media=media, seconds=secs if isinstance(secs, int) else 0, text=text, ts=ts,
-        from_me=bool(p.get("fromMe")), pid=pid, push=push, phone=phone,
+        from_me=bool(p.get("fromMe")), pid=pid, push=push, phone=phone, tag=find_tag(p.get("_data") or {}),
     )]
 
 
@@ -154,6 +154,18 @@ class Waha:
         d = self._req("GET", f"/api/{SESSION}/auth/qr")
         data, mt = d.get("data"), d.get("mimetype", "image/png")
         return f"data:{mt};base64,{data}" if data else ""
+
+    def saved_contact(self, pid: str, phone: str = "") -> str:
+        """Nome com que a pessoa está salva na agenda do número conectado. Só lê."""
+        for cid in ([f"{phone}@c.us"] if phone else []) + ([f"{pid}@lid"] if len(pid) >= 14 else [f"{pid}@c.us"]):
+            try:
+                d = self._req("GET", "/api/contacts", params={"contactId": cid, "session": SESSION})
+            except httpx.HTTPStatusError:
+                continue
+            name = clean_sender(str((d or {}).get("name") or (d or {}).get("pushname") or ""))
+            if name and not phone_digits(name):
+                return name
+        return ""
 
     def logout(self) -> None:
         self._req("POST", f"/api/sessions/{SESSION}/logout")

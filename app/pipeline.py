@@ -91,8 +91,9 @@ def compute_stats(rows, top: int = 3, tz: str = "America/Sao_Paulo") -> dict:
     return {"total": len(rows), "ranking": total.most_common(top), "awards": awards}
 
 
-def clean_rows(rows, db=None, evo=None):
+def clean_rows(rows, db=None, evo=None, jid=""):
     """Mensagens antigas guardadas com apelido sujo (emoji, "Felipe -") ficam limpas no roteiro.
+    Ordem do nome: cadastrado no painel, perfil da pessoa, contato salvo, etiqueta do grupo, 4 últimos dígitos.
     Quem só tem número (sem nome de perfil) vira o nome conhecido ou "Membro N": o número nunca é lido."""
     out, anon = [], {}
     for who, text, ts in rows:
@@ -113,6 +114,10 @@ def clean_rows(rows, db=None, evo=None):
                     known = ""
                 if known:
                     db.set_person(name, known)
+            if not known and db is not None:
+                tel = db.get_person("tel:" + name) or (name if len(name) <= 13 else "")
+                known = (sync.saved_contact(db, name, tel) if evo is not None else db.get_person("contact:" + name))
+                known = known or (db.get_person(f"tag:{jid}:{name}") if jid else "")
             known = clean_sender(known) or known  # igual ao nome ao vivo: soma na mesma pessoa
             if not known and db is not None:
                 tel = db.get_person("tel:" + name) or (name if len(name) <= 13 else "")  # LID tem 14+ dígitos
@@ -175,7 +180,7 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0) -> dict:
     start = custom_start or (max(last, end - 48 * 3600) if last else end - 24 * 3600)
     _set_stage(jid, "conferindo mensagens")
     sync.backfill(s, db, evo, g, start)  # recupera o que o webhook não entregou (e aprende quem é quem)
-    rows = clean_rows(db.messages_between(jid, start, end), db, evo)
+    rows = clean_rows(db.messages_between(jid, start, end), db, evo, jid)
     owner = s.owner_name
     if owner in ("", "Eu"):  # nome não configurado: usa o do perfil do WhatsApp; sem isso, algo neutro
         owner = ""

@@ -1318,3 +1318,36 @@ def test_mesma_pessoa_por_telefone_e_nome_e_uma_so(tmp_path):
     assert d.reconcile_imported() == (2, 1) and d.reconcile_imported() == (0, 0)
     assert [r[0] for r in d.messages_between("g", 0, t + 9999)] == ["Lucas VPN"] * 3
     assert d.messages_between("outro", 0, t + 9999)[0][0] == "Lucas da Loja"
+
+
+def test_ordem_dos_nomes(monkeypatch):
+    from app import sync
+    from app.webhook import ParsedMessage
+    d, g, pid, tel = main.db, "ordem@g.us", "77000000000001", "559384207777"
+    t = int(time.time()) - 500
+    who = lambda evo=None, j=g: main.pipeline.clean_rows(d.messages_between(j, 0, t + 999), d, evo, j)[0][0]
+
+    class Evo:
+        def contact_name(self, *a): return ""
+    m = ParsedMessage("ord1", g, pid, "oi", t, pid=pid, phone=tel, tag="Moderador Zé")
+    d.add_message("ord1", g, sync.learn_and_resolve(d, None, m), "oi", t, pid)
+    d.add_message("ord2", "outro-ordem@g.us", pid, "oi", t, pid)
+    assert who() == "Moderador Zé" and who(j="outro-ordem@g.us") == "número final 7777"  # etiqueta só no grupo dela
+    monkeypatch.setattr(sync, "contact_lookup", lambda p, f: "Zé da Agenda" if f == tel else "")
+    assert who(Evo()) == "Zé da Agenda" and who() == "Zé da Agenda"  # contato salvo vence etiqueta
+    d.add_message("ord3", g, sync.learn_and_resolve(d, None, ParsedMessage("ord3", g, "Zé Perfil", "x", t + 1, pid=pid, push="Zé Perfil")), "x", t + 1, pid)
+    assert {r[0] for r in main.pipeline.clean_rows(d.messages_between(g, 0, t + 99), d, None, g)} == {"Zé Perfil"}
+    d.add_message("imp-ord", g, "Zé Perfil", "importada", t + 2)  # importada: sem identificador
+    d.set_nickname(pid, "Zezão")
+    assert {r[0] for r in main.pipeline.clean_rows(d.messages_between(g, 0, t + 99), d, None, g)} == {"Zezão"}
+    d.set_nickname(pid, "")
+
+
+def test_etiqueta_na_mensagem():
+    from app.waha import parse_waha
+    p = _waha_audio(mid="TAG1")
+    p["payload"]["_data"]["Message"] = {"extendedTextMessage": {"contextInfo": {"memberLabel": {"label": "Suporte"},
+        "quotedMessage": {"contextInfo": {"memberLabel": {"label": "Outro"}}}}}}
+    assert parse_waha(p)[0].tag == "Suporte"
+    del p["payload"]["_data"]["Message"]["extendedTextMessage"]["contextInfo"]["memberLabel"]
+    assert parse_waha(p)[0].tag == ""
