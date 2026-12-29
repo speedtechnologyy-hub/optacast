@@ -388,7 +388,7 @@ def test_group_controls_and_schedule():
 
 def test_tone_and_text_summary_reach_prompt_and_group(monkeypatch):
     captured = {}
-    def fake_generate(s, prompt, json_mode=False, temperature=None, timeout_s=100):
+    def fake_generate(s, prompt, json_mode=False, temperature=None, timeout_s=100, **_kw):
         captured.setdefault("prompt", prompt)  # o 1º pedido é o do roteiro; o 2º é a revisão de fatos
         return ('{"turns":[{"speaker":"Caio","style":"x","text":"Fala"},{"speaker":"Bia","style":"y","text":"Oi"}],'
                 '"memory":"m","summary":"• Churrasco sábado\\n• Café vs chá"}')
@@ -412,7 +412,7 @@ def test_tone_and_text_summary_reach_prompt_and_group(monkeypatch):
 
 def test_busy_day_is_condensed_in_blocks(monkeypatch):
     calls, expect_notes = [], [True]
-    def fake_generate(s, prompt, json_mode=False, temperature=None, timeout_s=100):
+    def fake_generate(s, prompt, json_mode=False, temperature=None, timeout_s=100, **_kw):
         calls.append(json_mode)
         if json_mode and "checador de fatos" in prompt:
             return '{"turns":[{"speaker":"Caio","style":"x","text":"Fala"},{"speaker":"Bia","style":"y","text":"Oi"}],"memory":""}'
@@ -1565,3 +1565,32 @@ def test_um_som_garantido_na_melhor_risada():
     mk = lambda: sw.Script([sw.Turn("Caio", "", x) for x in ("abre <laugh>", "placar", "piada <laugh>", "conta", "outra <laugh>", "fato", "tchau <laugh>", "fim")])
     assert [t.sfx for t in sw.limit_sfx(mk(), ["trombone", "socorro"])] == ["", "", "", "", "trombone", "", "", ""]
     assert not any(t.sfx for t in sw.limit_sfx(mk(), []))
+
+
+def test_zoeira_placar_curto_remate_e_treta(monkeypatch):
+    import dataclasses, json as _j
+    from app import script_writer as sw
+    seen = []
+    monkeypatch.setattr(sw, "_generate", lambda s, p, **k: seen.append(p) or _j.dumps({"turns": [{"speaker": "Caio", "text": f"Total de 5 mensagens Ana {i}"} for i in range(8)]}))
+    st = {"total": 5, "ranking": [("Ana", 3), ("Zuleica", 2)], "awards": [("Coruja", "Zuleica", "2")]}
+    sw.write_script("[10:00] Ana: oi", dataclasses.replace(main.S, tone="zoeira"), "G", st, liked=["Caio: modelo"])
+    assert not any("Zuleica" in p for p in seen)  # segundo lugar e prêmio nem chegam na IA
+    p = next(x for x in seen if "roteirista de HUMOR" in x)
+    assert "A TRETA DO DIA" in p and "FALA DA GALERA + REMATE" in p and "UMA fala só" in p and "siga o modelo" not in p
+    seen.clear()
+    sw.write_script("[10:00] Ana: oi", dataclasses.replace(main.S, tone="informativo"), "G", st)
+    assert any("Zuleica" in p for p in seen)  # nos outros tons o placar continua completo
+
+
+def test_notas_usam_a_ia_leve_primeiro(monkeypatch):
+    import dataclasses
+    from app import script_writer as sw
+    used = []
+    class C:
+        def __init__(self, api_key, **k): self.models = self
+        def generate_content(self, model, **k):
+            used.append(model); return type("R", (), {"text": "nota"})()
+    monkeypatch.setattr(sw.genai, "Client", C)
+    s = dataclasses.replace(main.S, text_model="forte", text_fallbacks="medio,leve-lite")
+    sw._generate(s, "x", light=True); sw._generate(s, "x")
+    assert used == ["leve-lite", "forte"]

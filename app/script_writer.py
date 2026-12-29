@@ -230,10 +230,12 @@ _used = threading.local()  # último modelo que respondeu nesta tarefa
 
 
 def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: float | None = None,
-              timeout_s: int = 100) -> str:
+              timeout_s: int = 100, light: bool = False) -> str:
     """Pede texto ao Gemini. Se o modelo estiver lotado/indisponível (503, 429...), espera um pouco e tenta o
     próximo modelo da lista, em vez de derrubar o episódio. Sem retentativas escondidas do SDK."""
     models = [s.text_model] + [m.strip() for m in (s.text_fallbacks or "").split(",") if m.strip()]
+    if light:  # tarefa simples: a IA leve primeiro, e a cota da principal fica para escrever o roteiro
+        models = [m for m in models if "lite" in m] + [m for m in models if "lite" not in m]
     cfg = types.GenerateContentConfig(
         response_mime_type="application/json" if json_mode else None,
         temperature=temperature if temperature is not None else (0.7 if json_mode else 0.3),
@@ -309,7 +311,7 @@ def condense(transcript: str, s: Settings) -> str:
             return _notes[key]
         for attempt in range(2):
             try:
-                _notes[key] = _generate(s, BLOCK_PROMPT.format(block=block), timeout_s=70).strip()
+                _notes[key] = _generate(s, BLOCK_PROMPT.format(block=block), timeout_s=70, light=True).strip()
                 while len(_notes) > 60:
                     _notes.pop(next(iter(_notes)))
                 return _notes[key]
@@ -440,7 +442,7 @@ VERIFY_PROMPT = """Você é um checador de fatos de um podcast. Abaixo estão a 
 FONTES VÁLIDAS: a transcrição e os DADOS do dia (total de mensagens, ranking, prêmios) abaixo. Os DADOS são verdadeiros e calculados por código.
 
 Revise cada fala do roteiro:
-0. NÃO REMOVA a estrutura do episódio: saudação com o nome do grupo, boas-vindas ao podcast, PLACAR (total de mensagens e ranking/"{top_title}" conforme os DADOS), prêmios dos DADOS, "Frase do dia", "Passando para o restante dos acontecimentos" e o fechamento com a despedida. Se faltar o placar ou a saudação com o nome do grupo, RESTAURE usando os DADOS.
+0. NÃO REMOVA a estrutura do episódio: saudação com o nome do grupo, boas-vindas ao podcast, PLACAR (total de mensagens e "{top_title}" conforme os DADOS), as respostas engraçadas de um apresentador ao outro e o fechamento com a despedida. Se faltar o placar ou a saudação com o nome do grupo, RESTAURE usando os DADOS.
 1. Tudo que for dito sobre o que as pessoas falaram ou fizeram precisa estar na transcrição. Apague ou reescreva o que afirmar como FATO algo que não aparece: motivo suposto, falas ou ações atribuídas a alguém, lugar, número ou desfecho inventado. Piadas, comparações exageradas, apelidos e ironia dos APRESENTADORES (claramente opinião/zoeira, sem afirmar fato novo) devem ser MANTIDAS.
 2. Os nomes das pessoas devem estar escritos exatamente como na transcrição.
 3. Gírias, termos do jogo, códigos e valores ficam como foram escritos (não expanda, não "traduza", não corte letras: "10A" continua "10A").
@@ -542,8 +544,8 @@ def build_liked(liked: list[str] | None) -> str:
     if not liked:
         return ""
     return ("\n- MODELO DE ESTILO (o mais importante): o dono do grupo AMOU os episódios abaixo. Escreva o de hoje com a MESMA "
-            "energia, tipo de piada, ousadia e jeito de emendar um assunto no outro. Quando outra regra de estilo brigar com o "
-            "modelo, siga o modelo. É só o estilo: os fatos são os de hoje, e as piadas, apelidos e aberturas têm que ser "
+            "energia, tipo de piada, ousadia e jeito de emendar um assunto no outro. Três coisas mudam em relação a ele: placar em uma "
+            "fala só, remate depois de cada fala da galera, e a treta do dia contada por inteiro. É só o estilo: os fatos são os de hoje, e as piadas, apelidos e aberturas têm que ser "
             "novos. Os LIMITES continuam valendo mesmo que o modelo tenha passado deles.\n<<<\n"
             + "\n---\n".join(liked) + "\n>>>")
 
@@ -563,15 +565,17 @@ COMO FAZER RIR:
 - A piada precisa ser ESPECÍFICA do que aconteceu (use os detalhes reais: nomes, número da porta, apelidos, falas citadas), nunca genérica tipo "foi um dia quente" ou "derreter a tomada". Piada que serviria para qualquer grupo está proibida.
 - Técnicas: exagero absurdo e específico; falsa seriedade (narrar o perrengue como jornal policial, novela ou partida de futebol); dar apelido ao personagem do dia; um apresentador faz de conta que é o advogado, o médico ou o juiz do caso; resposta rápida que piora a piada do outro; uma brincadeira recorrente que volta 2 ou 3 vezes e fecha o episódio (callback).
 - Escreva TODOS os números por extenso (ex.: "trezentas e noventa e oito mensagens", "sessenta"), nunca em algarismos, porque a voz lê o texto. Nunca use "Passando para o restante", "Fechamos por aqui" ou outras frases de locutor.
-- Faça do placar uma zoeira curta, mas MANTENHA o total de mensagens (por extenso) e o nome de quem mais falou, sem recitar lista toda. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
+- PLACAR em UMA fala só, de no máximo 25 palavras: o total de mensagens (por extenso), quem mais falou e uma zoada nele. Sem segundo e terceiro lugar, sem prêmio, sem outros números. Logo depois já entra a primeira história. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
 - A "Frase do dia" vira um momento: um apresentador lê a frase real de forma teatral e o outro reage.
 - "[censurado]" na transcrição: não leia nem adivinhe a palavra. Conte a história sem aquela fala.
 - DATAS E HORAS faladas como gente fala: "primeiro de janeiro", "meia-noite", "cinco e quarenta da manhã". Nunca "zero um do zero um".
 - A despedida tem que ter a ver com algo que você contou no episódio, nunca uma frase solta.
 - O QUE ENTRA: leia o dia inteiro, do começo ao fim, e priorize tretas de verdade, zoeiras, pérolas e a informação que mexeu com o grupo. A graça maior é a PRÓPRIA GALERA: use as falas reais mais absurdas, palavra por palavra, com quem disse e em que situação, e o apresentador arremata por cima. Emende uma história na outra pelo assunto ou pelo personagem.
 - Todo remate nasce da história que acabou de ser contada. Piada solta, que o ouvinte não entende de onde veio, sai.
-- Cada coisa contada ganha um comentário debochado na mesma fala ou na resposta do outro. Não invente motivo para o que não tem motivo na transcrição (por que alguém falou muito, por exemplo).{recent_block}
-- Rodada relâmpago do restante: uma frase de fato + meia linha de zoeira por item.
+- FALA DA GALERA + REMATE (a regra que mais importa): sempre que um apresentador ler uma fala absurda de alguém, a fala SEGUINTE é do outro, com um remate próprio em cima daquilo, antes de qualquer assunto novo. O remate não repete nem explica a fala: ele dá um apelido, imagina a cena ou leva aquilo ao absurdo, em poucas palavras. Exemplo de encaixe (assunto inventado): "O Beto avisou no meio da briga: já volto pra te xingar, vou buscar minha vó na hidroginástica!" / "É o único valentão com horário de asilo!" Só risada, "poesia pura" ou "que isso" NÃO é remate. Não invente motivo para o que não tem motivo na transcrição.{recent_block}
+- A TRETA DO DIA: escolha a MELHOR treta ou confusão da transcrição e conte de verdade, em 6 a 8 falas curtas seguidas (uns 30 segundos): como começou, quem se meteu, a pior fala de cada lado, como piorou e como terminou. Se ficou sem final, digam isso com graça. É o ponto alto: fica no meio do episódio, logo depois de uma ou duas histórias rápidas, e o outro apresentador se mete, pergunta e toma partido.
+- As outras histórias (4 a 6) são curtas: contexto em meia frase, a fala da galera e o remate. Corte as mais fracas para a treta do dia caber com folga.
+- No fim, no máximo 3 itens rápidos, cada um com a sua zoada.
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
 - EFEITOS (campo "sfx"): "socorro" quando alguém não conseguiu fazer algo e pediu ajuda; "trombone" quando alguém soltou uma pérola e se corrigiu ("viajei", "nem vi", "tava ratiando"); "rimshot" quando alguém deu um corte seco ou resposta afiada. {sfx_rule} Demais falas: "".
 - Use <laugh> em 3 a 5 das melhores piadas, nunca em todas.
@@ -579,7 +583,7 @@ COMO FAZER RIR:
 LIMITES (não negociáveis):
 - FATOS: só reconte o que está na TRANSCRIÇÃO. Os apresentadores podem exagerar na OPINIÃO e na COMPARAÇÃO, mas nunca afirmar que alguém disse ou fez algo que não aparece. Não ofenda ninguém de verdade (nada de preconceito, nem ataque a defeito pessoal); zoe a situação e o perrengue, com carinho.
 - LIBERADO, sem amenizar: palavrão, xingamento entre eles, piada de duplo sentido, zoeira pesada com nome e o que a própria pessoa contou no grupo sobre a vida dela, inclusive sexual. As palavras "gay" e "LGBT" não são proibidas: valem quando a graça é a situação (o jogo que ficou todo arco-íris virou "WYD LGBT") ou quando a pessoa brinca consigo mesma; não troque por palavra mais fraca. Só NÃO use orientação sexual, raça, religião ou doença como xingamento contra uma pessoa, nem termo pejorativo para gay (nem falando de coisa ou do jogo), nem lendo a fala de outro: conte a história e faça graça com a censura, sem dizer nem insinuar o que era (ex.: "aí ele mandou uma que nem o advogado do podcast deixou eu ler"), no máximo uma vez por episódio e com palavras diferentes a cada dia.
-- Mantenha a mesma estrutura: saudação com o nome do grupo e boas-vindas ao podcast, total de mensagens e ranking dos DADOS (pode ser com graça, mas com os números certos), destaques, rodada relâmpago, fechamento com a despedida de sempre.
+- Mantenha a mesma estrutura: saudação com o nome do grupo e boas-vindas ao podcast, total de mensagens e quem mais falou (com os números certos), histórias, a treta do dia, itens rápidos, fechamento com a despedida de sempre.
 - Nomes exatamente como na lista de PESSOAS. Escreva para ser FALADO (números por extenso, sem emoji nem link).
 - Tamanho: no máximo {words} palavras. Mesmos campos: speaker, style, transition, sfx, text, e "memory"{summary_note}.
 
@@ -651,7 +655,7 @@ def _placar_ok(script: "Script", stats: dict) -> bool:
 
 SHORTEN_PROMPT = """O roteiro de podcast abaixo tem {now} palavras e precisa ter NO MÁXIMO {words}. Encurte sem perder a graça:
 - Corte primeiro os assuntos mais fracos e os itens da rodada relâmpago, depois palavras sobrando em cada fala.
-- Mantenha as melhores piadas e tretas inteiras, a abertura, o total de mensagens com quem mais falou, e a despedida.
+- Mantenha a treta mais longa inteira, cada fala da galera junto com a resposta que vem depois, a abertura, o total de mensagens com quem mais falou, e a despedida.
 - Não acrescente fato, nome nem piada nova. Mesmos campos: speaker, style, transition, sfx, text, e "memory"{summary_note}.
 Devolva SOMENTE o JSON completo, no mesmo formato.
 
@@ -718,6 +722,13 @@ def write_script(
             "originais. Os números de mensagens e rankings estão em DADOS.)\n" + condense(transcript, s)
         )
     stats = stats or {"total": 0, "ranking": []}
+    if s.tone == "zoeira":  # placar curto: a IA nem recebe segundo lugar e prêmios
+        stats = {**stats, "ranking": stats["ranking"][:1], "awards": []}
+        size_rule = (f"Mire em 2 minutos e meio (perto de {words} palavras), NUNCA mais de 3 minutos. "
+                     + ("Uma treta do dia bem contada, de 4 a 6 histórias curtas e no máximo 3 itens rápidos."
+                        if busy else "Uma história principal bem contada, 2 ou 3 curtas e no máximo 3 itens rápidos."))
+        depth_rule = ("O placar é uma fala só (total e quem mais falou). A melhor treta ganha tempo: começo, confusão e final. "
+                      "As outras histórias são curtas, sempre com a fala real da pessoa e a resposta do outro apresentador.")
     prompt = PROMPT.format(
         a=s.host_a, b=s.host_b, podcast=s.podcast_name, words=words, size_rule=size_rule, depth_rule=depth_rule, transcript=transcript,
         people=", ".join(names or []) or "(veja a transcrição)", group=strip_emoji(group_name) or "grupo", greeting=greeting_for(hour), top_title=s.top_title,
