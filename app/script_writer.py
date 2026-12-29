@@ -402,6 +402,7 @@ Revise cada fala do roteiro:
 2. Os nomes das pessoas devem estar escritos exatamente como na transcrição.
 3. Gírias, termos do jogo, códigos e valores ficam como foram escritos (não expanda, não "traduza", não corte letras: "10A" continua "10A").
 3b. Remova DETALHES FACTUAIS pequenos inventados (roupas, objetos, cenas, acontecimentos) que não estão na transcrição. Mas NÃO corte a graça: comparações absurdas, exageros de opinião e provocações dos apresentadores ficam, desde que não digam que algo novo aconteceu.
+3c. Troque por outra fala verdadeira, ou remova, qualquer fala (mesmo citação real) que use orientação sexual, raça, religião ou doença para zoar alguém, ou que exponha a vida sexual de uma pessoa citada pelo nome. Palavrão comum pode ficar.
 4. Mantenha o tom, o humor e as reações dos apresentadores. Opiniões e brincadeiras dos apresentadores são permitidas, desde que não afirmem fatos novos.
 5. Mantenha a estrutura: os mesmos campos speaker, style, transition, sfx, o "memory"{summary_note}. Se uma fala só tinha invenção, troque por algo curto e verdadeiro ou remova.
 Devolva SOMENTE o JSON completo e corrigido, no mesmo formato.
@@ -506,9 +507,13 @@ COMO FAZER RIR:
 - Técnicas: exagero absurdo e específico; falsa seriedade (narrar o perrengue como jornal policial, novela ou partida de futebol); dar apelido ao personagem do dia; um apresentador faz de conta que é o advogado, o médico ou o juiz do caso; resposta rápida que piora a piada do outro; uma brincadeira recorrente que volta 2 ou 3 vezes e fecha o episódio (callback).
 - Escreva TODOS os números por extenso (ex.: "trezentas e noventa e oito mensagens", "sessenta"), nunca em algarismos, porque a voz lê o texto. Nunca use "Passando para o restante", "Fechamos por aqui" ou outras frases de locutor.
 - PLACAR em no máximo 2 falas curtas: o total de mensagens (por extenso) e quem mais falou, já com zoeira. PROIBIDO recitar pódio, segundo e terceiro lugar ou lista de prêmios. No máximo UM prêmio no episódio, e só se render piada. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
-- A "Frase do dia" vira um momento: um apresentador lê a frase real de forma teatral e o outro reage.
+- Se houver uma frase real muito boa, um apresentador lê de forma teatral e o outro reage. Sem frase boa, não precisa.
 - PROFUNDIDADE: escolha as histórias MAIS ENGRAÇADAS da transcrição (releia ela toda, do começo ao fim do dia; pode trocar uma história fraca do roteiro por uma melhor que ficou de fora). Cada história tem de 4 a 6 falas curtas: o que aconteceu, uma fala real citada, e pelo menos 3 comentários ou piadas DIFERENTES dos apresentadores, um em cima do outro. Contar o fato e pular para o próximo está proibido.
-- Rodada relâmpago: só 3 ou 4 itens, uma frase de fato + zoeira. Se faltar espaço, corte itens daqui, nunca os comentários das histórias.
+- QUEM CONTA E QUEM COMENTA: pelo menos METADE das falas do episódio é comentário dos apresentadores (opinião, deboche, pergunta, teoria absurda, discussão entre os dois), sem nenhum fato novo. Nunca coloque três falas seguidas só contando o que aconteceu ou lendo frase dos outros.
+  RUIM (só relato): "O Beto queimou o arroz." / "Aí a Lia pediu pizza." / "E o Beto disse que a panela era ruim!"
+  BOM (relato + comentário): "O Beto queimou o arroz e botou a culpa na panela." / "Na panela? A panela só estava no lugar errado, com o cozinheiro errado!" / "Eu defendo o Beto: arroz preto existe, é gourmet." / "Gourmet é quando é de propósito!"
+- No máximo UMA fala citada por história. Não anuncie os quadros ("Rodada relâmpago!", "Momento solene", "Frase do dia"): só emende, como numa conversa.
+- Restinho do dia: só 3 itens, uma frase de fato + zoeira. Se faltar espaço, corte itens daqui, nunca os comentários das histórias.
 - FORMATO DE HOJE: conte UMA das histórias assim: {format_today}. As outras em conversa normal.
 - VARIEDADE: não use a mesma estrutura de piada duas vezes no episódio (ex.: "Fulano é o X do Y", "parecia um Z"). Reações também não se repetem.{recent_block}
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
@@ -517,7 +522,8 @@ COMO FAZER RIR:
 
 LIMITES (não negociáveis):
 - FATOS: só reconte o que está na TRANSCRIÇÃO. Os apresentadores podem exagerar na OPINIÃO e na COMPARAÇÃO, mas nunca afirmar que alguém disse ou fez algo que não aparece. Não ofenda ninguém de verdade (nada de preconceito, nem piada com orientação sexual, raça, religião ou doença, nem ataque a defeito pessoal); zoe a situação e o perrengue, com carinho.
-- Mantenha a mesma estrutura: saudação com o nome do grupo e boas-vindas ao podcast, total de mensagens e quem mais falou (números certos), histórias, rodada relâmpago, fechamento com a despedida de sempre.
+- Palavrão e zoeira pesada entre eles podem entrar. Mas NÃO leia, nem como citação, fala que use orientação sexual, raça, religião ou doença para xingar ou zoar alguém, nem a vida sexual de uma pessoa com nome. Conte a história sem essa frase, ou escolha outra.
+- Mantenha a mesma estrutura: saudação com o nome do grupo e boas-vindas ao podcast, total de mensagens e quem mais falou (números certos), histórias, restinho do dia, fechamento com a despedida de sempre.
 - Nomes exatamente como na lista de PESSOAS. Escreva para ser FALADO (números por extenso, sem emoji nem link).
 - Tamanho: no máximo {words} palavras. Mesmos campos: speaker, style, transition, sfx, text, e "memory"{summary_note}.
 
