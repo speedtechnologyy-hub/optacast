@@ -27,6 +27,7 @@ from .config import get_settings
 from .db import DB
 from .evolution import Evolution
 from .human import explain
+from . import keys
 from .script_writer import TONES
 from .schedule import is_due, next_run, skipped_today
 from .textutil import phone_digits, strip_emoji
@@ -41,6 +42,7 @@ S = get_settings()
 db = DB(S.data_dir / "podcast.db")
 evo = Evolution(S)
 STATIC = Path(__file__).parent / "static"
+keys.load(S.data_dir)
 sync.contact_lookup = lambda pid, phone: Waha(S).saved_contact(pid, phone) if Waha(S).configured else ""
 try:
     _fixed = db.reconcile_imported()
@@ -929,6 +931,39 @@ async def people_set(request: Request):
     if not pid:
         raise HTTPException(400, "falta o identificador")
     db.set_nickname(pid, str(d.get("name", "")))
+    return {"ok": True}
+
+
+@app.get("/api/keys", dependencies=[Depends(require_login)])
+def keys_view():
+    """Nunca devolve a chave: só se existe, os 4 últimos caracteres e de onde veio."""
+    out = []
+    for slot in ("1", "2"):
+        k, src = keys.current(S, slot)
+        out.append({"slot": slot, "set": bool(k), "tail": k[-4:] if k else "", "source": src})
+    return out
+
+
+@app.put("/api/keys/{slot}", dependencies=[Depends(require_login)])
+def keys_save(slot: str, body: dict):
+    key = str(body.get("key") or "").strip()
+    if slot not in ("1", "2"):
+        raise HTTPException(404)
+    if not keys.VALID.fullmatch(key):
+        raise HTTPException(400, "Isso não parece uma chave do Gemini. Cole ela inteira, sem espaços.")
+    if key == keys.current(S, "2" if slot == "1" else "1")[0]:
+        raise HTTPException(400, "Essa chave já está em uso na outra posição.")
+    if why := keys.check(key):
+        raise HTTPException(400, why)
+    keys.save(slot, key)
+    return {"ok": True}
+
+
+@app.delete("/api/keys/{slot}", dependencies=[Depends(require_login)])
+def keys_delete(slot: str):
+    if slot not in ("1", "2"):
+        raise HTTPException(404)
+    keys.save(slot, "")
     return {"ok": True}
 
 

@@ -70,8 +70,9 @@ def for_script(text: str) -> str:
 
 
 def gemini_keys(s) -> list[str]:
-    """Chaves do Gemini na ordem de uso, sem repetir."""
-    return list(dict.fromkeys(k for k in (s.gemini_api_key, getattr(s, "gemini_api_key_2", "")) if k))
+    """Chaves do Gemini na ordem de uso (as do painel vencem as do .env), sem repetir."""
+    from . import keys
+    return keys.in_use(s)
 
 
 _ANTES = {"dona", "seu", "sr", "sra", "dr", "dra", "prof", "professor", "professora", "tio", "tia", "vó", "vô", "pastor",

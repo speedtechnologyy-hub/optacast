@@ -1586,3 +1586,30 @@ def test_ninguem_fala_duas_vezes_seguidas():
     mk = lambda *w: polish(Script([Turn(a, "", b) for a, b in w]))
     assert [t.speaker for t in mk(("Caio", "abre"), ("Bia", "placar"), ("Bia", "conta"), ("Caio", "zoa"), ("Bia", "fecha"))] == ["Caio", "Bia", "Caio", "Bia", "Caio"]
     assert [t.speaker for t in mk(("Caio", "abre"), ("Bia", "oi Caio"), ("Bia", "conta"))] == ["Caio", "Bia", "Bia"]
+
+
+def test_chaves_pelo_painel(monkeypatch):
+    import os, stat
+    from app import keys
+    from app.textutil import gemini_keys
+    env = main.S.gemini_api_key
+    nova = "AQ." + "x" * 40 + "WXYZ"
+    monkeypatch.setattr(keys, "check", lambda k: "O Google não aceitou" if "ruim" in k else "")
+    try:
+        assert gemini_keys(main.S) == [env]
+        assert client.put("/api/keys/2", json={"key": "curta"}).status_code == 400
+        assert client.put("/api/keys/2", json={"key": "ruim" * 10}).status_code == 400 and gemini_keys(main.S) == [env]
+        assert client.put("/api/keys/2", json={"key": nova}).status_code == 200
+        assert gemini_keys(main.S) == [env, nova]
+        r = client.get("/api/keys")
+        assert nova not in r.text and r.json()[1] == {"slot": "2", "set": True, "tail": "WXYZ", "source": "painel"}
+        assert client.put("/api/keys/1", json={"key": nova}).status_code == 400  # repetida
+        f = main.S.data_dir / "keys.json"
+        assert stat.S_IMODE(os.stat(f).st_mode) == 0o600
+        keys.load(main.S.data_dir); assert gemini_keys(main.S) == [env, nova]  # sobrevive a reinício
+        from fastapi.testclient import TestClient
+        anon = TestClient(main.app)
+        assert anon.get("/api/keys").status_code == 401 and anon.put("/api/keys/1", json={"key": nova}).status_code == 401
+    finally:
+        assert client.delete("/api/keys/2").status_code == 200
+    assert gemini_keys(main.S) == [env]
