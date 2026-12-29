@@ -639,6 +639,46 @@ def _placar_ok(script: "Script", stats: dict) -> bool:
     return not top or top in text.lower()
 
 
+SHORTEN_PROMPT = """O roteiro de podcast abaixo tem {now} palavras e precisa ter NO MÁXIMO {words}. Encurte sem perder a graça:
+- Corte primeiro os assuntos mais fracos e os itens da rodada relâmpago, depois palavras sobrando em cada fala.
+- Mantenha as melhores piadas e tretas inteiras, a abertura, o total de mensagens com quem mais falou, e a despedida.
+- Não acrescente fato, nome nem piada nova. Mesmos campos: speaker, style, transition, sfx, text, e "memory"{summary_note}.
+Devolva SOMENTE o JSON completo, no mesmo formato.
+
+ROTEIRO:
+{script}
+"""
+
+
+def count_words(script) -> int:
+    return sum(len(re.sub(r"<[^>]+>", " ", t.text).split()) for t in script)
+
+
+def fit_length(script: "Script", s: Settings, words: int) -> "Script":
+    """O episódio nunca passa do tamanho: pede para a IA encurtar e, se ela não obedecer, corta aqui o fim do miolo."""
+    limit = int(words * 1.08)
+    if count_words(script) <= limit:
+        return script
+    before = count_words(script)
+    try:
+        payload = {"turns": [{"speaker": t.speaker, "style": t.style, "transition": t.transition, "sfx": t.sfx, "text": t.text}
+                             for t in script], "memory": script.memory}
+        if script.summary:
+            payload["summary"] = script.summary
+        short = _parse(_generate(s, SHORTEN_PROMPT.format(
+            now=before, words=words, script=json.dumps(payload, ensure_ascii=False),
+            summary_note=' e "summary"' if script.summary else ""), json_mode=True, temperature=0.3), s)
+        if len(short) >= 6 and words * 0.5 <= count_words(short) < before:
+            short.memory, short.summary = short.memory or script.memory, short.summary or script.summary
+            script = short
+    except Exception as e:  # noqa: BLE001
+        log.warning("não consegui encurtar pela IA (%s); cortando aqui", e)
+    while count_words(script) > limit and len(script) > 7:
+        del script[-3]  # tira do fim do miolo (rodada relâmpago), preservando abertura, histórias e despedida
+    log.info("roteiro: encurtado de %d para %d palavras", before, count_words(script))
+    return script
+
+
 def write_script(
     transcript: str, s: Settings, group_name: str = "", stats: dict | None = None, hour: int = 19,
     memory: list[str] | None = None, weekly: dict | None = None, names: list[str] | None = None,
@@ -708,6 +748,7 @@ def write_script(
                 group=strip_emoji(group_name) or "grupo", names=names,
             )
             script = checked if _placar_ok(checked, stats) else script  # revisão não pode apagar o placar
+            script = fit_length(script, s, words)
             done = limit_sfx(polish(fix_names(script, names or [], full_transcript)), sfx if s.tone == "zoeira" else None)
             done.model = writer
             if s.tone == "zoeira" and punched and writer and writer != s.text_model:
