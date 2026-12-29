@@ -564,8 +564,7 @@ COMO FAZER RIR:
 - "[censurado]" na transcrição: não leia nem adivinhe a palavra. Conte a história sem aquela fala.
 - DATAS E HORAS faladas como gente fala: "primeiro de janeiro", "meia-noite", "cinco e quarenta da manhã". Nunca "zero um do zero um".
 - A despedida tem que ter a ver com algo que você contou no episódio, nunca uma frase solta.
-- O QUE ENTRA (leia o dia inteiro, do começo ao fim, e escolha 5 ou 6 assuntos nesta ordem): 1º as tretas de verdade (quem brigou com quem, por quê e como acabou); 2º as zoeiras e pérolas mais engraçadas; 3º a informação que mexeu com o grupo (mudança de data, atualização, venda). Fique mais tempo nas melhores. O que não faz sentido para quem não estava lá, sem começo nem fim, fica de fora.
-- É UMA CONVERSA: quem ouve a história reage na hora, com fala curtinha ("Mentira!", "E ele pagou?", "Tá maluco!") ou uma provocação, e o outro responde. Nada de um falar um bloco enorme e passar a vez.
+- O QUE ENTRA: leia o dia inteiro, do começo ao fim, e priorize tretas de verdade, zoeiras, pérolas e a informação que mexeu com o grupo. A graça maior é a PRÓPRIA GALERA: use as falas reais mais absurdas, palavra por palavra, com quem disse e em que situação, e o apresentador arremata por cima. Emende uma história na outra pelo assunto ou pelo personagem.
 - Cada coisa contada ganha um comentário debochado na mesma fala ou na resposta do outro. Não invente motivo para o que não tem motivo na transcrição (por que alguém falou muito, por exemplo).{recent_block}
 - Rodada relâmpago do restante: uma frase de fato + meia linha de zoeira por item.
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
@@ -696,7 +695,7 @@ def write_script(
     busy = total >= s.busy_messages  # dia movimentado: episódio maior, cobrindo mais assuntos
     words = int(min(s.max_words_busy if busy else s.max_words, max(200, len(transcript) / 8)))
     if busy:
-        size_rule = ("Dia movimentado: o episódio pode ter até 3 minutos, NUNCA mais que isso. Passe por TODOS os "
+        size_rule = ("Dia movimentado: mire em 2 minutos e meio, NUNCA mais de 3 minutos. Passe por TODOS os "
                      "assuntos relevantes do dia, ainda que de forma resumida (tretas, disputas, mudanças de guild/clã, "
                      "anúncios, momentos engraçados): até 6 destaques de 2 ou 3 falas curtas e o "
                      '"restante dos acontecimentos" com até 8 itens de uma frase. Falas curtas e vivas, os dois '
@@ -708,11 +707,6 @@ def write_script(
                      '"restante dos acontecimentos" em no máximo 4 itens bem curtos. Sem enrolação.')
         depth_rule = ("Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) "
                       "a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas.")
-    if s.tone == "zoeira" and busy:
-        size_rule = (f"Alvo de 2 minutos e meio (perto de {words} palavras), NUNCA mais de 3 minutos: 5 ou 6 assuntos, com mais "
-                     "tempo para as melhores tretas e zoeiras, e no fim no máximo 3 itens rápidos.")
-        depth_rule = ("Priorize treta de verdade, zoeira boa e informação que mexeu com o grupo. Conte com começo, meio e fim, "
-                      "e com os dois apresentadores comentando e se provocando. Corte o que não faz sentido fora de contexto.")
     if len(transcript) > s.map_threshold:
         transcript = (
             "(Dia muito movimentado: abaixo estão NOTAS por bloco de horário, não as mensagens "
