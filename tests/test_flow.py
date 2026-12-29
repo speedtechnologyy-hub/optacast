@@ -1579,3 +1579,10 @@ def test_notas_usam_a_ia_leve_primeiro(monkeypatch):
     s = dataclasses.replace(main.S, text_model="forte", text_fallbacks="medio,leve-lite")
     sw._generate(s, "x", light=True); sw._generate(s, "x")
     assert used == ["leve-lite", "forte"]
+
+
+def test_ninguem_fala_duas_vezes_seguidas():
+    from app.script_writer import polish, Script, Turn
+    mk = lambda *w: polish(Script([Turn(a, "", b) for a, b in w]))
+    assert [t.speaker for t in mk(("Caio", "abre"), ("Bia", "placar"), ("Bia", "conta"), ("Caio", "zoa"), ("Bia", "fecha"))] == ["Caio", "Bia", "Caio", "Bia", "Caio"]
+    assert [t.speaker for t in mk(("Caio", "abre"), ("Bia", "oi Caio"), ("Bia", "conta"))] == ["Caio", "Bia", "Bia"]

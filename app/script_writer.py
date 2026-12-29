@@ -395,6 +395,17 @@ def _words(text: str) -> str:
     return re.sub(r"(?<![\w.,:/-])(?<!\d )(\d{1,4})(?![\w,:/%-])(?!\.\d)(?! \d)", conv, text)
 
 
+def _alternate(script: "Script") -> "Script":
+    """Um apresentador nunca fala duas vezes seguidas: dali para a frente as falas trocam de dono."""
+    hosts = list(dict.fromkeys(t.speaker for t in script))
+    if len(hosts) != 2 or any(re.search(rf"\b{re.escape(h)}\b", t.text) for t in script for h in hosts):
+        return script  # um chama o outro pelo nome: trocar deixaria a conversa sem sentido
+    for prev, t in zip(script, script[1:]):
+        if t.speaker == prev.speaker:
+            t.speaker = hosts[1] if prev.speaker == hosts[0] else hosts[0]
+    return script
+
+
 def polish(script: "Script") -> "Script":
     """Limpeza final, feita no código (não depende da IA): sem frases de locutor e sem algarismos."""
     out = Script()
@@ -407,7 +418,7 @@ def polish(script: "Script") -> "Script":
         if t.transition and out and not txt.startswith("<"):
             txt = "<short pause> " + txt  # respiro ao trocar de assunto
         out.append(replace(t, text=txt))
-    return out if len(out) >= 3 else script
+    return _alternate(out) if len(out) >= 3 else script
 
 
 def fix_names(script: "Script", names: list[str], transcript: str) -> "Script":
