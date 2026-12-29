@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from .audio import split_at_pauses, to_wav
+from .textutil import gemini_keys
 from .config import Settings
 from .script_writer import Turn, speakable
 
@@ -109,23 +110,24 @@ def _gemini_chunk_inner(s: Settings, turns: list[Turn]) -> bytes:
     from google.genai import types
 
     # a voz do Gemini só existe na API v1beta
-    client = genai.Client(api_key=s.gemini_api_key, http_options=types.HttpOptions(
+    clients = [genai.Client(api_key=k, http_options=types.HttpOptions(
         api_version="v1beta", timeout=150_000, retry_options=types.HttpRetryOptions(attempts=1)
-    ))
-    models = list(dict.fromkeys([*_good_model, s.tts_model, *_TTS_FALLBACKS]))
+    )) for k in gemini_keys(s)]
+    models = list(dict.fromkeys([s.tts_model, *_good_model, *_TTS_FALLBACKS]))
     last: Exception | None = None
     for model in models:
-        try:
-            raw = _gemini_call(client, model, turns, s)
-            _good_model[:] = [model]
-            return raw
-        except Exception as e:  # noqa: BLE001
-            last = e
-            t = str(e).lower()
-            # modelo inexistente ou com a cota do dia esgotada: tenta o próximo (cada modelo tem cota própria)
-            if not any(k in t for k in ("not found", "404", "429", "resource_exhausted", "rate limit", "quota")):
-                raise  # outro tipo de erro (chave inválida, rede...): trocar de modelo não ajuda
-            log.warning("modelo de voz %s indisponível: %s", model, e)
+        for n, client in enumerate(clients):  # a mesma voz nas duas chaves antes de trocar de modelo
+            try:
+                raw = _gemini_call(client, model, turns, s)
+                _good_model[:] = [model]
+                return raw
+            except Exception as e:  # noqa: BLE001
+                last = last if n and last else e
+                t = str(e).lower()
+                # modelo inexistente ou com a cota do dia esgotada: tenta o próximo (cada modelo tem cota própria)
+                if not n and not any(k in t for k in ("not found", "404", "429", "resource_exhausted", "rate limit", "quota")):
+                    raise  # outro tipo de erro (chave inválida, rede...): trocar de modelo não ajuda
+                log.warning("modelo de voz %s (chave %d) indisponível: %s", model, n + 1, str(e)[:160])
     raise last  # type: ignore[misc]
 
 

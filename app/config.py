@@ -25,6 +25,7 @@ class Settings:
     webhook_secret: str
     panel_password: str
     gemini_api_key: str
+    gemini_api_key_2: str  # segunda chave (opcional): entra quando a cota da primeira acaba
     text_model: str
     text_fallbacks: str
     tts_model: str
@@ -77,6 +78,7 @@ def get_settings() -> Settings:
         webhook_secret=_env("WEBHOOK_SECRET"),
         panel_password=_env("PANEL_PASSWORD"),
         gemini_api_key=_env("GEMINI_API_KEY"),
+        gemini_api_key_2=_env("GEMINI_API_KEY_2", ""),
         text_model=_env("GEMINI_TEXT_MODEL", "gemini-3.8-flash"),
         text_fallbacks=_env("GEMINI_TEXT_FALLBACKS", "gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite"),
         tts_model=_env("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts"),

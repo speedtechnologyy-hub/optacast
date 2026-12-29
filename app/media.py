@@ -4,6 +4,7 @@ import threading
 import time
 
 from .config import Settings
+from .textutil import gemini_keys
 from .db import DB
 from .evolution import Evolution
 from .webhook import ParsedMessage
@@ -49,12 +50,18 @@ def understand(s: Settings, kind: str, data: bytes, mime: str) -> str:
     from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=s.gemini_api_key)
-    resp = client.models.generate_content(
-        model=s.text_model,
-        contents=[types.Part.from_bytes(data=data, mime_type=mime), PROMPTS[kind]],
-    )
-    return " ".join((resp.text or "").split())[:MAX_TEXT]
+    # áudio e imagem usam a IA leve: a cota da principal fica guardada para escrever o roteiro
+    light = [x.strip() for x in (s.text_fallbacks or "").split(",") if "lite" in x]
+    last: Exception | None = None
+    for model in light or [s.text_model]:
+        for key in gemini_keys(s):
+            try:
+                resp = genai.Client(api_key=key).models.generate_content(
+                    model=model, contents=[types.Part.from_bytes(data=data, mime_type=mime), PROMPTS[kind]])
+                return " ".join((resp.text or "").split())[:MAX_TEXT]
+            except Exception as e:  # noqa: BLE001
+                last = e
+    raise last or RuntimeError("sem modelo para mídia")
 
 
 def worth_processing(s: Settings, m: ParsedMessage) -> bool:

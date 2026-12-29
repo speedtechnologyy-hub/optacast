@@ -1524,3 +1524,37 @@ def test_episodio_nunca_passa_de_tres_minutos(monkeypatch):
     assert sw.count_words(sw.fit_length(long(), main.S, 440)) == 450 and calls == [1]
     small = sw.Script([sw.Turn("Caio", "", "oi")] * 8)
     assert sw.fit_length(small, main.S, 500) is small and calls == [1]  # no tamanho certo não gasta cota
+
+
+def test_segunda_chave_entra_antes_da_ia_mais_fraca(monkeypatch):
+    import dataclasses
+    from app import script_writer as sw
+    log = []
+    class C:
+        def __init__(self, api_key, **k):
+            self.k, self.models = api_key, self
+        def generate_content(self, model, **k):
+            log.append((self.k, model))
+            if self.k == "k1":
+                raise RuntimeError("429 RESOURCE_EXHAUSTED")
+            return type("R", (), {"text": "ok"})()
+    monkeypatch.setattr(sw.genai, "Client", C); monkeypatch.setattr(sw.time, "sleep", lambda x: None)
+    s = dataclasses.replace(main.S, gemini_api_key="k1", gemini_api_key_2="k2", text_model="forte", text_fallbacks="fraco")
+    assert sw._generate(s, "oi") == "ok" and log == [("k1", "forte"), ("k2", "forte")] and sw._used.model == "forte"
+    log.clear(); s1 = dataclasses.replace(s, gemini_api_key_2="")
+    with pytest.raises(RuntimeError): sw._generate(s1, "oi")
+    assert log == [("k1", "forte"), ("k1", "fraco")]
+
+
+def test_midia_nao_gasta_a_cota_da_ia_principal(monkeypatch):
+    import dataclasses
+    from google import genai
+    from app import media
+    used = []
+    class C:
+        def __init__(self, api_key, **k): self.models = self
+        def generate_content(self, model, **k):
+            used.append(model); return type("R", (), {"text": "um gato"})()
+    monkeypatch.setattr(genai, "Client", C)
+    s = dataclasses.replace(main.S, text_model="forte", text_fallbacks="medio,leve-lite")
+    assert media.understand(s, "image", b"x", "image/jpeg") == "um gato" and used == ["leve-lite"]

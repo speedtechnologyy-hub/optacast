@@ -69,6 +69,11 @@ def for_script(text: str) -> str:
     return _PEJORATIVO.sub("[censurado]", text)
 
 
+def gemini_keys(s) -> list[str]:
+    """Chaves do Gemini na ordem de uso, sem repetir."""
+    return list(dict.fromkeys(k for k in (s.gemini_api_key, getattr(s, "gemini_api_key_2", "")) if k))
+
+
 _ANTES = {"dona", "seu", "sr", "sra", "dr", "dra", "prof", "professor", "professora", "tio", "tia", "vó", "vô", "pastor",
           "padre", "grupo", "loja", "equipe", "canal", "mc", "dj", "mr", "o", "a", "os", "as"}
 

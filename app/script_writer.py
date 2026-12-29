@@ -11,7 +11,7 @@ from google.genai import types
 
 from .config import Settings
 
-from .textutil import extenso, strip_emoji  # noqa: E402
+from .textutil import extenso, gemini_keys, strip_emoji  # noqa: E402
 
 log = logging.getLogger("script")
 
@@ -238,11 +238,13 @@ def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: fl
         response_mime_type="application/json" if json_mode else None,
         temperature=temperature if temperature is not None else (0.7 if json_mode else 0.3),
     )
-    client = genai.Client(api_key=s.gemini_api_key, http_options=types.HttpOptions(
-        timeout=timeout_s * 1000, retry_options=types.HttpRetryOptions(attempts=1)))
+    clients = [genai.Client(api_key=k, http_options=types.HttpOptions(
+        timeout=timeout_s * 1000, retry_options=types.HttpRetryOptions(attempts=1))) for k in gemini_keys(s)]
     last: Exception | None = None
     first_real: Exception | None = None  # o erro do modelo principal (um reserva inexistente não pode escondê-lo)
-    for i, model in enumerate(dict.fromkeys(models)):
+    # a mesma IA em todas as chaves primeiro; só depois desce para um modelo mais fraco
+    order = [(i, model, n, c) for i, model in enumerate(dict.fromkeys(models)) for n, c in enumerate(clients)]
+    for i, model, n, client in order:
         try:
             text = client.models.generate_content(model=model, contents=prompt, config=cfg).text or ""
             _used.model = model
@@ -254,6 +256,9 @@ def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: fl
             msg = str(e).lower()
             if first_real is None and "not_found" not in msg and "404" not in msg:
                 first_real = e
+            if n and not any(k in msg for k in _OVERLOAD):
+                log.warning("a segunda chave do Gemini não funcionou: %s", str(e)[:120])  # não derruba o episódio
+                continue
             if not any(k in msg for k in _OVERLOAD):
                 raise  # erro de verdade (chave inválida, pedido ruim): não adianta trocar de modelo
             log.warning("Gemini %s indisponível (%s); tentando o próximo", model, str(e)[:120])
