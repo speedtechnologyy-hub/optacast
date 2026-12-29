@@ -1648,7 +1648,7 @@ def test_nao_copia_o_episodio_anterior(monkeypatch):
     s = main.S.model_copy(update={"tone": "zoeira"}) if hasattr(main.S, "model_copy") else __import__("dataclasses").replace(main.S, tone="zoeira")
     sw.verify_script(sc, "t", s, copied=got)
     sw.punch_up(sc, "t", s, "", "g", [], 400, format_today="leilão maluco")
-    assert "poesia pura" in seen[0] and "Episódio de humor" in seen[0] and "leilão maluco" in seen[1]
+    assert "poesia pura" in seen[0] and "Episódio de humor" in seen[0] and "A PIADA FICA DENTRO DO ASSUNTO" in seen[1]
 
 
 def test_um_assunto_de_cada_vez():

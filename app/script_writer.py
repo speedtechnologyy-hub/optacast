@@ -117,9 +117,9 @@ Transcrição do dia (hora, quem falou: mensagem):
 
 TONES = {
     "zoeira": ("Tom: COMÉDIA de resenha entre amigos, bem engraçado de verdade (não só animado). Para CADA destaque: "
-               "conte o fato real em uma frase e DEPOIS faça a piada. Técnicas: comparação absurda e exagerada "
-               "(\"foi tanta treta que parecia novela das nove\"), apelido carinhoso e provocação ao personagem da "
-               "história, falsa seriedade (narrar a treta como jornal esportivo ou como se fosse tragédia), "
+               "conte o fato real em uma frase e DEPOIS faça a piada, sempre dentro do próprio assunto, sem puxar tema "
+               "de fora. Técnicas: exagerar o próprio caso, apelido carinhoso e provocação ao personagem da "
+               "história, falsa seriedade, "
                "gritar o óbvio com ironia, resposta rápida do outro apresentador que desmonta ou piora a piada, "
                "e voltar a uma piada anterior só na despedida. Os dois se interrompem, riem, discordam e se zoam. "
                "Frases curtas, ritmo de stand-up. A graça vem do que REALMENTE foi dito; os apresentadores "
@@ -618,7 +618,7 @@ PUNCHUP_PROMPT = """Você é roteirista de HUMOR de podcast brasileiro de resenh
 
 É STAND-UP EM DUPLA, NÃO NOTÍCIA:
 - Cada história é um número de comédia: PREPARAÇÃO (o fato real, em uma frase, com quem fez), VIRADA (a piada que o ouvinte não espera) e mais uma ou duas PIORADAS em cima da mesma piada antes de mudar de assunto. A palavra mais engraçada fica no FIM da fala, e ninguém explica a piada depois.
-- Observação de comediante: aponte o ridículo do que a pessoa REALMENTE disse ou fez, compare com vida de brasileiro (sogra, boleto, fila do SUS, churrasco, grupo da família) e tome partido. Os apresentadores têm opinião, debocham, se indignam e se zoam entre si.
+- Observação de comediante: aponte o ridículo do que a pessoa REALMENTE disse ou fez, e tome partido. Os apresentadores têm opinião, debocham, se indignam e se zoam entre si.
 - PALAVRÃO: a fala real que tem palavrão é lida COM o palavrão, igual a pessoa escreveu, com o nome dela. Os apresentadores também xingam na reação, como amigo no bar, onde dá força à piada, não em toda frase. Nunca troque por "caramba", "poxa" ou "aquela palavra".
 - Fale direto com a pessoa zoada de vez em quando ("ô Fulano, me explica uma coisa, irmão").
 - MENTIRA NÃO TEM GRAÇA: a piada é o comentário EM CIMA do fato, nunca um fato novo. Exagero tem que soar como exagero na hora. Nunca ponha na boca de alguém frase que a pessoa não escreveu.
@@ -627,7 +627,7 @@ PUNCHUP_PROMPT = """Você é roteirista de HUMOR de podcast brasileiro de resenh
 COMO FAZER RIR:
 - Transforme cada destaque em cena: um conta, o outro reage com espanto, deboche ou grito e eles se zoam. Frases curtas, ritmo de stand-up, remate engraçado na última fala do destaque.
 - A piada precisa ser ESPECÍFICA do que aconteceu (use os detalhes reais: nomes, número da porta, apelidos, falas citadas), nunca genérica tipo "foi um dia quente" ou "derreter a tomada". Piada que serviria para qualquer grupo está proibida.
-- Técnicas: exagero absurdo e específico; falsa seriedade (narrar o perrengue como jornal policial, novela ou partida de futebol); dar apelido ao personagem do dia; um apresentador faz de conta que é o advogado, o médico ou o juiz do caso; resposta rápida que piora a piada do outro; uma piada do episódio que volta só na despedida (callback).
+- Técnicas: exagerar o próprio caso até o absurdo; repetir a fala real com espanto; fazer a pergunta óbvia que ninguém fez; falsa seriedade; resposta rápida que piora a piada do outro; uma piada do episódio que volta só na despedida.
 - Escreva TODOS os números por extenso (ex.: "trezentas e noventa e oito mensagens", "sessenta"), nunca em algarismos, porque a voz lê o texto. Nunca use "Passando para o restante", "Fechamos por aqui" ou outras frases de locutor.
 - Faça do placar uma zoeira curta, mas MANTENHA o total de mensagens (por extenso) e o nome de quem mais falou, sem recitar lista toda. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
 - "[censurado]" na transcrição: não leia nem adivinhe a palavra. Conte a história sem aquela fala.
@@ -645,7 +645,7 @@ LIMITES (não negociáveis):
 - LIBERADO, sem amenizar: palavrão, xingamento entre eles, piada de duplo sentido, zoeira pesada com nome e o que a própria pessoa contou no grupo sobre a vida dela, inclusive sexual. As palavras "gay" e "LGBT" não são proibidas: valem quando a graça é a situação (o jogo que ficou todo arco-íris virou "WYD LGBT") ou quando a pessoa brinca consigo mesma; não troque por palavra mais fraca. Só NÃO use orientação sexual, raça, religião ou doença como xingamento contra uma pessoa, nem termo pejorativo para gay (nem falando de coisa ou do jogo), nem lendo a fala de outro: conte a história e faça graça com a censura, sem dizer nem insinuar o que era (ex.: "aí ele mandou uma que nem o advogado do podcast deixou eu ler"), no máximo uma vez por episódio e com palavras diferentes a cada dia.
 - ESTRUTURA de hoje (substitui a do roteiro atual): (1) abertura que já entra zoando algo que aconteceu HOJE, com o nome do grupo; (2) placar em UMA fala: total de mensagens e quem mais falou, com os números dos DADOS e uma zoeira; no máximo mais um prêmio; (3) SÓ 3 ou 4 histórias, as mais engraçadas do dia, cada uma com 4 a 6 falas curtas (até umas 20 palavras): um conta, o outro corta, debocha, discorda ou piora, e a última fala é a pancada. O resto do dia fica de fora: história mal contada não faz ninguém rir; (4) despedida que volta na melhor piada do episódio. "Frase do dia" e rodada relâmpago são opcionais e entram sem anúncio.
 - UM ASSUNTO DE CADA VEZ: comece, piore e FECHE a história antes de abrir outra. Nunca junte dois acontecimentos diferentes na mesma história nem na mesma piada, mesmo que sejam da mesma pessoa, e nunca use um para explicar o outro. Se a mesma pessoa aparece em dois assuntos, são duas histórias separadas. Ao trocar, a primeira fala da nova (com "transition": true) deixa claro que o assunto mudou e diz quem e o quê. Só a despedida pode relembrar uma piada anterior.
-- ESQUETE: UMA das histórias, a que combinar melhor, vira cena neste formato: {format_today}. Os dois fazem os papéis e caem de cabeça na brincadeira, só com os fatos reais.
+- A PIADA FICA DENTRO DO ASSUNTO: a graça vem da fala real, da reação sincera ("tu tá de sacanagem?"), da pergunta que desmonta a pessoa e do absurdo do próprio caso. Não puxe tema de fora (carnaval, novela, futebol, tribunal, política, comida) para comparar: se o caso é do jogo, a zoeira é com o jogo e com quem joga. Teste: se o ouvinte puder perguntar "o que isso tem a ver?", troque a piada.
 - Os dois se zoam entre si pelo menos duas vezes. Nunca duas falas seguidas só contando fato.
 - Nomes exatamente como na lista de PESSOAS. Escreva para ser FALADO (números por extenso, sem emoji nem link).
 - Tamanho: no máximo {words} palavras. Mesmos campos: speaker, style, transition, sfx, text, e "memory"{summary_note}.
