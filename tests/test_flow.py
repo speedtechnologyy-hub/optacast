@@ -232,7 +232,7 @@ def test_script_parse_memory_and_prompt():
 
 def test_memory_saved_only_after_send_and_reused(monkeypatch):
     seen = []
-    def spy(transcript, s, group, stats, hour, memory=None, weekly=None, names=None):
+    def spy(transcript, s, group, stats, hour, memory=None, weekly=None, names=None, **kw):
         seen.append(list(memory or []))
         sc = Script([Turn("Caio", "animado", "Fala!", True), Turn("Bia", "curiosa", "E aí?")])
         sc.memory = "o Beto jura que o café é melhor que o chá"
@@ -428,7 +428,7 @@ def test_busy_day_is_condensed_in_blocks(monkeypatch):
     transcript = "\n".join(lines)
     assert len(transcript) > main.S.map_threshold
     blocks = script_writer.split_blocks(transcript)
-    assert len(blocks) >= 4 and all(len(b) <= 18_200 for b in blocks)
+    assert len(blocks) >= 3 and all(len(b) <= 36_200 for b in blocks)
     assert "\n".join(blocks) == transcript  # nada se perde na divisão
     out = script_writer.write_script(transcript, main.S, "Grupo", {"total": 900, "ranking": [("Ana", 900)]})
     assert len(out) == 2 and calls.count(False) == len(blocks) and calls[-1] is True
@@ -1385,3 +1385,51 @@ def test_gerar_para_ouvir_na_hora_nao_perde_o_automatico(monkeypatch):
     busy[0] = False
     asyncio.run(main._tick()); time.sleep(0.2); assert ran == [JID]
     asyncio.run(main._tick()); time.sleep(0.2); assert ran == [JID]
+
+
+def test_sons_sao_raros_e_nao_repetem():
+    from app import script_writer as sw
+    f, P = main.pipeline.sfx_today, lambda *n: [{"text": "a", "sfx": x} for x in (n or ("",))]
+    assert f([P("rimshot", "trombone", "socorro")], {}) == []  # teve som ontem: hoje não
+    assert f([P(), P("trombone")], {}) == ["rimshot", "socorro"]  # volta com outro
+    assert f([], {}) == ["rimshot", "trombone", "socorro"] and f([P()], {"sfx_mode": "nunca"}) == []
+    sc = lambda: sw.Script([sw.Turn("Caio", "", "x", sfx=n) for n in ("trombone", "rimshot", "socorro")])
+    assert [t.sfx for t in sw.limit_sfx(sc(), ["rimshot", "socorro"])] == ["", "rimshot", ""]
+    assert not any(t.sfx for t in sw.limit_sfx(sc(), []))
+
+
+def test_retoque_le_o_dia_inteiro_e_os_episodios_passados(monkeypatch):
+    import dataclasses, json as _j
+    from app import script_writer as sw
+    seen = []
+    def gen(s, prompt, json_mode=False, **k):
+        seen.append(prompt)
+        return _j.dumps({"turns": [{"speaker": "Caio", "sfx": "rimshot", "text": f"Total de 900 mensagens Ana final 8926 {i}x"} for i in range(8)]}) if json_mode else "nota"
+    monkeypatch.setattr(sw, "_generate", gen)
+    tr = "\n".join(f"[10:00] Ana: mensagem {i} " + "x" * 80 for i in range(900)) + "\n[23:59] Ana: PIADA DO FIM DO DIA"
+    zo = dataclasses.replace(main.S, tone="zoeira", host_a="Caio", host_b="Bia")
+    out = sw.write_script(tr, zo, "G", {"total": 900, "ranking": [("Ana", 900)]}, sfx=["rimshot"], recent=["Caio: piada velha"], format_today="tribunal")
+    p = next(x for x in seen if "roteirista de HUMOR" in x)
+    assert "PIADA DO FIM DO DIA" in p and "piada velha" in p and "tribunal" in p and "Hoje só pode ser: rimshot" in p
+    assert [t.sfx for t in out].count("rimshot") == 1 and "final oito nove dois seis" in out[0].text
+
+
+def test_perfil_so_com_simbolo_ganha_nome():
+    from app import sync
+    from app.webhook import ParsedMessage
+    g, t = "simb@g.us", int(time.time()) - 50
+    for i, (pid, tel) in enumerate([("66000000000001", "5551999994444"), ("66000000000002", "")]):
+        m = ParsedMessage(f"sb{i}", g, "🔥", "oi", t, pid=pid, phone=tel, push="")
+        main.db.set_person(pid, "༒")
+        main.db.add_message(m.msg_id, g, "༒", "oi", t + i, pid)
+        if tel: main.db.set_person("tel:" + pid, tel)
+    names = [r[0] for r in main.pipeline.clean_rows(main.db.messages_between(g, 0, t + 99), main.db, None, g)]
+    assert names == ["número final 4444", "Membro 1"]
+
+
+def test_liga_e_desliga_sons_por_grupo():
+    from urllib.parse import quote
+    u = "/api/groups/" + quote(JID, safe="")
+    assert client.put(u, json={"sfx_on": False}).json()["sfx_on"] is False
+    assert client.put(u, json={"tone": "zoeira"}).json()["sfx_on"] is False
+    assert client.put(u, json={"sfx_on": True}).json()["sfx_on"] is True

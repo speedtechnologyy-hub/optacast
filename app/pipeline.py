@@ -177,6 +177,39 @@ def _weekly(s: Settings, db: DB, jid: str, now: datetime, end: int, owner: str =
     return {"total": st["total"], "ranking": st["ranking"]}
 
 
+def _past_scripts(db, jid: str, limit: int = 3) -> list[list[dict]]:
+    """Falas dos últimos episódios ENVIADOS deste grupo (do mais novo para o mais antigo)."""
+    out = []
+    for e in db.list_episodes(jid, limit=60):
+        if len(out) >= limit:
+            break
+        if not e["sent"] or not e["mp3_path"]:
+            continue
+        try:
+            d = json.loads((Path(e["mp3_path"]).parent / "roteiro.json").read_text(encoding="utf-8"))
+            out.append([t for t in (d.get("turns", []) if isinstance(d, dict) else d) if isinstance(t, dict)])
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def _brief(turns: list[dict]) -> str:
+    return "\n".join(f"{t.get('speaker', '')}: {t.get('text', '')}" for t in turns)[:4000]
+
+
+def sfx_today(past: list[list[dict]], g: dict) -> list[str]:
+    """Som de efeito dia sim, dia não, no máximo um, e nunca o mesmo da última vez. Vazio = hoje sem som."""
+    if g.get("sfx_mode") == "nunca":
+        return []
+    used = [{t.get("sfx") for t in p if t.get("sfx")} for p in past]
+    if used and used[0]:
+        return []
+    last = next((u for u in used if u), set())
+    if len(last) > 1:  # episódios antigos tocavam vários: não dá para dizer qual foi "o último"
+        last = set()
+    return [n for n in ("rimshot", "trombone", "socorro") if n not in last]
+
+
 def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0) -> dict:
     jid = g["jid"]
     eff = effective_settings(s, g)
@@ -210,10 +243,13 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0) -> dict:
             raise RuntimeError("Nenhuma mensagem guardada neste período para este grupo.")
         now = datetime.now(ZoneInfo(s.tz))
         _set_stage(jid, "escrevendo o roteiro")
+        past = _past_scripts(db, jid)
         turns = script_writer.write_script(
             format_transcript(rows, s.tz), eff, g.get("spoken_name") or g["name"], compute_stats(rows, tz=s.tz),
             now.hour, db.recent_memory(jid), _weekly(s, db, jid, now, end, owner),
             sorted({who for who, _t, _ts in rows}),
+            sfx=sfx_today(past, g), recent=[_brief(p) for p in past[:2]],
+            format_today=script_writer.FORMATS[(now.toordinal() + sum(map(ord, jid))) % len(script_writer.FORMATS)],
         )
         safe = re.sub(r"[^0-9A-Za-z]+", "_", jid)
         out_dir = s.data_dir / "episodes" / safe / f"{now:%Y%m%d-%H%M%S}"

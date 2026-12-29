@@ -626,7 +626,7 @@ def _view(jid: str, name: str, size, g: dict | None, account: str = "") -> dict:
         "running": pipeline.is_running(jid), "feed_token": g.get("feed_token", ""),
         "skip_days": [int(x) for x in str(g.get("skip_days") or "").split(",") if x.strip().isdigit()],
         "paused_today": bool(g) and skipped_today({"skip_date": g.get("skip_date", "")}, datetime.now(ZoneInfo(S.tz))),
-        "tone": g.get("tone", ""), "text_summary": bool(g.get("text_summary")), "review": bool(g.get("review")),
+        "tone": g.get("tone", ""), "text_summary": bool(g.get("text_summary")), "sfx_on": g.get("sfx_mode") != "nunca", "review": bool(g.get("review")),
         "spoken_name": g.get("spoken_name", ""), "pronunciations": g.get("pronunciations", ""),
     }
 
@@ -729,6 +729,8 @@ def _clean(body: dict) -> dict:
         out["account"] = "" if acct == S.evolution_instance else acct
     if "text_summary" in body:
         out["text_summary"] = 1 if body["text_summary"] else 0
+    if "sfx_on" in body:
+        out["sfx_mode"] = "" if body["sfx_on"] else "nunca"
     if "review" in body:
         out["review"] = 1 if body["review"] else 0
     if "pause_today" in body:
@@ -905,7 +907,7 @@ def people_list():
         if not g["enabled"]:
             continue
         for pid, stored, n, ex in db.recent_people(g["jid"], since):
-            auto = pipeline.clean_rows([(stored, "", 0)], db, None, g["jid"])[0][0]
+            auto = pipeline.clean_rows([(stored if any(c.isalnum() for c in stored) else pid, "", 0)], db, None, g["jid"])[0][0]
             tel = db.get_person("tel:" + pid) or (pid if pid.isdigit() and len(pid) <= 13 else "")
             nameless = auto.startswith(("Membro", "número final"))
             out.append({"pid": pid, "shown": auto, "nickname": nick.get(pid) or nick.get(tel, ""), "nameless": nameless,

@@ -11,7 +11,7 @@ from .textutil import phone_digits, phone_variants
 GROUP_COLUMNS = (
     "enabled", "post_hour", "post_minute", "podcast_name", "host_a_name",
     "host_a_voice", "host_b_name", "host_b_voice", "intro_text",
-    "skip_days", "skip_date", "tone", "text_summary", "review", "account", "spoken_name", "pronunciations",
+    "skip_days", "skip_date", "tone", "text_summary", "review", "sfx_mode", "account", "spoken_name", "pronunciations",
 )
 
 
@@ -85,6 +85,10 @@ class DB:
                             "group_jid TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(id, src))")
             try:  # quem mandou (identificador), para o nome escolhido no painel valer sempre; só acrescenta coluna
                 self._c.execute("ALTER TABLE messages ADD COLUMN pid TEXT NOT NULL DEFAULT ''")
+            except sqlite3.OperationalError:
+                pass
+            try:  # sons de efeito: "" = de vez em quando, "nunca" = sem som
+                self._c.execute("ALTER TABLE groups ADD COLUMN sfx_mode TEXT NOT NULL DEFAULT ''")
             except sqlite3.OperationalError:
                 pass
             try:  # revisar antes de enviar (por grupo); só acrescenta coluna
@@ -173,6 +177,8 @@ class DB:
         name = r["name"] if r else ""
         if not pid.startswith("tel:") and phone_digits(name):
             return ""  # "nome" que é só número não é nome (lixo de versões antigas)
+        if not any(c.isalnum() for c in name):
+            return ""  # perfil só com símbolo ou emoji não dá para falar: segue para agenda, etiqueta ou final do número
         return name
 
     def set_nickname(self, pid: str, name: str) -> None:
@@ -273,8 +279,16 @@ class DB:
                 "AND ts>=? AND ts<? ORDER BY ts",
                 (group_jid, start, end),
             ).fetchall()
-        who = self._chosen_names(group_jid)
-        return [(who(r["sender"], r["pid"]), r["text"], r["ts"]) for r in rows]
+        who, ids = self._chosen_names(group_jid), None
+        out = []
+        for r in rows:
+            name = who(r["sender"], r["pid"])
+            if not any(c.isalnum() for c in name):  # nome só com símbolo: usa o identificador para achar outro nome
+                if ids is None:
+                    ids = self._pid_by_name(group_jid)
+                name = r["pid"] or ids.get(r["sender"]) or name
+            out.append((name, r["text"], r["ts"]))
+        return out
 
     def _pid_by_name(self, group_jid: str) -> dict[str, str]:
         """Nome do perfil -> identificador, só quando não há dúvida (mensagens antigas e importadas não têm identificador)."""

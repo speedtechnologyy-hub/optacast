@@ -98,10 +98,11 @@ DADOS do dia (use exatamente):
 {facts}
 {weekly_block}{memory_block}{summary_block}
 EFEITOS SONOROS (campo "sfx", só no tom de comédia/zoeira; nos outros tons deixe sempre ""). Cada efeito tem um momento certo, e a fala marcada deve TERMINAR contando aquele momento (que realmente aconteceu na transcrição):
+- {sfx_rule}
 - "socorro" (clipe "por favor me ajuda"): alguém não conseguiu fazer algo, travou num problema ou ficou pedindo ajuda no desespero. Entra logo depois que o apresentador conta o perrengue.
 - "trombone" (trombone triste): alguém soltou uma pérola ou escorregou e depois se corrigiu ("viajei", "tava ratiando", "nem vi", "nem me liguei", "falei besteira").
 - "rimshot" (bateria "ba-dum-tss"): alguém soltou uma palavra firme, deu um corte seco ou uma resposta afiada em outro, ou cortou o assunto do outro.
-Só use quando o momento existir de verdade; se não tiver nenhum, não use efeito. No máximo 4 no episódio, espaçados. Nas demais falas use "".
+Nas demais falas use "".
 Marque com "transition": true a PRIMEIRA fala de cada parte nova (destaques, restante, fechamento); nas demais use false.
 Ao final, escreva em "memory" 1 a 3 linhas curtas com os assuntos e piadas deste dia que valem ser lembrados nos próximos episódios (sem dados pessoais sensíveis).
 
@@ -258,15 +259,17 @@ def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: fl
 BLOCK_PROMPT = """Resuma este trecho de uma conversa de grupo de WhatsApp em notas para um podcast.
 Para cada assunto: quem levantou, quem respondeu ou propôs solução, detalhes concretos (nomes, números,
 ferramentas, datas), decisões e as melhores frases curtas (com o autor) e piadas. Ignore papo irrelevante.
+DÊ PRIORIDADE ao que é engraçado: tretas, zoeiras, pérolas, foras, exageros, situações absurdas. Para cada uma conte a
+situação (o que levou àquilo), copie de 1 a 3 falas reais exatas com o autor, e diga como terminou.
 Linhas "[áudio] ..." são transcrições e "[imagem: ...]" são fotos. Nada de dados pessoais sensíveis,
-links ou telefones. Responda em português com tópicos curtos, no máximo 1800 caracteres.
+links ou telefones. Responda em português com tópicos, no máximo 4000 caracteres.
 
 Trecho:
 {block}
 """
 
 
-def split_blocks(transcript: str, size: int = 18_000) -> list[str]:
+def split_blocks(transcript: str, size: int = 36_000) -> list[str]:
     blocks, cur, n = [], [], 0
     for line in transcript.split("\n"):
         if cur and n + len(line) > size:
@@ -338,6 +341,7 @@ def _fem(words: str) -> str:
 def _words(text: str) -> str:
     """Algarismos viram palavras (a voz lê melhor): "398 mensagens" -> "trezentas e noventa e oito mensagens";
     "50%" -> "cinquenta por cento". Telefones, horas, decimais e códigos colados em letras ficam como estão."""
+    text = re.sub(r"(?i)\bfinal (\d{4})\b", lambda m: "final " + " ".join(extenso(int(c)) for c in m[1]), text)
     text = re.sub(r"(?<![\w.,:/-])(\d{1,3})\s?%", lambda m: f"{extenso(int(m[1]))} por cento", text)
 
     def conv(m):
@@ -393,7 +397,7 @@ VERIFY_PROMPT = """Você é um checador de fatos de um podcast. Abaixo estão a 
 FONTES VÁLIDAS: a transcrição e os DADOS do dia (total de mensagens, ranking, prêmios) abaixo. Os DADOS são verdadeiros e calculados por código.
 
 Revise cada fala do roteiro:
-0. NÃO REMOVA a estrutura do episódio: saudação com o nome do grupo, boas-vindas ao podcast, PLACAR (total de mensagens e ranking/"{top_title}" conforme os DADOS), prêmios dos DADOS, "Frase do dia", "Passando para o restante dos acontecimentos" e o fechamento com a despedida. Se faltar o placar ou a saudação com o nome do grupo, RESTAURE usando os DADOS.
+0. NÃO REMOVA a estrutura do episódio: saudação com o nome do grupo, boas-vindas ao podcast, PLACAR (total de mensagens e quem mais falou, conforme os DADOS) e o fechamento com a despedida. NÃO acrescente pódio, prêmios nem frases de locutor. Se faltar o total de mensagens ou a saudação com o nome do grupo, RESTAURE usando os DADOS.
 1. Tudo que for dito sobre o que as pessoas falaram ou fizeram precisa estar na transcrição. Apague ou reescreva o que afirmar como FATO algo que não aparece: motivo suposto, falas ou ações atribuídas a alguém, lugar, número ou desfecho inventado. Piadas, comparações exageradas, apelidos e ironia dos APRESENTADORES (claramente opinião/zoeira, sem afirmar fato novo) devem ser MANTIDAS.
 2. Os nomes das pessoas devem estar escritos exatamente como na transcrição.
 3. Gírias, termos do jogo, códigos e valores ficam como foram escritos (não expanda, não "traduza", não corte letras: "10A" continua "10A").
@@ -452,6 +456,48 @@ def verify_script(script: Script, transcript: str, s: Settings, facts: str = "",
         return script
 
 
+# um jeito diferente de contar uma das histórias a cada dia, para os episódios não ficarem iguais
+FORMATS = (
+    "julgamento no tribunal (um é promotor, o outro é advogado de defesa, e sai uma sentença absurda)",
+    "narração de futebol, com lance, replay e comentarista",
+    "plantão de jornal policial exagerado, com repórter no local",
+    "resumo do próximo capítulo de novela das nove, com muito drama",
+    "documentário de natureza, observando os membros do grupo como animais no habitat deles",
+    "central de atendimento: um é o cliente revoltado, o outro o atendente que só piora",
+    "consulta médica: um dá o diagnóstico e a receita absurda para o caso",
+    "leilão ou programa de vendas, oferecendo o que rolou no grupo",
+    "reality show, com eliminação e depoimento no confessionário",
+    "aula de história, contando o caso como se tivesse acontecido há mil anos",
+)
+_SFX_ALL = ("rimshot", "trombone", "socorro")
+
+
+def sfx_rule(allowed: list[str] | None) -> str:
+    """Efeito sonoro é tempero: no máximo um por episódio, e só dos liberados para hoje."""
+    if not allowed:
+        return 'HOJE NÃO TEM efeito sonoro: deixe "sfx" vazio ("") em TODAS as falas.'
+    return ("No máximo UM efeito no episódio inteiro, na melhor piada do dia, e só se ela pedir. "
+            f"Hoje só pode ser: {', '.join(allowed)}.")
+
+
+def limit_sfx(script: "Script", allowed: list[str] | None) -> "Script":
+    """Garante no código o que foi pedido à IA: um efeito só, dos liberados."""
+    used = False
+    for t in script:
+        if t.sfx and (used or t.sfx not in (allowed or [])):
+            t.sfx = ""
+        used = used or bool(t.sfx)
+    return script
+
+
+def build_recent(recent: list[str] | None) -> str:
+    if not recent:
+        return ""
+    return ("\n- NÃO REPITA os episódios anteriores deste grupo, que estão abaixo. Proibido reaproveitar abertura, despedida, "
+            "apelidos, comparações, bordões e piadas deles. Eles NÃO são fonte de fatos de hoje:\n<<<\n"
+            + "\n---\n".join(recent) + "\n>>>")
+
+
 PUNCHUP_PROMPT = """Você é roteirista de HUMOR de podcast brasileiro de resenha (estilo Porta dos Fundos, Hermes e Renato, Podpah). Abaixo está o roteiro de um podcast de grupo de WhatsApp com os FATOS certos, mas as falas estão sem graça: parecem locutor lendo lista. Reescreva as falas dos dois apresentadores para dar RISADA DE VERDADE, mantendo os fatos.
 
 COMO FAZER RIR:
@@ -459,16 +505,19 @@ COMO FAZER RIR:
 - A piada precisa ser ESPECÍFICA do que aconteceu (use os detalhes reais: nomes, número da porta, apelidos, falas citadas), nunca genérica tipo "foi um dia quente" ou "derreter a tomada". Piada que serviria para qualquer grupo está proibida.
 - Técnicas: exagero absurdo e específico; falsa seriedade (narrar o perrengue como jornal policial, novela ou partida de futebol); dar apelido ao personagem do dia; um apresentador faz de conta que é o advogado, o médico ou o juiz do caso; resposta rápida que piora a piada do outro; uma brincadeira recorrente que volta 2 ou 3 vezes e fecha o episódio (callback).
 - Escreva TODOS os números por extenso (ex.: "trezentas e noventa e oito mensagens", "sessenta"), nunca em algarismos, porque a voz lê o texto. Nunca use "Passando para o restante", "Fechamos por aqui" ou outras frases de locutor.
-- Faça do placar uma zoeira curta, mas MANTENHA o total de mensagens (por extenso) e o nome de quem mais falou, sem recitar lista toda. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
+- PLACAR em no máximo 2 falas curtas: o total de mensagens (por extenso) e quem mais falou, já com zoeira. PROIBIDO recitar pódio, segundo e terceiro lugar ou lista de prêmios. No máximo UM prêmio no episódio, e só se render piada. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
 - A "Frase do dia" vira um momento: um apresentador lê a frase real de forma teatral e o outro reage.
-- Rodada relâmpago do restante: uma frase de fato + meia linha de zoeira por item.
+- PROFUNDIDADE: escolha as histórias MAIS ENGRAÇADAS da transcrição (releia ela toda, do começo ao fim do dia; pode trocar uma história fraca do roteiro por uma melhor que ficou de fora). Cada história tem de 4 a 6 falas curtas: o que aconteceu, uma fala real citada, e pelo menos 3 comentários ou piadas DIFERENTES dos apresentadores, um em cima do outro. Contar o fato e pular para o próximo está proibido.
+- Rodada relâmpago: só 3 ou 4 itens, uma frase de fato + zoeira. Se faltar espaço, corte itens daqui, nunca os comentários das histórias.
+- FORMATO DE HOJE: conte UMA das histórias assim: {format_today}. As outras em conversa normal.
+- VARIEDADE: não use a mesma estrutura de piada duas vezes no episódio (ex.: "Fulano é o X do Y", "parecia um Z"). Reações também não se repetem.{recent_block}
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
-- EFEITOS (campo "sfx"): "socorro" quando alguém não conseguiu fazer algo e pediu ajuda; "trombone" quando alguém soltou uma pérola e se corrigiu ("viajei", "nem vi", "tava ratiando"); "rimshot" quando alguém deu um corte seco ou resposta afiada. Só onde o momento existiu de verdade, no máximo 4 no episódio, e a fala marcada termina no momento. Demais falas: "".
+- EFEITOS (campo "sfx"): {sfx_rule} Significados: "socorro" quando alguém não conseguiu fazer algo e pediu ajuda; "trombone" quando alguém soltou uma pérola e se corrigiu ("viajei", "nem vi", "tava ratiando"); "rimshot" quando alguém deu um corte seco ou resposta afiada. A fala marcada termina no momento. Demais falas: "".
 - Use <laugh> em 3 a 5 das melhores piadas, nunca em todas.
 
 LIMITES (não negociáveis):
-- FATOS: só reconte o que está na TRANSCRIÇÃO. Os apresentadores podem exagerar na OPINIÃO e na COMPARAÇÃO, mas nunca afirmar que alguém disse ou fez algo que não aparece. Não ofenda ninguém de verdade (nada de preconceito, nem ataque a defeito pessoal); zoe a situação e o perrengue, com carinho.
-- Mantenha a mesma estrutura: saudação com o nome do grupo e boas-vindas ao podcast, total de mensagens e ranking dos DADOS (pode ser com graça, mas com os números certos), destaques, rodada relâmpago, fechamento com a despedida de sempre.
+- FATOS: só reconte o que está na TRANSCRIÇÃO. Os apresentadores podem exagerar na OPINIÃO e na COMPARAÇÃO, mas nunca afirmar que alguém disse ou fez algo que não aparece. Não ofenda ninguém de verdade (nada de preconceito, nem piada com orientação sexual, raça, religião ou doença, nem ataque a defeito pessoal); zoe a situação e o perrengue, com carinho.
+- Mantenha a mesma estrutura: saudação com o nome do grupo e boas-vindas ao podcast, total de mensagens e quem mais falou (números certos), histórias, rodada relâmpago, fechamento com a despedida de sempre.
 - Nomes exatamente como na lista de PESSOAS. Escreva para ser FALADO (números por extenso, sem emoji nem link).
 - Tamanho: no máximo {words} palavras. Mesmos campos: speaker, style, transition, sfx, text, e "memory"{summary_note}.
 
@@ -487,7 +536,8 @@ Devolva SOMENTE o JSON completo e reescrito, no mesmo formato.
 
 
 def punch_up(script: "Script", transcript: str, s: Settings, facts: str, group: str,
-             names: list[str] | None, words: int) -> "tuple[Script, str]":
+             names: list[str] | None, words: int, sfx: list[str] | None = None, recent: list[str] | None = None,
+             format_today: str = "") -> "tuple[Script, str]":
     """Segunda mão só de humor (tom zoeira). Se falhar ou piorar a estrutura, fica o roteiro original.
     Devolve (roteiro, motivo_da_falha); motivo vazio = deu certo."""
     payload = {
@@ -502,7 +552,8 @@ def punch_up(script: "Script", transcript: str, s: Settings, facts: str, group: 
             s,
             PUNCHUP_PROMPT.format(
                 words=words, group=group or "grupo", people=", ".join(names or []) or "(ver transcrição)",
-                facts=facts or "(nenhum)", transcript=transcript[:30000],
+                facts=facts or "(nenhum)", transcript=transcript, sfx_rule=sfx_rule(sfx),
+                format_today=format_today or FORMATS[0], recent_block=build_recent(recent),
                 script=json.dumps(payload, ensure_ascii=False),
                 summary_note=' e "summary"' if script.summary else "",
             ),
@@ -539,6 +590,7 @@ def _placar_ok(script: "Script", stats: dict) -> bool:
 def write_script(
     transcript: str, s: Settings, group_name: str = "", stats: dict | None = None, hour: int = 19,
     memory: list[str] | None = None, weekly: dict | None = None, names: list[str] | None = None,
+    sfx: list[str] | None = None, recent: list[str] | None = None, format_today: str = "",
 ) -> Script:
     full_transcript = transcript
     total = int((stats or {}).get("total") or 0)
@@ -557,6 +609,14 @@ def write_script(
                      '"restante dos acontecimentos" em no máximo 4 itens bem curtos. Sem enrolação.')
         depth_rule = ("Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) "
                       "a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas.")
+    if s.tone == "zoeira":  # comédia: menos assuntos, muito mais comentário em cima de cada um
+        n = "4 ou 5" if busy else "2 ou 3"
+        size_rule = (f"O episódio pode ter até 3 minutos, NUNCA mais que isso; use perto de {words} palavras quando houver "
+                     f"história para isso. Escolha as {n} histórias mais engraçadas do dia INTEIRO (não só do começo), cada "
+                     "uma com 4 a 6 falas curtas de pingue-pongue, e uma rodada relâmpago com 3 ou 4 itens.")
+        depth_rule = ("PROFUNDIDADE vale mais que quantidade: cada história precisa de contexto, uma fala real citada e "
+                      "vários comentários diferentes dos apresentadores. Nada de contar o fato e pular para o próximo. "
+                      "Placar curto: total e quem mais falou, sem recitar pódio.")
     if len(transcript) > s.map_threshold:
         transcript = (
             "(Dia muito movimentado: abaixo estão NOTAS por bloco de horário, não as mensagens "
@@ -569,9 +629,13 @@ def write_script(
         sign_off=s.sign_off, facts=build_facts(stats, s.top_title),
         weekly_block=build_weekly(weekly), memory_block=build_memory(memory),
         tone_block=TONES.get(s.tone, "Tom: animado e descontraído, equilibrado."),
+        sfx_rule=sfx_rule(sfx if s.tone == "zoeira" else None),
         summary_block=SUMMARY_BLOCK if s.text_summary else "",
         summary_schema=',"summary":"..."' if s.text_summary else "",
     )
+    # o retoque lê o dia INTEIRO: as notas de cada parte do dia + as mensagens originais (antes só via o começo)
+    joined = full_transcript if transcript is full_transcript else (
+        transcript + ("\n\nMENSAGENS ORIGINAIS:\n" + full_transcript if len(full_transcript) <= 240_000 else ""))
     last_err: Exception | None = None
     warn = ""
     for attempt in range(4):
@@ -582,8 +646,8 @@ def write_script(
                                       temperature=0.95 if s.tone == "zoeira" else None), s)
             if s.tone == "zoeira":
                 log.info("roteiro: escrito (%d falas); passando pelo retoque de humor", len(script))
-                funny, why = punch_up(script, full_transcript, s, build_facts(stats, s.top_title),
-                                      strip_emoji(group_name) or "grupo", names, words)
+                funny, why = punch_up(script, joined, s, build_facts(stats, s.top_title),
+                                      strip_emoji(group_name) or "grupo", names, words, sfx, recent, format_today)
                 if why:
                     warn = f"Retoque de humor não rodou ({why})."
                 else:
@@ -597,7 +661,7 @@ def write_script(
                 group=strip_emoji(group_name) or "grupo", names=names,
             )
             script = checked if _placar_ok(checked, stats) else script  # revisão não pode apagar o placar
-            done = polish(fix_names(script, names or [], full_transcript))
+            done = limit_sfx(polish(fix_names(script, names or [], full_transcript)), sfx if s.tone == "zoeira" else None)
             done.warn = warn
             done.punched = punched
             return done
