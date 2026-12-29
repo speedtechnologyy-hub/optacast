@@ -110,7 +110,7 @@ def get_settings() -> Settings:
         waha_api_key=_env("WAHA_API_KEY", ""),
         voice_speed=float(_env("VOICE_SPEED", "1.0")),
         max_words=int(_env("MAX_WORDS", "400")),
-        max_words_busy=int(_env("MAX_WORDS_BUSY", "500")),
+        max_words_busy=int(_env("MAX_WORDS_BUSY", "440")),
         busy_messages=int(_env("BUSY_MESSAGES", "150")),
         text_summary=False,  # por grupo, no painel
         map_threshold=int(_env("MAP_THRESHOLD", "30000")),

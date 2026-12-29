@@ -559,7 +559,8 @@ COMO FAZER RIR:
 - "[censurado]" na transcrição: não leia nem adivinhe a palavra. Conte a história sem aquela fala.
 - DATAS E HORAS faladas como gente fala: "primeiro de janeiro", "meia-noite", "cinco e quarenta da manhã". Nunca "zero um do zero um".
 - A despedida tem que ter a ver com algo que você contou no episódio, nunca uma frase solta.
-- COBRE O DIA INTEIRO: a transcrição vai do começo ao fim das vinte e quatro horas. Passe por tudo de divertido, zoeira e treta que rolou, do começo ao fim, sem deixar de fora nenhuma treta grande. Se o roteiro atual esqueceu uma boa, coloque. Assunto sem graça pode cair.
+- O QUE ENTRA (leia o dia inteiro, do começo ao fim, e escolha 5 ou 6 assuntos nesta ordem): 1º as tretas de verdade (quem brigou com quem, por quê e como acabou); 2º as zoeiras e pérolas mais engraçadas; 3º a informação que mexeu com o grupo (mudança de data, atualização, venda). Fique mais tempo nas melhores. O que não faz sentido para quem não estava lá, sem começo nem fim, fica de fora.
+- É UMA CONVERSA: quem ouve a história reage na hora, com fala curtinha ("Mentira!", "E ele pagou?", "Tá maluco!") ou uma provocação, e o outro responde. Nada de um falar um bloco enorme e passar a vez.
 - Cada coisa contada ganha um comentário debochado na mesma fala ou na resposta do outro. Não invente motivo para o que não tem motivo na transcrição (por que alguém falou muito, por exemplo).{recent_block}
 - Rodada relâmpago do restante: uma frase de fato + meia linha de zoeira por item.
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
@@ -656,7 +657,7 @@ def count_words(script) -> int:
 
 def fit_length(script: "Script", s: Settings, words: int) -> "Script":
     """O episódio nunca passa do tamanho: pede para a IA encurtar e, se ela não obedecer, corta aqui o fim do miolo."""
-    limit = int(words * 1.08)
+    limit = max(words, min(int(words * 1.18), 520))  # alvo ~2min30; 520 palavras na voz natural dão perto de 2min55
     if count_words(script) <= limit:
         return script
     before = count_words(script)
@@ -702,6 +703,11 @@ def write_script(
                      '"restante dos acontecimentos" em no máximo 4 itens bem curtos. Sem enrolação.')
         depth_rule = ("Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) "
                       "a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas.")
+    if s.tone == "zoeira" and busy:
+        size_rule = (f"Alvo de 2 minutos e meio (perto de {words} palavras), NUNCA mais de 3 minutos: 5 ou 6 assuntos, com mais "
+                     "tempo para as melhores tretas e zoeiras, e no fim no máximo 3 itens rápidos.")
+        depth_rule = ("Priorize treta de verdade, zoeira boa e informação que mexeu com o grupo. Conte com começo, meio e fim, "
+                      "e com os dois apresentadores comentando e se provocando. Corte o que não faz sentido fora de contexto.")
     if len(transcript) > s.map_threshold:
         transcript = (
             "(Dia muito movimentado: abaixo estão NOTAS por bloco de horário, não as mensagens "

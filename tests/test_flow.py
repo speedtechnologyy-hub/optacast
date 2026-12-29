@@ -1516,11 +1516,11 @@ def test_episodio_nunca_passa_de_tres_minutos(monkeypatch):
     from app import script_writer as sw
     long = lambda: sw.Script([sw.Turn("Caio" if i % 2 else "Bia", "", f"fala{i} " + "palavra " * 39) for i in range(17)])  # 680
     monkeypatch.setattr(sw, "_generate", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("sem cota")))
-    out = sw.fit_length(long(), main.S, 500)
-    assert sw.count_words(out) <= 540 and out[0].text.startswith("fala0") and out[-1].text.startswith("fala16")
+    out = sw.fit_length(long(), main.S, 440)
+    assert sw.count_words(out) <= 520 and out[0].text.startswith("fala0") and out[-1].text.startswith("fala16")
     ok = _j.dumps({"turns": [{"speaker": "Caio", "text": "curta " * 45} for _ in range(10)]})
     calls = []
     monkeypatch.setattr(sw, "_generate", lambda *a, **k: calls.append(1) or ok)
-    assert sw.count_words(sw.fit_length(long(), main.S, 500)) == 450 and calls == [1]
+    assert sw.count_words(sw.fit_length(long(), main.S, 440)) == 450 and calls == [1]
     small = sw.Script([sw.Turn("Caio", "", "oi")] * 8)
     assert sw.fit_length(small, main.S, 500) is small and calls == [1]  # no tamanho certo não gasta cota
