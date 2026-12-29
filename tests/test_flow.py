@@ -1461,3 +1461,13 @@ def test_avisa_quando_a_ia_reserva_escreveu(monkeypatch):
     monkeypatch.setattr(sw, "_generate", gen)
     out = sw.write_script("[10:00] Ana: oi", dataclasses.replace(main.S, tone="zoeira"), "G", {"total": 5, "ranking": [("Ana", 5)]})
     assert out.model == "reserva-lite" and "reserva" in explain(out.warn)
+
+
+def test_ritmo_da_fala_por_grupo():
+    from urllib.parse import quote
+    u = "/api/groups/" + quote(JID, safe="")
+    base = main.S.voice_speed
+    speed = lambda: pipeline.effective_settings(main.S, main.db.get_group(JID)).voice_speed
+    assert client.put(u, json={"pace": "rapido"}).json()["pace"] == "rapido" and speed() == 1.15
+    assert client.put(u, json={"pace": ""}).json()["pace"] == "" and speed() == base
+    assert client.put(u, json={"pace": "voando"}).status_code == 400

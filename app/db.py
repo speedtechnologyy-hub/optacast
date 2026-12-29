@@ -11,7 +11,7 @@ from .textutil import phone_digits, phone_variants
 GROUP_COLUMNS = (
     "enabled", "post_hour", "post_minute", "podcast_name", "host_a_name",
     "host_a_voice", "host_b_name", "host_b_voice", "intro_text",
-    "skip_days", "skip_date", "tone", "text_summary", "review", "sfx_mode", "account", "spoken_name", "pronunciations",
+    "skip_days", "skip_date", "tone", "text_summary", "review", "sfx_mode", "pace", "account", "spoken_name", "pronunciations",
 )
 
 
@@ -85,6 +85,10 @@ class DB:
                             "group_jid TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY(id, src))")
             try:  # quem mandou (identificador), para o nome escolhido no painel valer sempre; só acrescenta coluna
                 self._c.execute("ALTER TABLE messages ADD COLUMN pid TEXT NOT NULL DEFAULT ''")
+            except sqlite3.OperationalError:
+                pass
+            try:  # ritmo da fala: "" = natural, "medio", "rapido"
+                self._c.execute("ALTER TABLE groups ADD COLUMN pace TEXT NOT NULL DEFAULT ''")
             except sqlite3.OperationalError:
                 pass
             try:  # sons de efeito: "" = de vez em quando, "nunca" = sem som

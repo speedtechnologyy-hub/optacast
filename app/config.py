@@ -108,7 +108,7 @@ def get_settings() -> Settings:
         waha_url=_env("WAHA_URL", "http://waha:3000"),
         waha_hook=_env("WAHA_HOOK", "http://podcast:8000").rstrip("/"),
         waha_api_key=_env("WAHA_API_KEY", ""),
-        voice_speed=float(_env("VOICE_SPEED", "1.15")),
+        voice_speed=float(_env("VOICE_SPEED", "1.0")),
         max_words=int(_env("MAX_WORDS", "400")),
         max_words_busy=int(_env("MAX_WORDS_BUSY", "500")),
         busy_messages=int(_env("BUSY_MESSAGES", "150")),

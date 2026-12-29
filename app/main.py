@@ -626,7 +626,7 @@ def _view(jid: str, name: str, size, g: dict | None, account: str = "") -> dict:
         "running": pipeline.is_running(jid), "feed_token": g.get("feed_token", ""),
         "skip_days": [int(x) for x in str(g.get("skip_days") or "").split(",") if x.strip().isdigit()],
         "paused_today": bool(g) and skipped_today({"skip_date": g.get("skip_date", "")}, datetime.now(ZoneInfo(S.tz))),
-        "tone": g.get("tone", ""), "text_summary": bool(g.get("text_summary")), "sfx_on": g.get("sfx_mode") != "nunca", "review": bool(g.get("review")),
+        "tone": g.get("tone", ""), "text_summary": bool(g.get("text_summary")), "pace": g.get("pace") or "", "sfx_on": g.get("sfx_mode") != "nunca", "review": bool(g.get("review")),
         "spoken_name": g.get("spoken_name", ""), "pronunciations": g.get("pronunciations", ""),
     }
 
@@ -706,6 +706,10 @@ def _clean(body: dict) -> dict:
         if not isinstance(days, list) or any(not isinstance(d, int) or not 0 <= d <= 6 for d in days):
             raise HTTPException(400, "Dias inválidos")
         out["skip_days"] = ",".join(str(d) for d in sorted(set(days)))
+    if "pace" in body:
+        if body["pace"] not in ("", *pipeline.PACES):
+            raise HTTPException(400, "Ritmo inválido")
+        out["pace"] = body["pace"]
     if "tone" in body:
         tone = str(body["tone"]).strip()
         if tone and tone not in TONES:

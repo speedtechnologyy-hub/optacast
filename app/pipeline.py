@@ -48,6 +48,9 @@ def podcast_title(g: dict) -> str:
     return f"Podcast {base}" if base else "Podcast do Grupo"
 
 
+PACES = {"medio": 1.07, "rapido": 1.15}  # sem escolha = velocidade natural da voz
+
+
 def effective_settings(s: Settings, g: dict) -> Settings:
     """Configurações DESTE grupo. Nome do podcast, abertura e pronúncias nunca são herdados do .env nem de
     outro grupo: cada grupo é um podcast independente."""
@@ -58,6 +61,8 @@ def effective_settings(s: Settings, g: dict) -> Settings:
     ):
         if g.get(key):
             over[field] = g[key]
+    if g.get("pace") in PACES:
+        over["voice_speed"] = PACES[g["pace"]]
     over["tone"] = g.get("tone") or s.tone
     over["pronunciations"] = g.get("pronunciations") or ""
     over["text_summary"] = bool(g.get("text_summary"))
