@@ -522,14 +522,10 @@ COMO FAZER RIR:
 - Técnicas: exagero absurdo e específico; falsa seriedade (narrar o perrengue como jornal policial, novela ou partida de futebol); dar apelido ao personagem do dia; um apresentador faz de conta que é o advogado, o médico ou o juiz do caso; resposta rápida que piora a piada do outro; uma brincadeira recorrente que volta 2 ou 3 vezes e fecha o episódio (callback).
 - Escreva TODOS os números por extenso (ex.: "trezentas e noventa e oito mensagens", "sessenta"), nunca em algarismos, porque a voz lê o texto. Nunca use "Passando para o restante", "Fechamos por aqui" ou outras frases de locutor.
 - PLACAR em no máximo 2 falas curtas: o total de mensagens (por extenso) e quem mais falou, já com zoeira. PRÊMIO e placar não ganham motivo inventado: só diga por que alguém falou muito se isso estiver na transcrição. PROIBIDO recitar pódio, segundo e terceiro lugar ou lista de prêmios. No máximo UM prêmio no episódio, e só se render piada. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
-- Se houver uma frase real muito boa, um apresentador lê de forma teatral e o outro reage. Sem frase boa, não precisa.
-- ABERTURA: a primeira fala já é zoeira com algo que aconteceu hoje. Proibido "Sejam bem-vindos", "No placar de hoje", "Para fechar" e qualquer frase que serviria em outro dia.
+- A "Frase do dia" vira um momento: um apresentador lê a frase real de forma teatral e o outro reage.
 - PROFUNDIDADE: escolha as histórias MAIS ENGRAÇADAS da transcrição (releia ela toda, do começo ao fim do dia; pode trocar uma história fraca do roteiro por uma melhor que ficou de fora). Cada história tem de 4 a 6 falas curtas: o que aconteceu, uma fala real citada, e pelo menos 3 comentários ou piadas DIFERENTES dos apresentadores, um em cima do outro. Contar o fato e pular para o próximo está proibido.
-- QUEM CONTA E QUEM COMENTA: pelo menos METADE das falas do episódio é comentário dos apresentadores (opinião, deboche, pergunta, teoria absurda, discussão entre os dois), sem nenhum fato novo. Nunca coloque três falas seguidas só contando o que aconteceu ou lendo frase dos outros.
-  RUIM (só relato): "O Beto queimou o arroz." / "Aí a Lia pediu pizza." / "E o Beto disse que a panela era ruim!"
-  BOM (relato + comentário): "O Beto queimou o arroz e botou a culpa na panela." / "Na panela? A panela só estava no lugar errado, com o cozinheiro errado!" / "Eu defendo o Beto: arroz preto existe, é gourmet." / "Gourmet é quando é de propósito!"
-- No máximo UMA fala citada por história. Não anuncie os quadros ("Rodada relâmpago!", "Momento solene", "Frase do dia"): só emende, como numa conversa.
-- Restinho do dia: só 3 itens, uma frase de fato + zoeira. Se faltar espaço, corte itens daqui, nunca os comentários das histórias.
+- Rodada relâmpago: só 3 ou 4 itens, uma frase de fato + zoeira. Se faltar espaço, corte itens daqui, nunca os comentários das histórias.
+- ABERTURA com energia, já zoando a galera. Nunca "Sejam muito bem-vindos" nem "No placar de hoje".
 - FORMATO DE HOJE: conte UMA das histórias assim: {format_today}. As outras em conversa normal.
 - VARIEDADE: não use a mesma estrutura de piada duas vezes no episódio (ex.: "Fulano é o X do Y", "parecia um Z"). Reações também não se repetem.{recent_block}
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
@@ -539,7 +535,7 @@ COMO FAZER RIR:
 LIMITES (não negociáveis):
 - FATOS: só reconte o que está na TRANSCRIÇÃO. Os apresentadores podem exagerar na OPINIÃO e na COMPARAÇÃO, mas nunca afirmar que alguém disse ou fez algo que não aparece. Não ofenda ninguém de verdade (nada de preconceito, nem piada com orientação sexual, raça, religião ou doença, nem ataque a defeito pessoal); zoe a situação e o perrengue, com carinho.
 - LIBERADO, sem amenizar: palavrão, xingamento entre eles, piada de duplo sentido, zoeira pesada com nome e o que a própria pessoa contou no grupo sobre a vida dela, inclusive sexual. Só NÃO use orientação sexual, raça, religião ou doença como xingamento contra uma pessoa, nem termo pejorativo para gay (nem falando de coisa ou do jogo), nem lendo a fala de outro: conte a história e faça graça com a censura, sem dizer nem insinuar o que era (ex.: "aí ele mandou uma que nem o advogado do podcast deixou eu ler"), no máximo uma vez por episódio e com palavras diferentes a cada dia.
-- Mantenha a mesma estrutura: saudação com o nome do grupo e boas-vindas ao podcast, total de mensagens e quem mais falou (números certos), histórias, restinho do dia, fechamento com a despedida de sempre.
+- Mantenha a mesma estrutura: saudação com o nome do grupo e boas-vindas ao podcast, total de mensagens e quem mais falou (números certos), histórias, rodada relâmpago, fechamento com a despedida de sempre.
 - Nomes exatamente como na lista de PESSOAS. Escreva para ser FALADO (números por extenso, sem emoji nem link).
 - Tamanho: no máximo {words} palavras. Mesmos campos: speaker, style, transition, sfx, text, e "memory"{summary_note}.
 
