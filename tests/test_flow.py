@@ -1371,3 +1371,17 @@ def test_resumao_da_semana_segue_a_regra_dos_nomes():
         main.db.add_message(f"sem{i}", g, ["+55 93 8420-9191", "Bruno - Loja X", "Eu"][i % 3], "oi", end - 3600 - i * 12000)
     w = main.pipeline._weekly(replace(main.S, weekly_day=now.weekday()), main.db, g, now, end, "Dono Silva")
     assert {x[0] for x in w["ranking"]} == {"número final 9191", "Bruno", "Dono"}
+
+
+def test_gerar_para_ouvir_na_hora_nao_perde_o_automatico(monkeypatch):
+    import asyncio
+    ran, busy = [], [True]
+    monkeypatch.setattr(main, "is_due", lambda g, n: g["jid"] == JID and g["last_auto_date"] != n.strftime("%Y-%m-%d"))
+    monkeypatch.setattr(main, "_auto_job", lambda j: ran.append(j))
+    monkeypatch.setattr(main.pipeline, "is_running", lambda j: busy[0])
+    main.db.save_group(JID, "Galera", enabled=1)
+    main.db.set_last_auto(JID, "")
+    asyncio.run(main._tick()); assert ran == []
+    busy[0] = False
+    asyncio.run(main._tick()); time.sleep(0.2); assert ran == [JID]
+    asyncio.run(main._tick()); time.sleep(0.2); assert ran == [JID]

@@ -164,7 +164,8 @@ def _auto_job(jid: str) -> None:
 async def _tick() -> None:
     now = datetime.now(ZoneInfo(S.tz))
     for g in db.list_groups():
-        if is_due(g, now):
+        # se você está gerando um para ouvir bem nessa hora, espera terminar (sem perder o automático)
+        if is_due(g, now) and not pipeline.is_running(g["jid"]):
             db.set_last_auto(g["jid"], now.strftime("%Y-%m-%d"))
             threading.Thread(target=_auto_job, args=(g["jid"],), daemon=True).start()
 
