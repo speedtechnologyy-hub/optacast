@@ -1,4 +1,5 @@
 import pytest
+import json
 import math
 import os
 import struct
@@ -390,7 +391,7 @@ def test_tone_and_text_summary_reach_prompt_and_group(monkeypatch):
     captured = {}
     def fake_generate(s, prompt, json_mode=False, temperature=None, timeout_s=100, **_kw):
         captured.setdefault("prompt", prompt)  # o 1º pedido é o do roteiro; o 2º é a revisão de fatos
-        return ('{"turns":[{"speaker":"Caio","style":"x","text":"Fala"},{"speaker":"Bia","style":"y","text":"Oi"}],'
+        return ('{"turns":[{"speaker":"Caio","style":"x","text":"Fala"},' + ','.join(['{"speaker":"Bia","style":"y","text":"Oi"}'] * 7) + '],'
                 '"memory":"m","summary":"• Churrasco sábado\\n• Café vs chá"}')
     monkeypatch.setattr(script_writer, "_generate", fake_generate)
     monkeypatch.setattr(voice, "_gemini_chunk", lambda s, t: (tone(main.S.data_dir / "t.wav"), (main.S.data_dir / "t.wav").read_bytes())[1])
@@ -1655,3 +1656,41 @@ def test_um_assunto_de_cada_vez():
     from app import script_writer as sw
     assert "UM ASSUNTO DE CADA VEZ" in sw.PUNCHUP_PROMPT and "Emende uma história" not in sw.PUNCHUP_PROMPT
     assert "ASSUNTO MISTURADO" in sw.VERIFY_PROMPT and "running gag" not in sw.TONES["zoeira"]
+
+
+def test_revisao_vale_com_placar_no_feminino_e_total_e_corrigido():
+    from app import script_writer as sw
+    st = {"total": 2517, "ranking": [("Criartes", 448)]}
+    mk = lambda x: sw.Script([sw.Turn("Caio", "", x)])
+    assert sw._placar_ok(mk("Foram duas mil quinhentas e dezessete mensagens! O Criartes"), st)
+    bad = sw.fix_total(mk("Total de vinte e cinco mil e dezessete mensagens, meu amigo! O Criartes com quatrocentas e quarenta e oito mensagens"), st)
+    assert bad[0].text.startswith("Total de duas mil quinhentas e dezessete mensagens, meu amigo!") and "quatrocentas e quarenta e oito mensagens" in bad[0].text
+    same = "O Criartes com quatrocentas e quarenta e oito mensagens"
+    assert sw.fix_total(mk(same), st)[0].text == same
+    good = "Foram dois mil quinhentos e dezessete recados e dez mensagens"
+    assert sw.fix_total(mk(good), st)[0].text == good
+    assert sw.fix_total(mk("Foram 2.517 mensagens"), st)[0].text == "Foram 2.517 mensagens"
+
+
+def test_sem_humor_nao_vira_audio(monkeypatch):
+    import dataclasses, pytest
+    from app import script_writer as sw, human
+    monkeypatch.setattr(sw.time, "sleep", lambda *_: None)
+    calls = []
+    def gen(s, p, **k):
+        if "roteirista de HUMOR" in p:
+            calls.append(1)
+            raise RuntimeError("429 quota")
+        return json.dumps({"turns": [{"speaker": "Caio", "text": f"fala {i}"} for i in range(8)]})
+    monkeypatch.setattr(sw, "_generate", gen)
+    s = dataclasses.replace(main.S, tone="zoeira")
+    with pytest.raises(sw.SemHumor) as e:
+        sw.write_script("Ana: oi", s, "g", strict=True)
+    assert len(calls) == 2 and "Parei antes de gravar" in human.explain(str(e.value))
+    assert not sw.write_script("Ana: oi", s, "g").punched  # automático não deixa o grupo sem episódio
+
+
+@pytest.fixture(autouse=True)
+def _sem_espera(monkeypatch):
+    from app import script_writer as sw
+    monkeypatch.setattr(sw, "_WAITS", (0, 0))

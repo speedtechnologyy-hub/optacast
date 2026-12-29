@@ -706,6 +706,35 @@ def punch_up(script: "Script", transcript: str, s: Settings, facts: str, group: 
 
 
 
+_WAITS = (65, 120)  # segundos antes de tentar o humor de novo
+
+
+class SemHumor(RuntimeError):
+    """O retoque de humor não rodou: melhor parar antes de gastar voz com o rascunho."""
+
+
+_NUM = (r"(?:\d[\d.]*|(?:(?:e|mil|cem|cento|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|catorze|"
+        r"quatorze|quinze|dezesseis|dezessete|dezoito|dezenove|\w+(?:inte|inta|enta)|\w+(?:entos|entas))\s+)*"
+        r"(?:mil|cem|um|uma|dois|duas|três|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|catorze|quatorze|quinze|"
+        r"dezesseis|dezessete|dezoito|dezenove|\w+(?:inte|inta|enta)|\w+(?:entos|entas)))")
+
+
+def fix_total(script: "Script", stats: dict) -> "Script":
+    """Total de mensagens errado na abertura ("vinte e cinco mil" no lugar de 2.517): o código põe o número certo."""
+    total = (stats or {}).get("total") or 0
+    if not total or total > 9999:
+        return script
+    right, known = _fem(extenso(total)), {_fem(extenso(n)) for _w, n in stats.get("ranking", []) if n < 10000}
+    if any(re.search(rf"(?i)\b(?:{right}|{extenso(total)}|{total}|{total:,})\b".replace(",", "[.,]"), t.text) for t in script):
+        return script
+    for t in script[:4]:
+        for m in re.finditer(rf"(?i)\b({_NUM})\s+mensagens", t.text):
+            if _fem(_words(m[1]).lower()) not in known:
+                t.text = t.text[:m.start(1)] + right + t.text[m.end(1):]
+                return script
+    return script
+
+
 def _placar_ok(script: "Script", stats: dict) -> bool:
     """O placar (total de mensagens e o líder do ranking) precisa continuar no roteiro."""
     if not stats or not stats.get("total"):
@@ -713,7 +742,7 @@ def _placar_ok(script: "Script", stats: dict) -> bool:
     text = " ".join(t.text for t in script)
     top = stats["ranking"][0][0].split()[0].lower() if stats.get("ranking") else ""
     low = text.lower()
-    if str(stats["total"]) not in text and (stats["total"] > 9999 or extenso(stats["total"]) not in low):
+    if str(stats["total"]) not in text and (stats["total"] > 9999 or not any(w in low for w in (extenso(stats["total"]), _fem(extenso(stats["total"]))))):
         log.warning("a revisão apagou o placar; mantendo o roteiro sem revisão")
         return False
     return not top or top in text.lower()
@@ -763,8 +792,9 @@ def write_script(
     transcript: str, s: Settings, group_name: str = "", stats: dict | None = None, hour: int = 19,
     memory: list[str] | None = None, weekly: dict | None = None, names: list[str] | None = None,
     sfx: "dict[str, str] | None" = None, recent: list[str] | None = None, format_today: str = "",
-    liked: list[str] | None = None,
+    liked: list[str] | None = None, strict: bool = False,
 ) -> Script:
+    """`strict`: sem o retoque de humor, para com erro em vez de devolver o rascunho (geração manual)."""
     full_transcript = transcript
     total = int((stats or {}).get("total") or 0)
     busy = total >= s.busy_messages  # dia movimentado: episódio maior, cobrindo mais assuntos
@@ -815,7 +845,16 @@ def write_script(
                 _used.model = ""
                 funny, why = punch_up(script, joined, s, build_facts(stats, s.top_title),
                                       strip_emoji(group_name) or "grupo", names, words, sfx, recent, format_today, liked)
+                for wait in (_WAITS[:1] if strict else _WAITS):  # o limite grátis por minuto passa sozinho
+                    if not why:
+                        break
+                    log.warning("humor não rodou (%s); tentando de novo em %d s", why, wait)
+                    time.sleep(wait)
+                    funny, why = punch_up(script, joined, s, build_facts(stats, s.top_title),
+                                          strip_emoji(group_name) or "grupo", names, words, sfx, recent, format_today, liked)
                 writer = getattr(_used, "model", "")
+                if why and strict and not why.startswith("o retoque devolveu"):  # dia fraco, com poucas falas, passa
+                    raise SemHumor(f"humor falhou, parei antes de gravar: {why}")
                 if why:
                     warn = f"Retoque de humor não rodou ({why})."
                 else:
@@ -832,6 +871,7 @@ def write_script(
                 script, full_transcript, s, facts=build_facts(stats, s.top_title),
                 group=strip_emoji(group_name) or "grupo", names=names, copied=copied,
             )
+            script, checked = fix_total(script, stats), fix_total(checked, stats)
             script = checked if _placar_ok(checked, stats) else script  # revisão não pode apagar o placar
             script = fit_length(script, s, words)
             done = limit_sfx(polish(fix_names(script, names or [], full_transcript)), sfx if s.tone == "zoeira" else None)
@@ -841,6 +881,8 @@ def write_script(
             done.warn = warn
             done.punched = punched
             return done
+        except SemHumor:
+            raise
         except Exception as e:  # noqa: BLE001
             last_err = e
             log.warning("roteiro: tentativa %d falhou: %s", attempt + 1, e)

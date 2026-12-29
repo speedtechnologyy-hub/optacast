@@ -249,6 +249,7 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0) -> dict:
             sorted({who for who, _t, _ts in rows}),
             sfx=sfx_today(past, g, s.data_dir), recent=[_brief(p) for p in past[:2]],
             liked=[_brief(p) for p in _past_scripts(db, jid, 2, "liked")],
+            strict=trigger != "auto",
             format_today=script_writer.FORMATS[(now.toordinal() + sum(map(ord, jid))) % len(script_writer.FORMATS)],
         )
         safe = re.sub(r"[^0-9A-Za-z]+", "_", jid)

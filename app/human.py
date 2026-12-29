@@ -2,6 +2,7 @@
 
 _RULES = [
     (("placar",), ""),  # observação interna do roteiro, não é problema para o dono
+    (("humor falhou",), "A IA não conseguiu escrever as piadas (cota grátis cheia ou Gemini lotado). Parei antes de gravar, para não gastar voz com episódio sem graça. Tente mais tarde."),
     (("ia reserva escreveu",), "A cota da IA principal acabou ou ela estava lotada. A IA reserva escreveu este, e costuma sair menos engraçado."),
     (("retoque de humor não rodou",), "O retoque de humor não rodou neste episódio. Se ficou sem graça, crie de novo."),
     (("limit: 10 requests per day", "exceeded for model", "usei a reserva"),
