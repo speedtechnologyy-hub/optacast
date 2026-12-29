@@ -1471,3 +1471,10 @@ def test_ritmo_da_fala_por_grupo():
     assert client.put(u, json={"pace": "rapido"}).json()["pace"] == "rapido" and speed() == 1.15
     assert client.put(u, json={"pace": ""}).json()["pace"] == "" and speed() == base
     assert client.put(u, json={"pace": "voando"}).status_code == 400
+
+
+def test_respiro_ao_trocar_de_assunto():
+    from app.script_writer import polish, Script, Turn
+    out = polish(Script([Turn("Caio", "", "Salve!", True), Turn("Bia", "", "Mentira."), Turn("Caio", "", "Outra história", True),
+                         Turn("Bia", "", "<laugh> Que isso", True)]))
+    assert [t.text for t in out] == ["Salve!", "Mentira.", "<short pause> Outra história", "<laugh> Que isso"]

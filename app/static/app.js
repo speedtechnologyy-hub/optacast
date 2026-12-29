@@ -164,9 +164,9 @@ function epActions(after){
   $$("[data-script]").forEach(b=>b.onclick=()=>act(b,"",()=>script(+b.dataset.script)))}
 const FX={rimshot:"Som: ba-dum-tss",trombone:"Som: trombone triste",socorro:"Som: por favor me ajuda"};
 async function script(id){const d=await api(`/api/episodes/${id}/script`),names=[...new Set(d.turns.map(t=>t.speaker))];
-  openDlg("Roteiro",`${d.warn?`<div class="note">${esc(d.warn)}</div>`:""}${d.turns.map(t=>`<div class="say ${names.indexOf(t.speaker)%2?"b":""}"><b>${esc(t.speaker)}</b><p>${esc(t.text.replace(/<laugh>/gi,"(risos)"))}${t.sfx?`<span class="fx">${FX[t.sfx]||""}</span>`:""}</p></div>`).join("")}
+  openDlg("Roteiro",`${d.warn?`<div class="note">${esc(d.warn)}</div>`:""}${d.turns.map(t=>`<div class="say ${names.indexOf(t.speaker)%2?"b":""}"><b>${esc(t.speaker)}</b><p>${esc(t.text.replace(/<laugh>/gi,"(risos)").replace(/<[^>]+>\s*/g,""))}${t.sfx?`<span class="fx">${FX[t.sfx]||""}</span>`:""}</p></div>`).join("")}
     <div class="btns"><button class="btn soft" id="ct">Copiar texto</button></div>`);
-  $("#ct").onclick=()=>copy(d.turns.map(t=>`${t.speaker}: ${t.text}${t.sfx?` [${FX[t.sfx]}]`:""}`).join("\n")).then(()=>{$("#toasts").lastChild.textContent="Roteiro copiado"})}
+  $("#ct").onclick=()=>copy(d.turns.map(t=>`${t.speaker}: ${t.text.replace(/<(short pause|sigh)>\s*/gi,"")}${t.sfx?` [${FX[t.sfx]}]`:""}`).join("\n")).then(()=>{$("#toasts").lastChild.textContent="Roteiro copiado"})}
 
 /* ---------- grupos ---------- */
 const DAYS=["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"];

@@ -376,6 +376,8 @@ def polish(script: "Script") -> "Script":
         txt = _words(_LOCUTOR.sub("", t.text)).strip()
         if len(re.sub(r"\W", "", txt)) < 2:  # a fala era só a frase de locutor
             continue
+        if t.transition and out and not txt.startswith("<"):
+            txt = "<short pause> " + txt  # respiro ao trocar de assunto
         out.append(replace(t, text=txt))
     return out if len(out) >= 3 else script
 
@@ -526,6 +528,9 @@ COMO FAZER RIR:
 - PROFUNDIDADE: escolha as histórias MAIS ENGRAÇADAS da transcrição (releia ela toda, do começo ao fim do dia; pode trocar uma história fraca do roteiro por uma melhor que ficou de fora). Cada história tem de 4 a 6 falas curtas: o que aconteceu, uma fala real citada, e pelo menos 3 comentários ou piadas DIFERENTES dos apresentadores, um em cima do outro. Contar o fato e pular para o próximo está proibido.
 - Rodada relâmpago: só 3 ou 4 itens, uma frase de fato + zoeira. Se faltar espaço, corte itens daqui, nunca os comentários das histórias.
 - ABERTURA com energia, já zoando a galera. Nunca "Sejam muito bem-vindos" nem "No placar de hoje".
+- CONVERSA, NÃO LEITURA: os dois estão na mesma mesa e um ESCUTA o outro. Varie o tamanho das falas: depois de uma fala que conta algo, venha com uma bem curta do outro (de 1 a 6 palavras: susto, pergunta, corte, risada), e só depois siga a história. Um faz pergunta e o outro responde de verdade; um interrompe, duvida, completa a frase do outro. Nunca três falas longas seguidas, e nenhuma fala com mais de 30 palavras.
+  Exemplo de ritmo (assunto inventado): "O Beto comprou um drone pra entregar marmita." / "Mentira." / "Juro! Primeiro voo, caiu na piscina do vizinho." / "Com a marmita?" / "Com a marmita. O vizinho avaliou com cinco estrelas!" / "Pelo menos chegou, né? <laugh>"
+- RESPIRO: use <short pause> antes do remate das duas melhores piadas, para dar tempo de rir. Menos assunto com calma é melhor que muito assunto correndo.
 - FORMATO DE HOJE: conte UMA das histórias assim: {format_today}. As outras em conversa normal.
 - VARIEDADE: não use a mesma estrutura de piada duas vezes no episódio (ex.: "Fulano é o X do Y", "parecia um Z"). Reações também não se repetem.{recent_block}
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
@@ -628,7 +633,7 @@ def write_script(
         depth_rule = ("Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) "
                       "a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas.")
     if s.tone == "zoeira":  # comédia: menos assuntos, muito mais comentário em cima de cada um
-        n = "4 ou 5" if busy else "2 ou 3"
+        n = "4" if busy else "2 ou 3"
         size_rule = (f"O episódio pode ter até 3 minutos, NUNCA mais que isso; use perto de {words} palavras quando houver "
                      f"história para isso. Escolha as {n} histórias mais engraçadas do dia INTEIRO (não só do começo), cada "
                      "uma com 4 a 6 falas curtas de pingue-pongue, e uma rodada relâmpago com 3 ou 4 itens.")
