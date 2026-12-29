@@ -741,7 +741,7 @@ def fit_length(script: "Script", s: Settings, words: int) -> "Script":
             payload["summary"] = script.summary
         short = _parse(_generate(s, SHORTEN_PROMPT.format(
             now=before, words=words, script=json.dumps(payload, ensure_ascii=False),
-            summary_note=' e "summary"' if script.summary else ""), json_mode=True, temperature=0.3), s)
+            summary_note=' e "summary"' if script.summary else ""), json_mode=True, temperature=0.3, light=True), s)
         if len(short) >= 6 and words * 0.5 <= count_words(short) < before:
             short.memory, short.summary = short.memory or script.memory, short.summary or script.summary
             script = short
@@ -802,7 +802,8 @@ def write_script(
             warn, punched, writer = "", False, ""
             log.info("roteiro: pedindo ao Gemini (tentativa %d)", attempt + 1)
             script = _parse(_generate(s, prompt, json_mode=True,
-                                      temperature=0.95 if s.tone == "zoeira" else None), s)
+                                      temperature=0.95 if s.tone == "zoeira" else None,
+                                      light=s.tone == "zoeira"), s)  # é só rascunho: a cota da principal fica para o humor
             if s.tone == "zoeira":
                 log.info("roteiro: escrito (%d falas); passando pelo retoque de humor", len(script))
                 _used.model = ""

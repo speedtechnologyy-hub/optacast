@@ -1132,7 +1132,7 @@ def test_zoeira_passa_pelo_retoque_de_humor(monkeypatch):
         return _j.dumps({"turns": [{"speaker": "Caio", "style": "a", "transition": False, "sfx": "", "text": txt + str(i)}
                                     for i in range(8)], "memory": "m"})
     prompts = []
-    def fake_gen(s, prompt, json_mode=False, temperature=None, timeout_s=100):
+    def fake_gen(s, prompt, json_mode=False, temperature=None, timeout_s=100, **_kw):
         prompts.append(prompt)
         return turns("Total de 5 mensagens Ana. " if len(prompts) == 1 else "versão engraçada Total de 5 mensagens Ana. ")
     monkeypatch.setattr(sw, "_generate", fake_gen)
