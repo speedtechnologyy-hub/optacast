@@ -556,6 +556,9 @@ COMO FAZER RIR:
 - Escreva TODOS os números por extenso (ex.: "trezentas e noventa e oito mensagens", "sessenta"), nunca em algarismos, porque a voz lê o texto. Nunca use "Passando para o restante", "Fechamos por aqui" ou outras frases de locutor.
 - Faça do placar uma zoeira curta, mas MANTENHA o total de mensagens (por extenso) e o nome de quem mais falou, sem recitar lista toda. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
 - A "Frase do dia" vira um momento: um apresentador lê a frase real de forma teatral e o outro reage.
+- "[censurado]" na transcrição: não leia nem adivinhe a palavra. Conte a história sem aquela fala.
+- DATAS E HORAS faladas como gente fala: "primeiro de janeiro", "meia-noite", "cinco e quarenta da manhã". Nunca "zero um do zero um".
+- A despedida tem que ter a ver com algo que você contou no episódio, nunca uma frase solta.
 - COBRE O DIA INTEIRO: a transcrição vai do começo ao fim das vinte e quatro horas. Passe por tudo de divertido, zoeira e treta que rolou, do começo ao fim, sem deixar de fora nenhuma treta grande. Se o roteiro atual esqueceu uma boa, coloque. Assunto sem graça pode cair.
 - Cada coisa contada ganha um comentário debochado na mesma fala ou na resposta do outro. Não invente motivo para o que não tem motivo na transcrição (por que alguém falou muito, por exemplo).{recent_block}
 - Rodada relâmpago do restante: uma frase de fato + meia linha de zoeira por item.

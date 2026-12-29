@@ -1501,3 +1501,11 @@ def test_episodio_modelo_guia_so_o_mesmo_grupo(monkeypatch):
     assert mine == ["Caio: piada do um"] and "MODELO DE ESTILO" in sw.build_liked(mine) and sw.build_liked([]) == ""
     client.post(f"/api/episodes/{a}/like?on=false")
     assert pipeline._past_scripts(main.db, "mod1@g.us", 2, "liked") == []
+
+
+def test_data_falada_e_termo_censurado():
+    from app.textutil import for_script as f
+    assert f("pista dia 01/01 as 00:00, era 28/12/2026") == "pista dia primeiro de janeiro as meia-noite, era 28 de dezembro"
+    assert f("ganhei 3/10 e 50/60, 10:00") == "ganhei 3/10 e 50/60, 10:00"
+    assert f("que baitolagem kkk") == "que [censurado] kkk" and f("o bicho pegou, viagem boa") == "o bicho pegou, viagem boa"
+    assert "[censurado]" in pipeline.format_transcript([("Ana", "seu viado", 1)], main.S.tz)

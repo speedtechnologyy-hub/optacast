@@ -14,7 +14,7 @@ from . import audio, script_writer, sync, voice
 from .config import DEFAULT_INTRO, Settings
 from .db import DB
 from .script_writer import expand_units
-from .textutil import clean_sender, strip_emoji, phone_digits, spoken_names
+from .textutil import clean_sender, strip_emoji, for_script, phone_digits, spoken_names
 from .evolution import Evolution
 
 log = logging.getLogger("pipeline")
@@ -135,7 +135,7 @@ def clean_rows(rows, db=None, evo=None, jid=""):
 
 def format_transcript(rows, tz: str) -> str:
     zone = ZoneInfo(tz)
-    lines = [f"[{datetime.fromtimestamp(ts, zone):%H:%M}] {who}: {expand_units(text, spell=False)}"
+    lines = [f"[{datetime.fromtimestamp(ts, zone):%H:%M}] {who}: {for_script(expand_units(text, spell=False))}"
              for who, text, ts in rows]
     return "\n".join(lines)[-MAX_TRANSCRIPT:]
 

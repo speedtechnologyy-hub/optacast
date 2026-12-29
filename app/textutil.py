@@ -54,6 +54,21 @@ def phone_variants(d: str) -> list[str]:
     return out
 
 
+_MESES = ("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
+_PEJORATIVO = re.compile(r"(?i)\b(?:baitol|boiol|viad|vead|bichon|bichinh|traveco|sapat[ãa]o)\w*")
+
+
+def for_script(text: str) -> str:
+    """Prepara a mensagem para a IA escrever e a voz falar: data vira data falada ("01/01" -> "1 de janeiro") e termo
+    pejorativo para gay nem chega nela (pedir para não usar não bastou)."""
+    def date(m: re.Match) -> str:
+        d, mo = int(m[1]), int(m[2])
+        return f"{'primeiro' if d == 1 else d} de {_MESES[mo - 1]}" if 1 <= d <= 31 and 1 <= mo <= 12 else m[0]
+    text = re.sub(r"(?<![\w/.,-])(\d{2})/(\d{2})(?:/\d{2,4})?(?![\w/])", date, text)
+    text = re.sub(r"(?<![\d:])00:00(?![\d:])", "meia-noite", text)
+    return _PEJORATIVO.sub("[censurado]", text)
+
+
 _ANTES = {"dona", "seu", "sr", "sra", "dr", "dra", "prof", "professor", "professora", "tio", "tia", "vó", "vô", "pastor",
           "padre", "grupo", "loja", "equipe", "canal", "mc", "dj", "mr", "o", "a", "os", "as"}
 
