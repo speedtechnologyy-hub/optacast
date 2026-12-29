@@ -432,6 +432,7 @@ def test_busy_day_is_condensed_in_blocks(monkeypatch):
     assert "\n".join(blocks) == transcript  # nada se perde na divisão
     out = script_writer.write_script(transcript, main.S, "Grupo", {"total": 900, "ranking": [("Ana", 900)]})
     assert len(out) == 2 and calls.count(False) == len(blocks) and calls[-1] is True
+    script_writer._notes.clear()
     # um bloco que falha cai para o texto original truncado, sem derrubar o episódio
     calls.clear()
     bad = transcript.replace("número 5 ", "número BLOCO-QUEBRADO ", 1)
@@ -1441,3 +1442,23 @@ def test_ideias_do_retoque_nao_vao_para_o_audio():
     raw = '{"ideias":["remate A","remate B"],"turns":[{"speaker":"Caio","text":"oi"},{"speaker":"Bia","text":"fala"}],"memory":"m"}'
     out = sw._parse(raw, main.S)
     assert [t.text for t in out] == ["oi", "fala"] and out.memory == "m"
+
+
+def test_nome_so_com_emoji_vindo_da_evolution():
+    class Evo:
+        def contact_name(self, *a): return "🔥🔥"
+    main.db.set_person("tel:66000000000009", "5551999991205")
+    rows = main.pipeline.clean_rows([("66000000000009", "oi", 1)], main.db, Evo(), "x@g.us")
+    assert rows[0][0] == "número final 1205"
+
+
+def test_avisa_quando_a_ia_reserva_escreveu(monkeypatch):
+    import dataclasses, json as _j
+    from app import script_writer as sw
+    from app.human import explain
+    def gen(s, prompt, json_mode=False, **k):
+        sw._used.model = "reserva-lite" if "roteirista de HUMOR" in prompt else s.text_model
+        return _j.dumps({"turns": [{"speaker": "Caio", "text": f"Total de 5 mensagens Ana {i}"} for i in range(8)]})
+    monkeypatch.setattr(sw, "_generate", gen)
+    out = sw.write_script("[10:00] Ana: oi", dataclasses.replace(main.S, tone="zoeira"), "G", {"total": 5, "ranking": [("Ana", 5)]})
+    assert out.model == "reserva-lite" and "reserva" in explain(out.warn)

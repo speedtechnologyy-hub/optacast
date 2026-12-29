@@ -120,7 +120,7 @@ def learn_and_resolve(db, evo, m) -> str:
         known = db.get_person(m.pid)
         if not known and evo is not None:
             try:
-                known = evo.contact_name(m.pid, db.get_person("tel:" + m.pid))
+                known = clean_sender(evo.contact_name(m.pid, db.get_person("tel:" + m.pid)))
             except Exception:  # noqa: BLE001
                 known = ""
             if known:

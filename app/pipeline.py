@@ -109,7 +109,7 @@ def clean_rows(rows, db=None, evo=None, jid=""):
                 known = db.name_by_phone(db.get_person("tel:" + name) or name)
             if not known and evo is not None and db is not None:
                 try:
-                    known = evo.contact_name(name, db.get_person("tel:" + name))
+                    known = clean_sender(evo.contact_name(name, db.get_person("tel:" + name)))  # só emoji não é nome
                 except Exception:  # noqa: BLE001
                     known = ""
                 if known:
@@ -118,7 +118,7 @@ def clean_rows(rows, db=None, evo=None, jid=""):
                 tel = db.get_person("tel:" + name) or (name if len(name) <= 13 else "")
                 known = (sync.saved_contact(db, name, tel) if evo is not None else db.get_person("contact:" + name))
                 known = known or (db.get_person(f"tag:{jid}:{name}") if jid else "")
-            known = clean_sender(known) or known  # igual ao nome ao vivo: soma na mesma pessoa
+            known = clean_sender(known)  # igual ao nome ao vivo: soma na mesma pessoa
             if not known and db is not None:
                 tel = db.get_person("tel:" + name) or (name if len(name) <= 13 else "")  # LID tem 14+ dígitos
                 if tel:
@@ -259,7 +259,7 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0) -> dict:
             json.dumps(
                 {"turns": [t.__dict__ for t in turns], "memory": getattr(turns, "memory", ""),
                  "summary": getattr(turns, "summary", ""), "humor": bool(getattr(turns, "punched", False)),
-                 "warn": getattr(turns, "warn", "")},
+                 "warn": getattr(turns, "warn", ""), "model": getattr(turns, "model", "")},
                 ensure_ascii=False, indent=2),
             encoding="utf-8")
         _set_stage(jid, "gravando as vozes")

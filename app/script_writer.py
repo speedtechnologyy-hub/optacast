@@ -2,6 +2,7 @@
 import json
 import logging
 import re
+import threading
 import time
 from dataclasses import dataclass, replace
 
@@ -30,6 +31,7 @@ class Script(list):
     memory: str = ""
     summary: str = ""
     warn: str = ""  # aviso que aparece no Histórico (ex.: o retoque de humor não rodou)
+    model: str = ""  # qual IA escreveu a versão final
     punched: bool = False  # o retoque de humor foi aplicado
 
 
@@ -225,6 +227,9 @@ _OVERLOAD = ("503", "unavailable", "overloaded", "high demand", "429", "resource
              "404", "not found", "500", "internal", "deadline", "timed out", "timeout")
 
 
+_used = threading.local()  # último modelo que respondeu nesta tarefa
+
+
 def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: float | None = None,
               timeout_s: int = 100) -> str:
     """Pede texto ao Gemini. Se o modelo estiver lotado/indisponível (503, 429...), espera um pouco e tenta o
@@ -241,6 +246,7 @@ def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: fl
     for i, model in enumerate(dict.fromkeys(models)):
         try:
             text = client.models.generate_content(model=model, contents=prompt, config=cfg).text or ""
+            _used.model = model
             if i:
                 log.warning("Gemini: usei o modelo reserva %s", model)
             return text
@@ -282,6 +288,9 @@ def split_blocks(transcript: str, size: int = 36_000) -> list[str]:
     return blocks
 
 
+_notes: dict[int, str] = {}
+
+
 def condense(transcript: str, s: Settings) -> str:
     """Dia muito movimentado: vira notas por bloco de horário, mantendo quem disse o quê.
     Os blocos são resumidos ao mesmo tempo (em paralelo) para não demorar nem travar."""
@@ -291,9 +300,15 @@ def condense(transcript: str, s: Settings) -> str:
 
     def one(i_block):
         i, block = i_block
+        key = hash(block)
+        if key in _notes:  # gerar de novo no mesmo dia não gasta cota relendo o que já foi lido
+            return _notes[key]
         for attempt in range(2):
             try:
-                return _generate(s, BLOCK_PROMPT.format(block=block), timeout_s=70).strip()
+                _notes[key] = _generate(s, BLOCK_PROMPT.format(block=block), timeout_s=70).strip()
+                while len(_notes) > 60:
+                    _notes.pop(next(iter(_notes)))
+                return _notes[key]
             except Exception as e:  # noqa: BLE001
                 log.warning("bloco %d, tentativa %d falhou: %s", i, attempt + 1, e)
                 time.sleep(2)
@@ -355,7 +370,7 @@ def _words(text: str) -> str:
 def polish(script: "Script") -> "Script":
     """Limpeza final, feita no código (não depende da IA): sem frases de locutor e sem algarismos."""
     out = Script()
-    for k in ("memory", "summary", "warn", "punched"):
+    for k in ("memory", "summary", "warn", "punched", "model"):
         setattr(out, k, getattr(script, k, ""))
     for t in script:
         txt = _words(_LOCUTOR.sub("", t.text)).strip()
@@ -512,6 +527,7 @@ COMO FAZER RIR:
 - ANTES DE ESCREVER, preencha "ideias": para cada história, três remates bem diferentes entre si (um absurdo, um seco, um que ninguém espera). Jogue fora o primeiro que veio à cabeça, que costuma ser o óbvio, e use no roteiro só o melhor.
 - ESCADA: a melhor piada de cada história cresce. Alguém comenta, o outro piora, o primeiro leva ao absurdo total. Só então muda de assunto.
 - PIADA RECORRENTE: escolha uma coisa boba e específica do dia e volte a ela 3 vezes, cada vez maior e num assunto que não tem nada a ver, fechando o episódio com ela.
+- ABERTURA: a primeira fala já é zoeira com algo que aconteceu hoje. Proibido "Sejam bem-vindos", "No placar de hoje", "Para fechar" e qualquer frase que serviria em outro dia.
 - FRASE CURTA: o engraçado fica na ÚLTIMA palavra da fala. Nunca explique a piada nem emende nada depois do remate.
 - PROFUNDIDADE: escolha as histórias MAIS ENGRAÇADAS da transcrição (releia ela toda, do começo ao fim do dia; pode trocar uma história fraca do roteiro por uma melhor que ficou de fora). Cada história tem de 4 a 6 falas curtas: o que aconteceu, uma fala real citada, e pelo menos 3 comentários ou piadas DIFERENTES dos apresentadores, um em cima do outro. Contar o fato e pular para o próximo está proibido.
 - QUEM CONTA E QUEM COMENTA: pelo menos METADE das falas do episódio é comentário dos apresentadores (opinião, deboche, pergunta, teoria absurda, discussão entre os dois), sem nenhum fato novo. Nunca coloque três falas seguidas só contando o que aconteceu ou lendo frase dos outros.
@@ -651,14 +667,16 @@ def write_script(
     warn = ""
     for attempt in range(4):
         try:
-            warn, punched = "", False
+            warn, punched, writer = "", False, ""
             log.info("roteiro: pedindo ao Gemini (tentativa %d)", attempt + 1)
             script = _parse(_generate(s, prompt, json_mode=True,
                                       temperature=0.95 if s.tone == "zoeira" else None), s)
             if s.tone == "zoeira":
                 log.info("roteiro: escrito (%d falas); passando pelo retoque de humor", len(script))
+                _used.model = ""
                 funny, why = punch_up(script, joined, s, build_facts(stats, s.top_title),
                                       strip_emoji(group_name) or "grupo", names, words, sfx, recent, format_today)
+                writer = getattr(_used, "model", "")
                 if why:
                     warn = f"Retoque de humor não rodou ({why})."
                 else:
@@ -673,6 +691,9 @@ def write_script(
             )
             script = checked if _placar_ok(checked, stats) else script  # revisão não pode apagar o placar
             done = limit_sfx(polish(fix_names(script, names or [], full_transcript)), sfx if s.tone == "zoeira" else None)
+            done.model = writer
+            if s.tone == "zoeira" and punched and writer and writer != s.text_model:
+                warn = "A cota da IA principal acabou ou ela estava lotada: a IA reserva escreveu este, e costuma sair menos engraçado."
             done.warn = warn
             done.punched = punched
             return done
