@@ -203,8 +203,8 @@ def _brief(turns: list[dict]) -> str:
 
 
 def sfx_today(past: list[list[dict]], g: dict) -> list[str]:
-    """Som de efeito dia sim, dia não, no máximo um, e nunca o mesmo da última vez. Vazio = hoje sem som."""
-    if g.get("sfx_mode") == "nunca":
+    """Sem som por padrão. Ligado no painel: dia sim, dia não, no máximo um, e nunca o mesmo da última vez."""
+    if g.get("sfx_mode") != "sim":
         return []
     used = [{t.get("sfx") for t in p if t.get("sfx")} for p in past]
     if used and used[0]:

@@ -100,11 +100,10 @@ DADOS do dia (use exatamente):
 {facts}
 {weekly_block}{memory_block}{summary_block}
 EFEITOS SONOROS (campo "sfx", só no tom de comédia/zoeira; nos outros tons deixe sempre ""). Cada efeito tem um momento certo, e a fala marcada deve TERMINAR contando aquele momento (que realmente aconteceu na transcrição):
-- {sfx_rule}
 - "socorro" (clipe "por favor me ajuda"): alguém não conseguiu fazer algo, travou num problema ou ficou pedindo ajuda no desespero. Entra logo depois que o apresentador conta o perrengue.
 - "trombone" (trombone triste): alguém soltou uma pérola ou escorregou e depois se corrigiu ("viajei", "tava ratiando", "nem vi", "nem me liguei", "falei besteira").
 - "rimshot" (bateria "ba-dum-tss"): alguém soltou uma palavra firme, deu um corte seco ou uma resposta afiada em outro, ou cortou o assunto do outro.
-Nas demais falas use "".
+{sfx_rule} Nas demais falas use "".
 Marque com "transition": true a PRIMEIRA fala de cada parte nova (destaques, restante, fechamento); nas demais use false.
 Ao final, escreva em "memory" 1 a 3 linhas curtas com os assuntos e piadas deste dia que valem ser lembrados nos próximos episódios (sem dados pessoais sensíveis).
 
@@ -436,7 +435,7 @@ VERIFY_PROMPT = """Você é um checador de fatos de um podcast. Abaixo estão a 
 FONTES VÁLIDAS: a transcrição e os DADOS do dia (total de mensagens, ranking, prêmios) abaixo. Os DADOS são verdadeiros e calculados por código.
 
 Revise cada fala do roteiro:
-0. NÃO REMOVA a estrutura do episódio: saudação com o nome do grupo, boas-vindas ao podcast, PLACAR (total de mensagens e quem mais falou, conforme os DADOS) e o fechamento com a despedida. NÃO acrescente pódio, prêmios nem frases de locutor. Se faltar o total de mensagens ou a saudação com o nome do grupo, RESTAURE usando os DADOS.
+0. NÃO REMOVA a estrutura do episódio: saudação com o nome do grupo, boas-vindas ao podcast, PLACAR (total de mensagens e ranking/"{top_title}" conforme os DADOS), prêmios dos DADOS, "Frase do dia", "Passando para o restante dos acontecimentos" e o fechamento com a despedida. Se faltar o placar ou a saudação com o nome do grupo, RESTAURE usando os DADOS.
 1. Tudo que for dito sobre o que as pessoas falaram ou fizeram precisa estar na transcrição. Apague ou reescreva o que afirmar como FATO algo que não aparece: motivo suposto, falas ou ações atribuídas a alguém, lugar, número ou desfecho inventado. Piadas, comparações exageradas, apelidos e ironia dos APRESENTADORES (claramente opinião/zoeira, sem afirmar fato novo) devem ser MANTIDAS.
 2. Os nomes das pessoas devem estar escritos exatamente como na transcrição.
 3. Gírias, termos do jogo, códigos e valores ficam como foram escritos (não expanda, não "traduza", não corte letras: "10A" continua "10A").
@@ -555,24 +554,19 @@ COMO FAZER RIR:
 - A piada precisa ser ESPECÍFICA do que aconteceu (use os detalhes reais: nomes, número da porta, apelidos, falas citadas), nunca genérica tipo "foi um dia quente" ou "derreter a tomada". Piada que serviria para qualquer grupo está proibida.
 - Técnicas: exagero absurdo e específico; falsa seriedade (narrar o perrengue como jornal policial, novela ou partida de futebol); dar apelido ao personagem do dia; um apresentador faz de conta que é o advogado, o médico ou o juiz do caso; resposta rápida que piora a piada do outro; uma brincadeira recorrente que volta 2 ou 3 vezes e fecha o episódio (callback).
 - Escreva TODOS os números por extenso (ex.: "trezentas e noventa e oito mensagens", "sessenta"), nunca em algarismos, porque a voz lê o texto. Nunca use "Passando para o restante", "Fechamos por aqui" ou outras frases de locutor.
-- PLACAR em no máximo 2 falas curtas: o total de mensagens (por extenso) e quem mais falou, já com zoeira. PRÊMIO e placar não ganham motivo inventado: só diga por que alguém falou muito se isso estiver na transcrição. PROIBIDO recitar pódio, segundo e terceiro lugar ou lista de prêmios. No máximo UM prêmio no episódio, e só se render piada. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
+- Faça do placar uma zoeira curta, mas MANTENHA o total de mensagens (por extenso) e o nome de quem mais falou, sem recitar lista toda. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
 - A "Frase do dia" vira um momento: um apresentador lê a frase real de forma teatral e o outro reage.
-- PROFUNDIDADE: escolha as histórias MAIS ENGRAÇADAS da transcrição (releia ela toda, do começo ao fim do dia; pode trocar uma história fraca do roteiro por uma melhor que ficou de fora). Cada história tem de 4 a 6 falas curtas: o que aconteceu, uma fala real citada, e pelo menos 3 comentários ou piadas DIFERENTES dos apresentadores, um em cima do outro. Contar o fato e pular para o próximo está proibido.
-- Rodada relâmpago: só 3 ou 4 itens, uma frase de fato + zoeira. Se faltar espaço, corte itens daqui, nunca os comentários das histórias.
-- ABERTURA com energia, já zoando a galera. Nunca "Sejam muito bem-vindos" nem "No placar de hoje".
-- CONVERSA, NÃO LEITURA: os dois estão na mesma mesa e um ESCUTA o outro. Varie o tamanho das falas: depois de uma fala que conta algo, venha com uma bem curta do outro (de 1 a 6 palavras: susto, pergunta, corte, risada), e só depois siga a história. Um faz pergunta e o outro responde de verdade; um interrompe, duvida, completa a frase do outro. Nunca três falas longas seguidas, e nenhuma fala com mais de 30 palavras.
-  Exemplo de ritmo (assunto inventado): "O Beto comprou um drone pra entregar marmita." / "Mentira." / "Juro! Primeiro voo, caiu na piscina do vizinho." / "Com a marmita?" / "Com a marmita. O vizinho avaliou com cinco estrelas!" / "Pelo menos chegou, né? <laugh>"
-- RESPIRO: use <short pause> antes do remate das duas melhores piadas, para dar tempo de rir. Menos assunto com calma é melhor que muito assunto correndo.
-- FORMATO DE HOJE: conte UMA das histórias assim: {format_today}. As outras em conversa normal.
-- VARIEDADE: não use a mesma estrutura de piada duas vezes no episódio (ex.: "Fulano é o X do Y", "parecia um Z"). Reações também não se repetem.{recent_block}
+- COBRE O DIA INTEIRO: a transcrição vai do começo ao fim das vinte e quatro horas. Passe por tudo de divertido, zoeira e treta que rolou, do começo ao fim, sem deixar de fora nenhuma treta grande. Se o roteiro atual esqueceu uma boa, coloque. Assunto sem graça pode cair.
+- Cada coisa contada ganha um comentário debochado na mesma fala ou na resposta do outro. Não invente motivo para o que não tem motivo na transcrição (por que alguém falou muito, por exemplo).{recent_block}
+- Rodada relâmpago do restante: uma frase de fato + meia linha de zoeira por item.
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
-- EFEITOS (campo "sfx"): {sfx_rule} Significados: "socorro" quando alguém não conseguiu fazer algo e pediu ajuda; "trombone" quando alguém soltou uma pérola e se corrigiu ("viajei", "nem vi", "tava ratiando"); "rimshot" quando alguém deu um corte seco ou resposta afiada. A fala marcada termina no momento. Demais falas: "".
+- EFEITOS (campo "sfx"): "socorro" quando alguém não conseguiu fazer algo e pediu ajuda; "trombone" quando alguém soltou uma pérola e se corrigiu ("viajei", "nem vi", "tava ratiando"); "rimshot" quando alguém deu um corte seco ou resposta afiada. {sfx_rule} Demais falas: "".
 - Use <laugh> em 3 a 5 das melhores piadas, nunca em todas.
 
 LIMITES (não negociáveis):
-- FATOS: só reconte o que está na TRANSCRIÇÃO. Os apresentadores podem exagerar na OPINIÃO e na COMPARAÇÃO, mas nunca afirmar que alguém disse ou fez algo que não aparece. Não ofenda ninguém de verdade (nada de preconceito, nem piada com orientação sexual, raça, religião ou doença, nem ataque a defeito pessoal); zoe a situação e o perrengue, com carinho.
+- FATOS: só reconte o que está na TRANSCRIÇÃO. Os apresentadores podem exagerar na OPINIÃO e na COMPARAÇÃO, mas nunca afirmar que alguém disse ou fez algo que não aparece. Não ofenda ninguém de verdade (nada de preconceito, nem ataque a defeito pessoal); zoe a situação e o perrengue, com carinho.
 - LIBERADO, sem amenizar: palavrão, xingamento entre eles, piada de duplo sentido, zoeira pesada com nome e o que a própria pessoa contou no grupo sobre a vida dela, inclusive sexual. Só NÃO use orientação sexual, raça, religião ou doença como xingamento contra uma pessoa, nem termo pejorativo para gay (nem falando de coisa ou do jogo), nem lendo a fala de outro: conte a história e faça graça com a censura, sem dizer nem insinuar o que era (ex.: "aí ele mandou uma que nem o advogado do podcast deixou eu ler"), no máximo uma vez por episódio e com palavras diferentes a cada dia.
-- Mantenha a mesma estrutura: saudação com o nome do grupo e boas-vindas ao podcast, total de mensagens e quem mais falou (números certos), histórias, rodada relâmpago, fechamento com a despedida de sempre.
+- Mantenha a mesma estrutura: saudação com o nome do grupo e boas-vindas ao podcast, total de mensagens e ranking dos DADOS (pode ser com graça, mas com os números certos), destaques, rodada relâmpago, fechamento com a despedida de sempre.
 - Nomes exatamente como na lista de PESSOAS. Escreva para ser FALADO (números por extenso, sem emoji nem link).
 - Tamanho: no máximo {words} palavras. Mesmos campos: speaker, style, transition, sfx, text, e "memory"{summary_note}.
 
@@ -665,22 +659,12 @@ def write_script(
                      '"restante dos acontecimentos" em no máximo 4 itens bem curtos. Sem enrolação.')
         depth_rule = ("Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) "
                       "a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas.")
-    if s.tone == "zoeira":  # comédia: menos assuntos, muito mais comentário em cima de cada um
-        n = "4" if busy else "2 ou 3"
-        size_rule = (f"O episódio pode ter até 3 minutos, NUNCA mais que isso; use perto de {words} palavras quando houver "
-                     f"história para isso. Escolha as {n} histórias mais engraçadas do dia INTEIRO (não só do começo), cada "
-                     "uma com 4 a 6 falas curtas de pingue-pongue, e uma rodada relâmpago com 3 ou 4 itens.")
-        depth_rule = ("PROFUNDIDADE vale mais que quantidade: cada história precisa de contexto, uma fala real citada e "
-                      "vários comentários diferentes dos apresentadores. Nada de contar o fato e pular para o próximo. "
-                      "Placar curto: total e quem mais falou, sem recitar pódio.")
     if len(transcript) > s.map_threshold:
         transcript = (
             "(Dia muito movimentado: abaixo estão NOTAS por bloco de horário, não as mensagens "
             "originais. Os números de mensagens e rankings estão em DADOS.)\n" + condense(transcript, s)
         )
     stats = stats or {"total": 0, "ranking": []}
-    if s.tone == "zoeira":  # pódio e prêmios nem chegam na IA: só o total e quem mais falou
-        stats = {**stats, "ranking": stats["ranking"][:1], "awards": []}
     prompt = PROMPT.format(
         a=s.host_a, b=s.host_b, podcast=s.podcast_name, words=words, size_rule=size_rule, depth_rule=depth_rule, transcript=transcript,
         people=", ".join(names or []) or "(veja a transcrição)", group=strip_emoji(group_name) or "grupo", greeting=greeting_for(hour), top_title=s.top_title,

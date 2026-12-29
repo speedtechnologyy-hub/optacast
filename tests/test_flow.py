@@ -1391,9 +1391,9 @@ def test_gerar_para_ouvir_na_hora_nao_perde_o_automatico(monkeypatch):
 def test_sons_sao_raros_e_nao_repetem():
     from app import script_writer as sw
     f, P = main.pipeline.sfx_today, lambda *n: [{"text": "a", "sfx": x} for x in (n or ("",))]
-    assert f([P("rimshot", "trombone", "socorro")], {}) == []  # teve som ontem: hoje não
-    assert f([P(), P("trombone")], {}) == ["rimshot", "socorro"]  # volta com outro
-    assert f([], {}) == ["rimshot", "trombone", "socorro"] and f([P()], {"sfx_mode": "nunca"}) == []
+    assert f([P("rimshot", "trombone", "socorro")], {"sfx_mode": "sim"}) == []  # teve som ontem: hoje não
+    assert f([P(), P("trombone")], {"sfx_mode": "sim"}) == ["rimshot", "socorro"]  # volta com outro
+    assert f([], {"sfx_mode": "sim"}) == ["rimshot", "trombone", "socorro"] and f([P()], {}) == []
     sc = lambda: sw.Script([sw.Turn("Caio", "", "x", sfx=n) for n in ("trombone", "rimshot", "socorro")])
     assert [t.sfx for t in sw.limit_sfx(sc(), ["rimshot", "socorro"])] == ["", "rimshot", ""]
     assert not any(t.sfx for t in sw.limit_sfx(sc(), []))
@@ -1411,7 +1411,7 @@ def test_retoque_le_o_dia_inteiro_e_os_episodios_passados(monkeypatch):
     zo = dataclasses.replace(main.S, tone="zoeira", host_a="Caio", host_b="Bia")
     out = sw.write_script(tr, zo, "G", {"total": 900, "ranking": [("Ana", 900)]}, sfx=["rimshot"], recent=["Caio: piada velha"], format_today="tribunal")
     p = next(x for x in seen if "roteirista de HUMOR" in x)
-    assert "PIADA DO FIM DO DIA" in p and "piada velha" in p and "tribunal" in p and "Hoje só pode ser: rimshot" in p
+    assert "PIADA DO FIM DO DIA" in p and "piada velha" in p and "Hoje só pode ser: rimshot" in p
     assert [t.sfx for t in out].count("rimshot") == 1 and "final oito nove dois seis" in out[0].text
 
 
@@ -1501,12 +1501,3 @@ def test_episodio_modelo_guia_so_o_mesmo_grupo(monkeypatch):
     assert mine == ["Caio: piada do um"] and "MODELO DE ESTILO" in sw.build_liked(mine) and sw.build_liked([]) == ""
     client.post(f"/api/episodes/{a}/like?on=false")
     assert pipeline._past_scripts(main.db, "mod1@g.us", 2, "liked") == []
-
-
-def test_zoeira_nem_recebe_o_podio(monkeypatch):
-    import dataclasses, json as _j
-    from app import script_writer as sw
-    seen = []
-    monkeypatch.setattr(sw, "_generate", lambda s, p, **k: seen.append(p) or _j.dumps({"turns": [{"speaker": "Caio", "text": f"Total de 5 mensagens Ana {i}"} for i in range(8)]}))
-    sw.write_script("[10:00] Ana: oi", dataclasses.replace(main.S, tone="zoeira"), "G", {"total": 5, "ranking": [("Ana", 3), ("Zuleica", 2)], "awards": [("Coruja", "Zuleica", "2")]})
-    assert seen and not any("Zuleica" in p for p in seen)

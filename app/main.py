@@ -626,7 +626,7 @@ def _view(jid: str, name: str, size, g: dict | None, account: str = "") -> dict:
         "running": pipeline.is_running(jid), "feed_token": g.get("feed_token", ""),
         "skip_days": [int(x) for x in str(g.get("skip_days") or "").split(",") if x.strip().isdigit()],
         "paused_today": bool(g) and skipped_today({"skip_date": g.get("skip_date", "")}, datetime.now(ZoneInfo(S.tz))),
-        "tone": g.get("tone", ""), "text_summary": bool(g.get("text_summary")), "pace": g.get("pace") or "", "sfx_on": g.get("sfx_mode") != "nunca", "review": bool(g.get("review")),
+        "tone": g.get("tone", ""), "text_summary": bool(g.get("text_summary")), "pace": g.get("pace") or "", "sfx_on": g.get("sfx_mode") == "sim", "review": bool(g.get("review")),
         "spoken_name": g.get("spoken_name", ""), "pronunciations": g.get("pronunciations", ""),
     }
 
@@ -734,7 +734,7 @@ def _clean(body: dict) -> dict:
     if "text_summary" in body:
         out["text_summary"] = 1 if body["text_summary"] else 0
     if "sfx_on" in body:
-        out["sfx_mode"] = "" if body["sfx_on"] else "nunca"
+        out["sfx_mode"] = "sim" if body["sfx_on"] else ""
     if "review" in body:
         out["review"] = 1 if body["review"] else 0
     if "pause_today" in body:
