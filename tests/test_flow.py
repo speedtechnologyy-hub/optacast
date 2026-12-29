@@ -1649,3 +1649,9 @@ def test_nao_copia_o_episodio_anterior(monkeypatch):
     sw.verify_script(sc, "t", s, copied=got)
     sw.punch_up(sc, "t", s, "", "g", [], 400, format_today="leilão maluco")
     assert "poesia pura" in seen[0] and "Episódio de humor" in seen[0] and "leilão maluco" in seen[1]
+
+
+def test_um_assunto_de_cada_vez():
+    from app import script_writer as sw
+    assert "UM ASSUNTO DE CADA VEZ" in sw.PUNCHUP_PROMPT and "Emende uma história" not in sw.PUNCHUP_PROMPT
+    assert "ASSUNTO MISTURADO" in sw.VERIFY_PROMPT and "running gag" not in sw.TONES["zoeira"]

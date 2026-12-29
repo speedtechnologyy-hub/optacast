@@ -121,7 +121,7 @@ TONES = {
                "(\"foi tanta treta que parecia novela das nove\"), apelido carinhoso e provocação ao personagem da "
                "história, falsa seriedade (narrar a treta como jornal esportivo ou como se fosse tragédia), "
                "gritar o óbvio com ironia, resposta rápida do outro apresentador que desmonta ou piora a piada, "
-               "e voltar a uma piada anterior (callback). Os dois se interrompem, riem, discordam e se zoam. "
+               "e voltar a uma piada anterior só na despedida. Os dois se interrompem, riem, discordam e se zoam. "
                "Frases curtas, ritmo de stand-up. A graça vem do que REALMENTE foi dito; os apresentadores "
                "podem exagerar na opinião e na comparação, mas NUNCA afirmar fatos novos sobre o que as pessoas "
                "disseram ou fizeram.\n"
@@ -131,8 +131,8 @@ TONES = {
                "repetir a piada de um membro.\n"
                "- Cada destaque: 4 a 6 falas curtas de ping-pong, com pelo menos 2 piadas próprias. A última fala "
                "do destaque é o remate (a frase mais engraçada).\n"
-               "- Crie UMA brincadeira recorrente (running gag) a partir de algo real do dia e volte a ela 2 ou 3 "
-               "vezes no episódio, inclusive no final.\n"
+               "- Conte UM assunto de cada vez e feche antes de abrir outro; nunca misture dois acontecimentos, mesmo "
+               "que sejam da mesma pessoa. Só a despedida pode voltar numa piada anterior.\n"
                "- Dê apelidos engraçados e títulos de mentira aos personagens do dia (ex.: 'o engenheiro de "
                "gambiarra', 'o mártir da VPS'), sempre carinhosos e baseados no que fizeram.\n"
                "- Troque a seção 'resto dos assuntos' por uma rodada relâmpago: uma frase de fato + uma zoeira de "
@@ -278,6 +278,7 @@ Para cada assunto: quem levantou, quem respondeu ou propôs solução, detalhes 
 ferramentas, datas), decisões e as melhores frases curtas (com o autor) e piadas. Ignore papo irrelevante.
 DÊ PRIORIDADE ao que é engraçado: tretas, zoeiras, pérolas, foras, exageros, situações absurdas. Para cada uma conte a
 situação (o que levou àquilo), copie de 1 a 3 falas reais exatas com o autor, com os palavrões como foram escritos, e diga como terminou.
+Cada acontecimento é um tópico SEPARADO, com a hora: nunca junte dois no mesmo tópico só porque são da mesma pessoa.
 Linhas "[áudio] ..." são transcrições e "[imagem: ...]" são fotos. Nada de dados pessoais sensíveis,
 links ou telefones. Responda em português com tópicos, no máximo 4000 caracteres.
 
@@ -463,6 +464,7 @@ Revise cada fala do roteiro:
 2. Os nomes das pessoas devem estar escritos exatamente como na transcrição.
 3. Gírias, termos do jogo, códigos e valores ficam como foram escritos (não expanda, não "traduza", não corte letras: "10A" continua "10A").
 3b. Remova DETALHES FACTUAIS pequenos inventados (roupas, objetos, cenas, acontecimentos) que não estão na transcrição. Mas NÃO corte a graça: comparações absurdas, exageros de opinião e provocações dos apresentadores ficam, desde que não digam que algo novo aconteceu.
+3d. ASSUNTO MISTURADO: se o roteiro junta acontecimentos separados na transcrição como se fossem um só (outra hora, outra conversa, outras pessoas), ou diz que um causou o outro sem ninguém ter dito, SEPARE em histórias distintas ou apague a ligação, mantendo as piadas que ainda fizerem sentido.
 {repeat_note}3c. Troque por outra fala verdadeira, ou remova, qualquer fala (mesmo citação real) que use orientação sexual, raça, religião ou doença como xingamento contra uma pessoa, ou que use termo pejorativo para gay. Palavrão, zoeira pesada, duplo sentido e o que a própria pessoa contou sobre si FICAM como estão, não amenize.
 4. Fala que está certa é COPIADA letra por letra, com palavrão e tudo: você corrige fato, não reescreve piada. Mantenha o tom, o humor e as reações dos apresentadores. Opiniões e brincadeiras dos apresentadores são permitidas, desde que não afirmem fatos novos.
 5. Mantenha a estrutura: os mesmos campos speaker, style, transition, sfx, o "memory"{summary_note}. Se uma fala só tinha invenção, troque por algo curto e verdadeiro ou remova.
@@ -625,13 +627,13 @@ PUNCHUP_PROMPT = """Você é roteirista de HUMOR de podcast brasileiro de resenh
 COMO FAZER RIR:
 - Transforme cada destaque em cena: um conta, o outro reage com espanto, deboche ou grito e eles se zoam. Frases curtas, ritmo de stand-up, remate engraçado na última fala do destaque.
 - A piada precisa ser ESPECÍFICA do que aconteceu (use os detalhes reais: nomes, número da porta, apelidos, falas citadas), nunca genérica tipo "foi um dia quente" ou "derreter a tomada". Piada que serviria para qualquer grupo está proibida.
-- Técnicas: exagero absurdo e específico; falsa seriedade (narrar o perrengue como jornal policial, novela ou partida de futebol); dar apelido ao personagem do dia; um apresentador faz de conta que é o advogado, o médico ou o juiz do caso; resposta rápida que piora a piada do outro; uma brincadeira recorrente que volta 2 ou 3 vezes e fecha o episódio (callback).
+- Técnicas: exagero absurdo e específico; falsa seriedade (narrar o perrengue como jornal policial, novela ou partida de futebol); dar apelido ao personagem do dia; um apresentador faz de conta que é o advogado, o médico ou o juiz do caso; resposta rápida que piora a piada do outro; uma piada do episódio que volta só na despedida (callback).
 - Escreva TODOS os números por extenso (ex.: "trezentas e noventa e oito mensagens", "sessenta"), nunca em algarismos, porque a voz lê o texto. Nunca use "Passando para o restante", "Fechamos por aqui" ou outras frases de locutor.
 - Faça do placar uma zoeira curta, mas MANTENHA o total de mensagens (por extenso) e o nome de quem mais falou, sem recitar lista toda. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
 - "[censurado]" na transcrição: não leia nem adivinhe a palavra. Conte a história sem aquela fala.
 - DATAS E HORAS faladas como gente fala: "primeiro de janeiro", "meia-noite", "cinco e quarenta da manhã". Nunca "zero um do zero um".
 - A despedida tem que ter a ver com algo que você contou no episódio, nunca uma frase solta.
-- O QUE ENTRA: leia o dia inteiro, do começo ao fim, e priorize tretas de verdade, zoeiras, pérolas e a informação que mexeu com o grupo. A graça maior é a PRÓPRIA GALERA: use as falas reais mais absurdas, palavra por palavra, com quem disse e em que situação, e o apresentador arremata por cima. Emende uma história na outra pelo assunto ou pelo personagem.
+- O QUE ENTRA: leia o dia inteiro, do começo ao fim, e priorize tretas de verdade, zoeiras, pérolas e a informação que mexeu com o grupo. A graça maior é a PRÓPRIA GALERA: use as falas reais mais absurdas, palavra por palavra, com quem disse e em que situação, e o apresentador arremata por cima.
 - Todo remate nasce da história que acabou de ser contada. Piada solta, que o ouvinte não entende de onde veio, sai.
 - Cada coisa contada ganha um comentário debochado na mesma fala ou na resposta do outro. Não invente motivo para o que não tem motivo na transcrição (por que alguém falou muito, por exemplo).{recent_block}
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
@@ -642,6 +644,7 @@ LIMITES (não negociáveis):
 - FATOS: só reconte o que está na TRANSCRIÇÃO. Os apresentadores podem exagerar na OPINIÃO e na COMPARAÇÃO, mas nunca afirmar que alguém disse ou fez algo que não aparece. Zoe com vontade o que a pessoa disse e fez no grupo, como amigo que perde a amizade mas não perde a piada; só não ataque a aparência nem tragédia de verdade (morte, doença, luto).
 - LIBERADO, sem amenizar: palavrão, xingamento entre eles, piada de duplo sentido, zoeira pesada com nome e o que a própria pessoa contou no grupo sobre a vida dela, inclusive sexual. As palavras "gay" e "LGBT" não são proibidas: valem quando a graça é a situação (o jogo que ficou todo arco-íris virou "WYD LGBT") ou quando a pessoa brinca consigo mesma; não troque por palavra mais fraca. Só NÃO use orientação sexual, raça, religião ou doença como xingamento contra uma pessoa, nem termo pejorativo para gay (nem falando de coisa ou do jogo), nem lendo a fala de outro: conte a história e faça graça com a censura, sem dizer nem insinuar o que era (ex.: "aí ele mandou uma que nem o advogado do podcast deixou eu ler"), no máximo uma vez por episódio e com palavras diferentes a cada dia.
 - ESTRUTURA de hoje (substitui a do roteiro atual): (1) abertura que já entra zoando algo que aconteceu HOJE, com o nome do grupo; (2) placar em UMA fala: total de mensagens e quem mais falou, com os números dos DADOS e uma zoeira; no máximo mais um prêmio; (3) SÓ 3 ou 4 histórias, as mais engraçadas do dia, cada uma com 4 a 6 falas curtas (até umas 20 palavras): um conta, o outro corta, debocha, discorda ou piora, e a última fala é a pancada. O resto do dia fica de fora: história mal contada não faz ninguém rir; (4) despedida que volta na melhor piada do episódio. "Frase do dia" e rodada relâmpago são opcionais e entram sem anúncio.
+- UM ASSUNTO DE CADA VEZ: comece, piore e FECHE a história antes de abrir outra. Nunca junte dois acontecimentos diferentes na mesma história nem na mesma piada, mesmo que sejam da mesma pessoa, e nunca use um para explicar o outro. Se a mesma pessoa aparece em dois assuntos, são duas histórias separadas. Ao trocar, a primeira fala da nova (com "transition": true) deixa claro que o assunto mudou e diz quem e o quê. Só a despedida pode relembrar uma piada anterior.
 - ESQUETE: UMA das histórias, a que combinar melhor, vira cena neste formato: {format_today}. Os dois fazem os papéis e caem de cabeça na brincadeira, só com os fatos reais.
 - Os dois se zoam entre si pelo menos duas vezes. Nunca duas falas seguidas só contando fato.
 - Nomes exatamente como na lista de PESSOAS. Escreva para ser FALADO (números por extenso, sem emoji nem link).
