@@ -520,7 +520,7 @@ def sfx_rule(allowed: list[str] | None) -> str:
     """Efeito sonoro é tempero: no máximo um por episódio, e só dos liberados para hoje."""
     if not allowed:
         return 'HOJE NÃO TEM efeito sonoro: deixe "sfx" vazio ("") em TODAS as falas.'
-    return ("No máximo UM efeito no episódio inteiro, na melhor piada do dia, e só se ela pedir. "
+    return ("Exatamente UM efeito no episódio inteiro, na melhor piada do dia. "
             f"Hoje só pode ser: {', '.join(allowed)}.")
 
 
@@ -531,6 +531,10 @@ def limit_sfx(script: "Script", allowed: list[str] | None) -> "Script":
         if t.sfx and (used or t.sfx not in (allowed or [])):
             t.sfx = ""
         used = used or bool(t.sfx)
+    if allowed and not used:  # a IA esqueceu: entra depois da última risada do miolo (nunca na abertura nem na despedida)
+        mid = [t for t in script[2:-2] if "<laugh>" in t.text]
+        if mid:
+            mid[-1].sfx = next((n for n in ("rimshot", "trombone") if n in allowed), allowed[0])
     return script
 
 

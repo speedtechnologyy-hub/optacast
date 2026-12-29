@@ -203,12 +203,10 @@ def _brief(turns: list[dict]) -> str:
 
 
 def sfx_today(past: list[list[dict]], g: dict) -> list[str]:
-    """Sem som por padrão. Ligado no painel: dia sim, dia não, no máximo um, e nunca o mesmo da última vez."""
+    """Sem som por padrão. Ligado no painel: um por episódio, e nunca o mesmo da última vez."""
     if g.get("sfx_mode") != "sim":
         return []
     used = [{t.get("sfx") for t in p if t.get("sfx")} for p in past]
-    if used and used[0]:
-        return []
     last = next((u for u in used if u), set())
     if len(last) > 1:  # episódios antigos tocavam vários: não dá para dizer qual foi "o último"
         last = set()

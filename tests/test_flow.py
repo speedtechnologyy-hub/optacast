@@ -1391,7 +1391,7 @@ def test_gerar_para_ouvir_na_hora_nao_perde_o_automatico(monkeypatch):
 def test_sons_sao_raros_e_nao_repetem():
     from app import script_writer as sw
     f, P = main.pipeline.sfx_today, lambda *n: [{"text": "a", "sfx": x} for x in (n or ("",))]
-    assert f([P("rimshot", "trombone", "socorro")], {"sfx_mode": "sim"}) == []  # teve som ontem: hoje não
+    assert f([P("rimshot")], {"sfx_mode": "sim"}) == ["trombone", "socorro"]  # todo dia um, sem repetir o de ontem
     assert f([P(), P("trombone")], {"sfx_mode": "sim"}) == ["rimshot", "socorro"]  # volta com outro
     assert f([], {"sfx_mode": "sim"}) == ["rimshot", "trombone", "socorro"] and f([P()], {}) == []
     sc = lambda: sw.Script([sw.Turn("Caio", "", "x", sfx=n) for n in ("trombone", "rimshot", "socorro")])
@@ -1558,3 +1558,10 @@ def test_midia_nao_gasta_a_cota_da_ia_principal(monkeypatch):
     monkeypatch.setattr(genai, "Client", C)
     s = dataclasses.replace(main.S, text_model="forte", text_fallbacks="medio,leve-lite")
     assert media.understand(s, "image", b"x", "image/jpeg") == "um gato" and used == ["leve-lite"]
+
+
+def test_um_som_garantido_na_melhor_risada():
+    from app import script_writer as sw
+    mk = lambda: sw.Script([sw.Turn("Caio", "", x) for x in ("abre <laugh>", "placar", "piada <laugh>", "conta", "outra <laugh>", "fato", "tchau <laugh>", "fim")])
+    assert [t.sfx for t in sw.limit_sfx(mk(), ["trombone", "socorro"])] == ["", "", "", "", "trombone", "", "", ""]
+    assert not any(t.sfx for t in sw.limit_sfx(mk(), []))
