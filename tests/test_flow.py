@@ -1694,3 +1694,24 @@ def test_sem_humor_nao_vira_audio(monkeypatch):
 def _sem_espera(monkeypatch):
     from app import script_writer as sw
     monkeypatch.setattr(sw, "_WAITS", (0, 0))
+
+
+def test_geracao_manual_so_com_a_ia_principal(monkeypatch):
+    import dataclasses
+    from types import SimpleNamespace as N
+    from app import script_writer as sw
+    used = []
+    def gc(model, contents, config):
+        used.append(model)
+        raise RuntimeError("429 RESOURCE_EXHAUSTED")
+    monkeypatch.setattr(sw.genai, "Client", lambda **k: N(models=N(generate_content=gc)))
+    monkeypatch.setattr(sw, "gemini_keys", lambda s: ["a", "b"])
+    monkeypatch.setattr(sw.time, "sleep", lambda *_: None)
+    s = dataclasses.replace(main.S, text_model="boa", text_fallbacks="r1,r2-lite")
+    with pytest.raises(RuntimeError):
+        sw._generate(s, "x", main_only=True)
+    assert used == ["boa", "boa"]
+    used.clear()
+    with pytest.raises(RuntimeError):
+        sw._generate(s, "x")
+    assert "r1" in used

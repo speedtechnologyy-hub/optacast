@@ -236,10 +236,12 @@ _used = threading.local()  # último modelo que respondeu nesta tarefa
 
 
 def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: float | None = None,
-              timeout_s: int = 100, light: bool = False) -> str:
+              timeout_s: int = 100, light: bool = False, main_only: bool = False) -> str:
     """Pede texto ao Gemini. Se o modelo estiver lotado/indisponível (503, 429...), espera um pouco e tenta o
     próximo modelo da lista, em vez de derrubar o episódio. Sem retentativas escondidas do SDK."""
     models = [s.text_model] + [m.strip() for m in (s.text_fallbacks or "").split(",") if m.strip()]
+    if main_only:  # as piadas da geração manual: ou a IA principal escreve, ou não grava
+        models = models[:1]
     if light:  # tarefa simples: a IA leve primeiro, e a cota da principal fica para escrever o roteiro
         models = [m for m in models if "lite" in m] + [m for m in models if "lite" not in m]
     cfg = types.GenerateContentConfig(
@@ -669,7 +671,7 @@ Devolva SOMENTE o JSON completo e reescrito, no mesmo formato.
 
 def punch_up(script: "Script", transcript: str, s: Settings, facts: str, group: str,
              names: list[str] | None, words: int, sfx: "dict[str, str] | None" = None, recent: list[str] | None = None,
-             format_today: str = "", liked: list[str] | None = None) -> "tuple[Script, str]":
+             format_today: str = "", liked: list[str] | None = None, main_only: bool = False) -> "tuple[Script, str]":
     """Segunda mão só de humor (tom zoeira). Se falhar ou piorar a estrutura, fica o roteiro original.
     Devolve (roteiro, motivo_da_falha); motivo vazio = deu certo."""
     payload = {
@@ -689,7 +691,7 @@ def punch_up(script: "Script", transcript: str, s: Settings, facts: str, group: 
                 script=json.dumps(payload, ensure_ascii=False),
                 summary_note=' e "summary"' if script.summary else "",
             ),
-            json_mode=True, temperature=1.0, timeout_s=150,
+            json_mode=True, temperature=1.0, timeout_s=150, main_only=main_only,
         )
         out = _parse(raw, s)
         if len(out) < max(6, len(script) // 2):
@@ -844,14 +846,14 @@ def write_script(
                 log.info("roteiro: escrito (%d falas); passando pelo retoque de humor", len(script))
                 _used.model = ""
                 funny, why = punch_up(script, joined, s, build_facts(stats, s.top_title),
-                                      strip_emoji(group_name) or "grupo", names, words, sfx, recent, format_today, liked)
+                                      strip_emoji(group_name) or "grupo", names, words, sfx, recent, format_today, liked, main_only=strict)
                 for wait in (_WAITS[:1] if strict else _WAITS):  # o limite grátis por minuto passa sozinho
                     if not why:
                         break
                     log.warning("humor não rodou (%s); tentando de novo em %d s", why, wait)
                     time.sleep(wait)
                     funny, why = punch_up(script, joined, s, build_facts(stats, s.top_title),
-                                          strip_emoji(group_name) or "grupo", names, words, sfx, recent, format_today, liked)
+                                          strip_emoji(group_name) or "grupo", names, words, sfx, recent, format_today, liked, main_only=strict)
                 writer = getattr(_used, "model", "")
                 if why and strict and not why.startswith("o retoque devolveu"):  # dia fraco, com poucas falas, passa
                     raise SemHumor(f"humor falhou, parei antes de gravar: {why}")
