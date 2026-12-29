@@ -1517,7 +1517,7 @@ def test_episodio_modelo_guia_so_o_mesmo_grupo(monkeypatch):
     a, b = ep("mod1@g.us", "piada do um"), ep("mod2@g.us", "piada do dois")
     assert client.post(f"/api/episodes/{a}/like?on=true").json()["liked"] and client.post(f"/api/episodes/{b}/like").status_code == 200
     mine = [pipeline._brief(p) for p in pipeline._past_scripts(main.db, "mod1@g.us", 2, "liked")]
-    assert mine == ["Caio: piada do um"] and "MODELO DE ESTILO" in sw.build_liked(mine) and sw.build_liked([]) == ""
+    assert mine == ["Caio: piada do um"] and "MODELO DE ENERGIA" in sw.build_liked(mine) and sw.build_liked([]) == ""
     client.post(f"/api/episodes/{a}/like?on=false")
     assert pipeline._past_scripts(main.db, "mod1@g.us", 2, "liked") == []
 
@@ -1632,3 +1632,20 @@ def test_zoeira_em_ritmo_de_stand_up():
     assert "STAND-UP EM DUPLA" in sw.PUNCHUP_PROMPT and "nunca um fato novo" in sw.PUNCHUP_PROMPT
     assert "com carinho" not in sw.PUNCHUP_PROMPT and "COPIADA letra por letra" in sw.VERIFY_PROMPT
     assert "como xingamento contra uma pessoa" in sw.PUNCHUP_PROMPT  # o limite continua
+
+
+def test_nao_copia_o_episodio_anterior(monkeypatch):
+    from app import script_writer as sw
+    past = ["Caio: Salve, viciados do Tretas do WOD! Começando o resumo!\nBia: Momento solene com a Frase do Dia, dita pelo filósofo Rodrigues\nCaio: Poesia pura! <laugh> Rodada"]
+    mk = lambda *x: sw.Script([sw.Turn("Caio", "", k) for k in x])
+    sc = mk("Salve, viciados do Tretas do WOD! Hoje tem", "Bia: Momento solene com a Frase do Dia! Wilson", "<short pause> Poesia pura! Outra coisa", "fala nova demais")
+    got = sw.repeated(sc, past, "", "Tretas do WOD")
+    assert any("salve viciados" in g for g in got) and "momento solene com a frase do dia" in " ".join(got) and "poesia pura" in got and len(got) == 3
+    assert sw.repeated(mk("tretas do wod"), past, "", "Tretas do WOD") == []
+    assert sw.repeated(mk("ele disse momento solene com"), past, "Fulano: momento solene com voces") == []
+    seen = []
+    monkeypatch.setattr(sw, "_generate", lambda s, p, **k: seen.append(p) or "{}")
+    s = main.S.model_copy(update={"tone": "zoeira"}) if hasattr(main.S, "model_copy") else __import__("dataclasses").replace(main.S, tone="zoeira")
+    sw.verify_script(sc, "t", s, copied=got)
+    sw.punch_up(sc, "t", s, "", "g", [], 400, format_today="leilão maluco")
+    assert "poesia pura" in seen[0] and "Episódio de humor" in seen[0] and "leilão maluco" in seen[1]

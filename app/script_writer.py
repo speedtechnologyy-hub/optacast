@@ -458,12 +458,12 @@ VERIFY_PROMPT = """Você é um checador de fatos de um podcast. Abaixo estão a 
 FONTES VÁLIDAS: a transcrição e os DADOS do dia (total de mensagens, ranking, prêmios) abaixo. Os DADOS são verdadeiros e calculados por código.
 
 Revise cada fala do roteiro:
-0. NÃO REMOVA a estrutura do episódio: saudação com o nome do grupo, boas-vindas ao podcast, PLACAR (total de mensagens e ranking/"{top_title}" conforme os DADOS), prêmios dos DADOS, "Frase do dia", "Passando para o restante dos acontecimentos" e o fechamento com a despedida. Se faltar o placar ou a saudação com o nome do grupo, RESTAURE usando os DADOS.
+0. {keep_note}NÃO REMOVA a estrutura do episódio: saudação com o nome do grupo, boas-vindas ao podcast, PLACAR (total de mensagens e ranking/"{top_title}" conforme os DADOS), prêmios dos DADOS, "Frase do dia", "Passando para o restante dos acontecimentos" e o fechamento com a despedida. Se faltar o placar ou a saudação com o nome do grupo, RESTAURE usando os DADOS.
 1. Tudo que for dito sobre o que as pessoas falaram ou fizeram precisa estar na transcrição. Apague ou reescreva o que afirmar como FATO algo que não aparece: motivo suposto, falas ou ações atribuídas a alguém, lugar, número ou desfecho inventado. Piadas, comparações exageradas, apelidos e ironia dos APRESENTADORES (claramente opinião/zoeira, sem afirmar fato novo) devem ser MANTIDAS.
 2. Os nomes das pessoas devem estar escritos exatamente como na transcrição.
 3. Gírias, termos do jogo, códigos e valores ficam como foram escritos (não expanda, não "traduza", não corte letras: "10A" continua "10A").
 3b. Remova DETALHES FACTUAIS pequenos inventados (roupas, objetos, cenas, acontecimentos) que não estão na transcrição. Mas NÃO corte a graça: comparações absurdas, exageros de opinião e provocações dos apresentadores ficam, desde que não digam que algo novo aconteceu.
-3c. Troque por outra fala verdadeira, ou remova, qualquer fala (mesmo citação real) que use orientação sexual, raça, religião ou doença como xingamento contra uma pessoa, ou que use termo pejorativo para gay. Palavrão, zoeira pesada, duplo sentido e o que a própria pessoa contou sobre si FICAM como estão, não amenize.
+{repeat_note}3c. Troque por outra fala verdadeira, ou remova, qualquer fala (mesmo citação real) que use orientação sexual, raça, religião ou doença como xingamento contra uma pessoa, ou que use termo pejorativo para gay. Palavrão, zoeira pesada, duplo sentido e o que a própria pessoa contou sobre si FICAM como estão, não amenize.
 4. Fala que está certa é COPIADA letra por letra, com palavrão e tudo: você corrige fato, não reescreve piada. Mantenha o tom, o humor e as reações dos apresentadores. Opiniões e brincadeiras dos apresentadores são permitidas, desde que não afirmem fatos novos.
 5. Mantenha a estrutura: os mesmos campos speaker, style, transition, sfx, o "memory"{summary_note}. Se uma fala só tinha invenção, troque por algo curto e verdadeiro ou remova.
 Devolva SOMENTE o JSON completo e corrigido, no mesmo formato.
@@ -483,7 +483,7 @@ ROTEIRO:
 
 
 def verify_script(script: Script, transcript: str, s: Settings, facts: str = "", group: str = "",
-                  names: list[str] | None = None) -> Script:
+                  names: list[str] | None = None, copied: list[str] | None = None) -> Script:
     """Segunda passada: corta o que o roteiro inventou. Se algo falhar, fica o roteiro original."""
     payload = {
         "turns": [
@@ -501,6 +501,11 @@ def verify_script(script: Script, transcript: str, s: Settings, facts: str = "",
                 transcript=transcript, script=json.dumps(payload, ensure_ascii=False),
                 facts=facts or "(nenhum)", group=group or "grupo", people=", ".join(names or []) or "(ver transcrição)",
                 top_title=s.top_title, summary_note=' e o "summary"' if script.summary else "",
+                keep_note=("Episódio de humor: ele NÃO precisa de \"Frase do dia\", de \"restante dos acontecimentos\" nem do ranking "
+                           "completo, então não acrescente se faltar. No mais, " if s.tone == "zoeira" else ""),
+                repeat_note=("3a. REPETIDO: estas expressões já foram usadas em episódio anterior. Reescreva cada trecho com outras "
+                             "palavras e outra piada, no mesmo tom e sem fato novo: " + "; ".join(f'"{c}"' for c in copied) + ".\n"
+                             if copied else ""),
             ),
             json_mode=True, temperature=0.2,
         )
@@ -566,10 +571,10 @@ def limit_sfx(script: "Script", allowed) -> "Script":
 def build_liked(liked: list[str] | None) -> str:
     if not liked:
         return ""
-    return ("\n- MODELO DE ESTILO (o mais importante): o dono do grupo AMOU os episódios abaixo. Escreva o de hoje com a MESMA "
-            "energia, tipo de piada, ousadia e jeito de emendar um assunto no outro. Quando outra regra de estilo brigar com o "
-            "modelo, siga o modelo. É só o estilo: os fatos são os de hoje, e as piadas, apelidos e aberturas têm que ser "
-            "novos. Os LIMITES continuam valendo mesmo que o modelo tenha passado deles.\n<<<\n"
+    return ("\n- MODELO DE ENERGIA: a galera riu muito dos episódios abaixo. Aprenda POR QUE funcionou (falas reais absurdas, "
+            "ousadia, deboche em cima de gente conhecida) e faça igual com os fatos de hoje. Eles JÁ FORAM AO AR: a turma decorou. "
+            "Copiar frase, bordão, abertura, despedida, comparação ou a ordem das partes mata a graça. Os LIMITES "
+            "continuam valendo mesmo que o modelo tenha passado deles.\n<<<\n"
             + "\n---\n".join(liked) + "\n>>>")
 
 
@@ -579,6 +584,32 @@ def build_recent(recent: list[str] | None) -> str:
     return ("\n- NÃO REPITA os episódios anteriores deste grupo, que estão abaixo. Proibido reaproveitar abertura, despedida, "
             "apelidos, comparações, bordões e piadas deles. Eles NÃO são fonte de fatos de hoje:\n<<<\n"
             + "\n---\n".join(recent) + "\n>>>")
+
+
+def _tokens(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+", re.sub(r"<[^>]*>", " ", text).lower())
+
+
+def repeated(script: "Script", past: list[str] | None, transcript: str = "", ignore: str = "") -> list[str]:
+    """Expressões do roteiro que já foram ao ar em episódio anterior (3+ palavras seguidas, ou o começo de uma fala).
+    Não conta o que a galera escreveu hoje nem o que está em `ignore` (nome do grupo, despedida padrão, números)."""
+    old = [_tokens(re.sub(r"^[^:\n]{1,20}:", "", ln)) for p in past or [] for ln in p.splitlines()]
+    grams = {tuple(t[i:i + 3]) for t in old for i in range(len(t) - 2)}
+    starts = {tuple(t[:2]) for t in old if len(t) > 1 and min(map(len, t[:2])) >= 4}
+    today, skip, out = " " + " ".join(_tokens(transcript)) + " ", set(_tokens(ignore)), []
+    for t in script:
+        w, i = _tokens(t.text), 0
+        while i < len(w):
+            n = 0
+            while tuple(w[i + n:i + n + 3]) in grams:
+                n += 1
+            size = n + 2 if n else 2 if i == 0 and tuple(w[:2]) in starts else 0
+            bit = w[i:i + size]
+            phrase = " ".join(bit)
+            if size and len(phrase) >= 10 and not set(bit) <= skip and f" {phrase} " not in today and phrase not in out:
+                out.append(phrase)
+            i += size or 1
+    return out[:15]
 
 
 PUNCHUP_PROMPT = """Você é roteirista de HUMOR de podcast brasileiro de resenha (estilo Porta dos Fundos, Hermes e Renato, Podpah). Abaixo está o roteiro de um podcast de grupo de WhatsApp com os FATOS certos, mas as falas estão sem graça: parecem locutor lendo lista. Reescreva as falas dos dois apresentadores para dar RISADA DE VERDADE, mantendo os fatos.
@@ -597,14 +628,12 @@ COMO FAZER RIR:
 - Técnicas: exagero absurdo e específico; falsa seriedade (narrar o perrengue como jornal policial, novela ou partida de futebol); dar apelido ao personagem do dia; um apresentador faz de conta que é o advogado, o médico ou o juiz do caso; resposta rápida que piora a piada do outro; uma brincadeira recorrente que volta 2 ou 3 vezes e fecha o episódio (callback).
 - Escreva TODOS os números por extenso (ex.: "trezentas e noventa e oito mensagens", "sessenta"), nunca em algarismos, porque a voz lê o texto. Nunca use "Passando para o restante", "Fechamos por aqui" ou outras frases de locutor.
 - Faça do placar uma zoeira curta, mas MANTENHA o total de mensagens (por extenso) e o nome de quem mais falou, sem recitar lista toda. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
-- A "Frase do dia" vira um momento: um apresentador lê a frase real de forma teatral e o outro reage.
 - "[censurado]" na transcrição: não leia nem adivinhe a palavra. Conte a história sem aquela fala.
 - DATAS E HORAS faladas como gente fala: "primeiro de janeiro", "meia-noite", "cinco e quarenta da manhã". Nunca "zero um do zero um".
 - A despedida tem que ter a ver com algo que você contou no episódio, nunca uma frase solta.
 - O QUE ENTRA: leia o dia inteiro, do começo ao fim, e priorize tretas de verdade, zoeiras, pérolas e a informação que mexeu com o grupo. A graça maior é a PRÓPRIA GALERA: use as falas reais mais absurdas, palavra por palavra, com quem disse e em que situação, e o apresentador arremata por cima. Emende uma história na outra pelo assunto ou pelo personagem.
 - Todo remate nasce da história que acabou de ser contada. Piada solta, que o ouvinte não entende de onde veio, sai.
 - Cada coisa contada ganha um comentário debochado na mesma fala ou na resposta do outro. Não invente motivo para o que não tem motivo na transcrição (por que alguém falou muito, por exemplo).{recent_block}
-- Rodada relâmpago do restante: uma frase de fato + meia linha de zoeira por item.
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
 - EFEITOS SONOROS (campo "sfx"): {sfx_rule} Demais falas: "".
 - Use <laugh> em 3 a 5 das melhores piadas, nunca em todas.
@@ -612,7 +641,9 @@ COMO FAZER RIR:
 LIMITES (não negociáveis):
 - FATOS: só reconte o que está na TRANSCRIÇÃO. Os apresentadores podem exagerar na OPINIÃO e na COMPARAÇÃO, mas nunca afirmar que alguém disse ou fez algo que não aparece. Zoe com vontade o que a pessoa disse e fez no grupo, como amigo que perde a amizade mas não perde a piada; só não ataque a aparência nem tragédia de verdade (morte, doença, luto).
 - LIBERADO, sem amenizar: palavrão, xingamento entre eles, piada de duplo sentido, zoeira pesada com nome e o que a própria pessoa contou no grupo sobre a vida dela, inclusive sexual. As palavras "gay" e "LGBT" não são proibidas: valem quando a graça é a situação (o jogo que ficou todo arco-íris virou "WYD LGBT") ou quando a pessoa brinca consigo mesma; não troque por palavra mais fraca. Só NÃO use orientação sexual, raça, religião ou doença como xingamento contra uma pessoa, nem termo pejorativo para gay (nem falando de coisa ou do jogo), nem lendo a fala de outro: conte a história e faça graça com a censura, sem dizer nem insinuar o que era (ex.: "aí ele mandou uma que nem o advogado do podcast deixou eu ler"), no máximo uma vez por episódio e com palavras diferentes a cada dia.
-- Mantenha a mesma estrutura: saudação com o nome do grupo e boas-vindas ao podcast, total de mensagens e ranking dos DADOS (pode ser com graça, mas com os números certos), destaques, rodada relâmpago, fechamento com a despedida de sempre.
+- ESTRUTURA de hoje (substitui a do roteiro atual): (1) abertura que já entra zoando algo que aconteceu HOJE, com o nome do grupo; (2) placar em UMA fala: total de mensagens e quem mais falou, com os números dos DADOS e uma zoeira; no máximo mais um prêmio; (3) SÓ 3 ou 4 histórias, as mais engraçadas do dia, cada uma com 4 a 6 falas curtas (até umas 20 palavras): um conta, o outro corta, debocha, discorda ou piora, e a última fala é a pancada. O resto do dia fica de fora: história mal contada não faz ninguém rir; (4) despedida que volta na melhor piada do episódio. "Frase do dia" e rodada relâmpago são opcionais e entram sem anúncio.
+- ESQUETE: UMA das histórias, a que combinar melhor, vira cena neste formato: {format_today}. Os dois fazem os papéis e caem de cabeça na brincadeira, só com os fatos reais.
+- Os dois se zoam entre si pelo menos duas vezes. Nunca duas falas seguidas só contando fato.
 - Nomes exatamente como na lista de PESSOAS. Escreva para ser FALADO (números por extenso, sem emoji nem link).
 - Tamanho: no máximo {words} palavras. Mesmos campos: speaker, style, transition, sfx, text, e "memory"{summary_note}.
 
@@ -786,9 +817,13 @@ def write_script(
                     if not _placar_ok(funny, stats):
                         warn = "Humor aplicado, mas o placar ficou diferente do padrão."
             log.info("roteiro: pronto (%d falas); revisando fatos", len(script))
+            copied = repeated(script, (liked or []) + (recent or []), full_transcript,
+                              f"{group_name} {s.podcast_name} {s.sign_off} {build_facts(stats, s.top_title)}") if s.tone == "zoeira" else []
+            if copied:
+                log.info("roteiro: %d expressões repetidas de episódio anterior; pedindo outras", len(copied))
             checked = verify_script(
                 script, full_transcript, s, facts=build_facts(stats, s.top_title),
-                group=strip_emoji(group_name) or "grupo", names=names,
+                group=strip_emoji(group_name) or "grupo", names=names, copied=copied,
             )
             script = checked if _placar_ok(checked, stats) else script  # revisão não pode apagar o placar
             script = fit_length(script, s, words)
