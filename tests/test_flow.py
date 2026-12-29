@@ -1625,3 +1625,10 @@ def test_chaves_pelo_painel(monkeypatch):
     finally:
         assert client.delete("/api/keys/2").status_code == 200
     assert gemini_keys(main.S) == [env]
+
+
+def test_zoeira_em_ritmo_de_stand_up():
+    from app import script_writer as sw
+    assert "STAND-UP EM DUPLA" in sw.PUNCHUP_PROMPT and "nunca um fato novo" in sw.PUNCHUP_PROMPT
+    assert "com carinho" not in sw.PUNCHUP_PROMPT and "COPIADA letra por letra" in sw.VERIFY_PROMPT
+    assert "como xingamento contra uma pessoa" in sw.PUNCHUP_PROMPT  # o limite continua

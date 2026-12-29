@@ -277,7 +277,7 @@ BLOCK_PROMPT = """Resuma este trecho de uma conversa de grupo de WhatsApp em not
 Para cada assunto: quem levantou, quem respondeu ou propôs solução, detalhes concretos (nomes, números,
 ferramentas, datas), decisões e as melhores frases curtas (com o autor) e piadas. Ignore papo irrelevante.
 DÊ PRIORIDADE ao que é engraçado: tretas, zoeiras, pérolas, foras, exageros, situações absurdas. Para cada uma conte a
-situação (o que levou àquilo), copie de 1 a 3 falas reais exatas com o autor, e diga como terminou.
+situação (o que levou àquilo), copie de 1 a 3 falas reais exatas com o autor, com os palavrões como foram escritos, e diga como terminou.
 Linhas "[áudio] ..." são transcrições e "[imagem: ...]" são fotos. Nada de dados pessoais sensíveis,
 links ou telefones. Responda em português com tópicos, no máximo 4000 caracteres.
 
@@ -464,7 +464,7 @@ Revise cada fala do roteiro:
 3. Gírias, termos do jogo, códigos e valores ficam como foram escritos (não expanda, não "traduza", não corte letras: "10A" continua "10A").
 3b. Remova DETALHES FACTUAIS pequenos inventados (roupas, objetos, cenas, acontecimentos) que não estão na transcrição. Mas NÃO corte a graça: comparações absurdas, exageros de opinião e provocações dos apresentadores ficam, desde que não digam que algo novo aconteceu.
 3c. Troque por outra fala verdadeira, ou remova, qualquer fala (mesmo citação real) que use orientação sexual, raça, religião ou doença como xingamento contra uma pessoa, ou que use termo pejorativo para gay. Palavrão, zoeira pesada, duplo sentido e o que a própria pessoa contou sobre si FICAM como estão, não amenize.
-4. Mantenha o tom, o humor e as reações dos apresentadores. Opiniões e brincadeiras dos apresentadores são permitidas, desde que não afirmem fatos novos.
+4. Fala que está certa é COPIADA letra por letra, com palavrão e tudo: você corrige fato, não reescreve piada. Mantenha o tom, o humor e as reações dos apresentadores. Opiniões e brincadeiras dos apresentadores são permitidas, desde que não afirmem fatos novos.
 5. Mantenha a estrutura: os mesmos campos speaker, style, transition, sfx, o "memory"{summary_note}. Se uma fala só tinha invenção, troque por algo curto e verdadeiro ou remova.
 Devolva SOMENTE o JSON completo e corrigido, no mesmo formato.
 
@@ -583,6 +583,14 @@ def build_recent(recent: list[str] | None) -> str:
 
 PUNCHUP_PROMPT = """Você é roteirista de HUMOR de podcast brasileiro de resenha (estilo Porta dos Fundos, Hermes e Renato, Podpah). Abaixo está o roteiro de um podcast de grupo de WhatsApp com os FATOS certos, mas as falas estão sem graça: parecem locutor lendo lista. Reescreva as falas dos dois apresentadores para dar RISADA DE VERDADE, mantendo os fatos.
 
+É STAND-UP EM DUPLA, NÃO NOTÍCIA:
+- Cada história é um número de comédia: PREPARAÇÃO (o fato real, em uma frase, com quem fez), VIRADA (a piada que o ouvinte não espera) e mais uma ou duas PIORADAS em cima da mesma piada antes de mudar de assunto. A palavra mais engraçada fica no FIM da fala, e ninguém explica a piada depois.
+- Observação de comediante: aponte o ridículo do que a pessoa REALMENTE disse ou fez, compare com vida de brasileiro (sogra, boleto, fila do SUS, churrasco, grupo da família) e tome partido. Os apresentadores têm opinião, debocham, se indignam e se zoam entre si.
+- PALAVRÃO: a fala real que tem palavrão é lida COM o palavrão, igual a pessoa escreveu, com o nome dela. Os apresentadores também xingam na reação, como amigo no bar, onde dá força à piada, não em toda frase. Nunca troque por "caramba", "poxa" ou "aquela palavra".
+- Fale direto com a pessoa zoada de vez em quando ("ô Fulano, me explica uma coisa, irmão").
+- MENTIRA NÃO TEM GRAÇA: a piada é o comentário EM CIMA do fato, nunca um fato novo. Exagero tem que soar como exagero na hora. Nunca ponha na boca de alguém frase que a pessoa não escreveu.
+- Antes de devolver, releia cada fala: se não informa, não prepara piada e não faz rir, corte ou reescreva.
+
 COMO FAZER RIR:
 - Transforme cada destaque em cena: um conta, o outro reage com espanto, deboche ou grito e eles se zoam. Frases curtas, ritmo de stand-up, remate engraçado na última fala do destaque.
 - A piada precisa ser ESPECÍFICA do que aconteceu (use os detalhes reais: nomes, número da porta, apelidos, falas citadas), nunca genérica tipo "foi um dia quente" ou "derreter a tomada". Piada que serviria para qualquer grupo está proibida.
@@ -602,7 +610,7 @@ COMO FAZER RIR:
 - Use <laugh> em 3 a 5 das melhores piadas, nunca em todas.
 
 LIMITES (não negociáveis):
-- FATOS: só reconte o que está na TRANSCRIÇÃO. Os apresentadores podem exagerar na OPINIÃO e na COMPARAÇÃO, mas nunca afirmar que alguém disse ou fez algo que não aparece. Não ofenda ninguém de verdade (nada de preconceito, nem ataque a defeito pessoal); zoe a situação e o perrengue, com carinho.
+- FATOS: só reconte o que está na TRANSCRIÇÃO. Os apresentadores podem exagerar na OPINIÃO e na COMPARAÇÃO, mas nunca afirmar que alguém disse ou fez algo que não aparece. Zoe com vontade o que a pessoa disse e fez no grupo, como amigo que perde a amizade mas não perde a piada; só não ataque a aparência nem tragédia de verdade (morte, doença, luto).
 - LIBERADO, sem amenizar: palavrão, xingamento entre eles, piada de duplo sentido, zoeira pesada com nome e o que a própria pessoa contou no grupo sobre a vida dela, inclusive sexual. As palavras "gay" e "LGBT" não são proibidas: valem quando a graça é a situação (o jogo que ficou todo arco-íris virou "WYD LGBT") ou quando a pessoa brinca consigo mesma; não troque por palavra mais fraca. Só NÃO use orientação sexual, raça, religião ou doença como xingamento contra uma pessoa, nem termo pejorativo para gay (nem falando de coisa ou do jogo), nem lendo a fala de outro: conte a história e faça graça com a censura, sem dizer nem insinuar o que era (ex.: "aí ele mandou uma que nem o advogado do podcast deixou eu ler"), no máximo uma vez por episódio e com palavras diferentes a cada dia.
 - Mantenha a mesma estrutura: saudação com o nome do grupo e boas-vindas ao podcast, total de mensagens e ranking dos DADOS (pode ser com graça, mas com os números certos), destaques, rodada relâmpago, fechamento com a despedida de sempre.
 - Nomes exatamente como na lista de PESSOAS. Escreva para ser FALADO (números por extenso, sem emoji nem link).
@@ -676,7 +684,7 @@ def _placar_ok(script: "Script", stats: dict) -> bool:
 
 SHORTEN_PROMPT = """O roteiro de podcast abaixo tem {now} palavras e precisa ter NO MÁXIMO {words}. Encurte sem perder a graça:
 - Corte primeiro os assuntos mais fracos e os itens da rodada relâmpago, depois palavras sobrando em cada fala.
-- Mantenha as melhores piadas e tretas inteiras, a abertura, o total de mensagens com quem mais falou, e a despedida.
+- Mantenha as melhores piadas e tretas inteiras (o fato que prepara e a frase que arremata, com os palavrões como estão), a abertura, o total de mensagens com quem mais falou, e a despedida.
 - Não acrescente fato, nome nem piada nova. Mesmos campos: speaker, style, transition, sfx, text, e "memory"{summary_note}.
 Devolva SOMENTE o JSON completo, no mesmo formato.
 
