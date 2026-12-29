@@ -105,10 +105,10 @@ async function home(){
         `<b>${g.pending?msgs(g.pending):"Nenhuma mensagem"}</b> ${base}${g.last_msg_min!=null?`, a última ${ago(g.last_msg_min)}`:""}.${g.next&&g.pending<s.min_messages?` O episódio só sai com pelo menos ${s.min_messages}.`:""}${g.review?" O episódio espera sua aprovação antes de ir para o grupo.":""}`;
       return`<article class="hero"><div class="who"><span>${esc(g.name)}</span><a href="#/grupos/${enc(g.jid)}">Configurar</a></div>
         <div class="when">${esc(title)}</div>${g.running?`<div class="live" aria-hidden="true">${"<i></i>".repeat(14)}</div>`:""}<p>${text}</p>
-        ${g.running?"":`<div class="btns"><button class="btn" data-new="${esc(g.jid)}">Criar episódio agora</button>${g.paused_today||g.next&&dayName(g.next)==="hoje"?`<button class="btn quiet" data-pause="${esc(g.jid)}">${g.paused_today?"Retomar hoje":"Pular hoje"}</button>`:""}</div>`}</article>
+        ${g.running?"":`<div class="btns"><button class="btn" data-new="${esc(g.jid)}">Gerar para ouvir</button><button class="btn quiet" data-new="${esc(g.jid)}" data-direct="1">Gerar e enviar</button>${g.paused_today||g.next&&dayName(g.next)==="hoje"?`<button class="btn quiet" data-pause="${esc(g.jid)}">${g.paused_today?"Retomar hoje":"Pular hoje"}</button>`:""}</div>`}</article>
       ${w?epPanel(w,"Esperando sua aprovação",`<button class="btn" data-send="${w.id}">Enviar ao grupo</button>`):""}
       ${e?epPanel(e,"Último episódio enviado",""):""}`}).join("");
-    $$("[data-new]").forEach(b=>b.onclick=()=>create(s.groups.find(g=>g.jid===b.dataset.new),s.min_messages,redo));
+    $$("[data-new]").forEach(b=>b.onclick=()=>create(s.groups.find(g=>g.jid===b.dataset.new),s.min_messages,redo,!!b.dataset.direct));
     $$("[data-pause]").forEach(b=>b.onclick=()=>{const g=s.groups.find(x=>x.jid===b.dataset.pause);act(b,"",async()=>{await api("/api/groups/"+enc(g.jid),{method:"PUT",body:{pause_today:!g.paused_today}});toast(g.paused_today?"O episódio de hoje voltou":"Hoje não sai episódio automático");await redo()})});
     epActions(()=>redo())};
   redo=await live(status,draw,6000)}
@@ -118,25 +118,25 @@ function epPanel(e,title,extra){return`<div class="panel" style="margin-bottom:1
   ${e.audio?`<div class="player">${playBtn(e)}${waveBox(e)}</div>`:""}<div class="foot"><span class="dim small">${range(e)}</span><div class="btns">${extra}${e.audio?`<button class="btn text" data-script="${e.id}">Ler roteiro</button>`:""}</div></div></div>`}
 
 /* ---------- criar episódio ---------- */
-function create(g,min,after){
+function create(g,min,after,direct){
   const first=g.pending>=min?"last":"day",y=new Date();y.setHours(Math.max(0,y.getHours()-6),0,0,0);
-  const b=openDlg("Criar episódio",`<fieldset><legend>Quais mensagens entram?</legend><div class="pick">
+  const b=openDlg(direct?"Gerar e enviar ao grupo":"Gerar para ouvir",`<fieldset><legend>Quais mensagens entram?</legend><div class="pick">
     ${opt("last",g.after_last?"Desde o último episódio":"Todas as novas",cap(when(g.since))+" até agora",g.pending)}
     ${opt("day","Últimas 24 horas","Pode repetir assunto que já saiu",g.day)}
     ${opt("since","A partir de uma hora que eu escolher","","")}</div></fieldset>
     <div id="sw" hidden style="margin-top:12px"><input type="datetime-local" id="sd" aria-label="Data e hora de início" value="${iso(y)}" max="${iso(new Date())}"></div>
     <p class="hint" id="cw" role="status"></p>
-    <div class="btns"><button class="btn" id="cl">Criar e ouvir antes</button><button class="btn soft" id="cs">Criar e enviar ao grupo</button></div>`);
+    <p class="hint">${direct?"Vai para o grupo assim que ficar pronto, sem você ouvir antes.":"Nada vai para o grupo. Quando ficar pronto, você ouve em Episódios e envia de lá se gostar."}</p><div class="btns"><button class="btn" id="cl">${direct?"Gerar e enviar ao grupo":"Gerar para ouvir"}</button></div>`);
   function opt(v,t,s,n){return`<label><input type="radio" name="per" value="${v}" ${v===first?"checked":""}><span><span><b>${t}</b><small>${s}</small></span><span class="count" data-n="${v}">${n===""?"":n+"<small>mensagens</small>"}</span></span></label>`}
   const n={last:g.pending,day:g.day,since:null};let seq=0;
   const cur=()=>$("[name=per]:checked",b).value;
-  const show=()=>{const v=cur(),k=n[v];$("#sw",b).hidden=v!=="since";$("#cl",b).disabled=$("#cs",b).disabled=!k;
+  const show=()=>{const v=cur(),k=n[v];$("#sw",b).hidden=v!=="since";$("#cl",b).disabled=!k;
     $("#cw",b).textContent=k===null?"Contando mensagens…":k===0?"Não há mensagens guardadas nesse período. Se o grupo teve conversa, importe em Ajustes.":k<min?`São só ${msgs(k)}. O episódio vai sair bem curto.`:""};
   const count=async()=>{const me=++seq,v=$("#sd",b).value;n.since=null;show();if(!v)return;try{const r=await api(`/api/groups/${enc(g.jid)}/count?since=${enc(v)}`);if(me!==seq||!b.isConnected)return;n.since=r.count;$("[data-n=since]",b).innerHTML=`${r.count}<small>mensagens</small>`;show()}catch(e){toast(e.message,true)}};
   $$("[name=per]",b).forEach(i=>i.onchange=()=>cur()==="since"?count():show());$("#sd",b).onchange=count;show();
   const run=send=>async e=>{const v=cur(),q=v==="since"?"since="+enc($("#sd",b).value):"period="+v;
     await act(e.target,"Começando…",async()=>{await api(`/api/groups/${enc(g.jid)}/run?send=${send}&${q}`,{method:"POST"});dlg.close();toast(send?"Criando. Vai para o grupo assim que ficar pronto.":"Criando. Aparece em Episódios quando ficar pronto.");if(here("#/inicio"))setTimeout(()=>after&&after(),700);else location.hash="#/inicio"})};
-  $("#cl",b).onclick=run(false);$("#cs",b).onclick=run(true)}
+  $("#cl",b).onclick=run(!!direct)}
 
 /* ---------- episódios ---------- */
 let filter="todos",openEp=null;
