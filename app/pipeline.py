@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import audio, script_writer, sync, voice
+from . import audio, script_writer, sync, voice, sounds
 from .config import DEFAULT_INTRO, Settings
 from .db import DB
 from .script_writer import expand_units
@@ -202,15 +202,11 @@ def _brief(turns: list[dict]) -> str:
     return "\n".join(f"{t.get('speaker', '')}: {t.get('text', '')}" for t in turns)[:4000]
 
 
-def sfx_today(past: list[list[dict]], g: dict) -> list[str]:
-    """Sem som por padrão. Ligado no painel: um por episódio, e nunca o mesmo da última vez."""
+def sfx_today(past: list[list[dict]], g: dict, data_dir: Path) -> dict[str, str]:
+    """Sem som por padrão. Ligado no painel: até 3 por episódio, cada um uma vez só, revezando com os do último."""
     if g.get("sfx_mode") != "sim":
-        return []
-    used = [{t.get("sfx") for t in p if t.get("sfx")} for p in past]
-    last = next((u for u in used if u), set())
-    if len(last) > 1:  # episódios antigos tocavam vários: não dá para dizer qual foi "o último"
-        last = set()
-    return [n for n in ("rimshot", "trombone", "socorro") if n not in last]
+        return {}
+    return sounds.for_today(data_dir, {t.get("sfx") for t in past[0] if t.get("sfx")} if past else set())
 
 
 def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0) -> dict:
@@ -251,7 +247,7 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0) -> dict:
             format_transcript(rows, s.tz), eff, g.get("spoken_name") or g["name"], compute_stats(rows, tz=s.tz),
             now.hour, db.recent_memory(jid), _weekly(s, db, jid, now, end, owner),
             sorted({who for who, _t, _ts in rows}),
-            sfx=sfx_today(past, g), recent=[_brief(p) for p in past[:2]],
+            sfx=sfx_today(past, g, s.data_dir), recent=[_brief(p) for p in past[:2]],
             liked=[_brief(p) for p in _past_scripts(db, jid, 2, "liked")],
             format_today=script_writer.FORMATS[(now.toordinal() + sum(map(ord, jid))) % len(script_writer.FORMATS)],
         )

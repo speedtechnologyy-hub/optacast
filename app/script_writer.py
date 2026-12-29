@@ -194,6 +194,11 @@ def build_memory(notes: list[str] | None) -> str:
     )
 
 
+def _sfx_name(v) -> str:
+    n = str(v or "").strip().lower()
+    return n if re.fullmatch(r"[a-z0-9_]{2,45}", n) else ""
+
+
 def _parse(raw: str, s: Settings) -> Script:
     raw = raw.strip()
     raw = re.sub(r"^```(?:json)?|```$", "", raw, flags=re.M).strip()
@@ -210,7 +215,7 @@ def _parse(raw: str, s: Settings) -> Script:
             speaker = s.host_a if i % 2 == 0 else s.host_b
         turns.append(
             Turn(speaker, str(t.get("style", "")).strip(), text, t.get("transition") is True,
-                 str(t.get("sfx", "")).strip().lower() if str(t.get("sfx", "")).strip().lower() in ("rimshot", "trombone", "socorro") else "")
+                 _sfx_name(t.get("sfx")))
         )
     if len(turns) < 2:
         raise ValueError("roteiro curto demais")
@@ -526,28 +531,35 @@ FORMATS = (
     "reality show, com eliminação e depoimento no confessionário",
     "aula de história, contando o caso como se tivesse acontecido há mil anos",
 )
-_SFX_ALL = ("rimshot", "trombone", "socorro")
+MAX_SFX = 3
 
 
-def sfx_rule(allowed: list[str] | None) -> str:
-    """Efeito sonoro é tempero: no máximo um por episódio, e só dos liberados para hoje."""
+def sfx_rule(allowed) -> str:
+    """Quais sons a IA pode usar hoje e quando cada um toca. `allowed`: nome -> momento."""
     if not allowed:
         return 'HOJE NÃO TEM efeito sonoro: deixe "sfx" vazio ("") em TODAS as falas.'
-    return ("Exatamente UM efeito no episódio inteiro, na melhor piada do dia. "
-            f"Hoje só pode ser: {', '.join(allowed)}.")
+    items = "; ".join(f'"{n}": {w}' for n, w in dict(allowed).items())
+    return (f"HOJE use de 2 a {MAX_SFX} efeitos, cada um no máximo UMA vez, bem espaçados, sempre na fala que TERMINA na piada ou no "
+            f"momento certo. Só estes, com o momento de cada um: {items}.")
 
 
-def limit_sfx(script: "Script", allowed: list[str] | None) -> "Script":
-    """Garante no código o que foi pedido à IA: um efeito só, dos liberados."""
-    used = False
-    for t in script:
-        if t.sfx and (used or t.sfx not in (allowed or [])):
+def limit_sfx(script: "Script", allowed) -> "Script":
+    """Garante no código: só os liberados, até 3, sem repetir e com pelo menos 3 falas de distância."""
+    allowed, used, last = dict(allowed or {}), set(), -9
+    for i, t in enumerate(script):
+        if t.sfx and (t.sfx not in allowed or t.sfx in used or len(used) >= MAX_SFX or i - last < 3):
             t.sfx = ""
-        used = used or bool(t.sfx)
-    if allowed and not used:  # a IA esqueceu: entra depois da última risada do miolo (nunca na abertura nem na despedida)
-        mid = [t for t in script[2:-2] if "<laugh>" in t.text]
-        if mid:
-            mid[-1].sfx = next((n for n in ("rimshot", "trombone") if n in allowed), allowed[0])
+        if t.sfx:
+            used.add(t.sfx)
+            last = i
+    for name in [n for n in ("rimshot", "trombone") if n in allowed and n not in used]:  # a IA pôs de menos: completa até 2
+        if len(used) >= 2:
+            break
+        marks = [i for i, t in enumerate(script) if t.sfx]
+        spot = [i for i in range(2, len(script) - 1) if "<laugh>" in script[i].text and all(abs(i - k) >= 3 for k in marks)]
+        if spot:
+            script[spot[-1]].sfx = name
+            used.add(name)
     return script
 
 
@@ -586,7 +598,7 @@ COMO FAZER RIR:
 - Cada coisa contada ganha um comentário debochado na mesma fala ou na resposta do outro. Não invente motivo para o que não tem motivo na transcrição (por que alguém falou muito, por exemplo).{recent_block}
 - Rodada relâmpago do restante: uma frase de fato + meia linha de zoeira por item.
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
-- EFEITOS (campo "sfx"): "socorro" quando alguém não conseguiu fazer algo e pediu ajuda; "trombone" quando alguém soltou uma pérola e se corrigiu ("viajei", "nem vi", "tava ratiando"); "rimshot" quando alguém deu um corte seco ou resposta afiada. {sfx_rule} Demais falas: "".
+- EFEITOS SONOROS (campo "sfx"): {sfx_rule} Demais falas: "".
 - Use <laugh> em 3 a 5 das melhores piadas, nunca em todas.
 
 LIMITES (não negociáveis):
@@ -611,7 +623,7 @@ Devolva SOMENTE o JSON completo e reescrito, no mesmo formato.
 
 
 def punch_up(script: "Script", transcript: str, s: Settings, facts: str, group: str,
-             names: list[str] | None, words: int, sfx: list[str] | None = None, recent: list[str] | None = None,
+             names: list[str] | None, words: int, sfx: "dict[str, str] | None" = None, recent: list[str] | None = None,
              format_today: str = "", liked: list[str] | None = None) -> "tuple[Script, str]":
     """Segunda mão só de humor (tom zoeira). Se falhar ou piorar a estrutura, fica o roteiro original.
     Devolve (roteiro, motivo_da_falha); motivo vazio = deu certo."""
@@ -705,7 +717,7 @@ def fit_length(script: "Script", s: Settings, words: int) -> "Script":
 def write_script(
     transcript: str, s: Settings, group_name: str = "", stats: dict | None = None, hour: int = 19,
     memory: list[str] | None = None, weekly: dict | None = None, names: list[str] | None = None,
-    sfx: list[str] | None = None, recent: list[str] | None = None, format_today: str = "",
+    sfx: "dict[str, str] | None" = None, recent: list[str] | None = None, format_today: str = "",
     liked: list[str] | None = None,
 ) -> Script:
     full_transcript = transcript

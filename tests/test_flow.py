@@ -1388,16 +1388,35 @@ def test_gerar_para_ouvir_na_hora_nao_perde_o_automatico(monkeypatch):
     asyncio.run(main._tick()); time.sleep(0.2); assert ran == [JID]
 
 
-def test_sons_sao_raros_e_nao_repetem():
+def test_sons_ate_tres_sem_repetir():
     from app import script_writer as sw
-    f, P = main.pipeline.sfx_today, lambda *n: [{"text": "a", "sfx": x} for x in (n or ("",))]
-    assert f([P("rimshot")], {"sfx_mode": "sim"}) == ["trombone", "socorro"]  # todo dia um, sem repetir o de ontem
-    assert f([P(), P("trombone")], {"sfx_mode": "sim"}) == ["rimshot", "socorro"]  # volta com outro
-    assert f([], {"sfx_mode": "sim"}) == ["rimshot", "trombone", "socorro"] and f([P()], {}) == []
-    sc = lambda: sw.Script([sw.Turn("Caio", "", "x", sfx=n) for n in ("trombone", "rimshot", "socorro")])
-    assert [t.sfx for t in sw.limit_sfx(sc(), ["rimshot", "socorro"])] == ["", "rimshot", ""]
-    assert not any(t.sfx for t in sw.limit_sfx(sc(), []))
+    mk = lambda *n: sw.Script([sw.Turn("Caio", "", "x", sfx=k) for k in n])
+    ok = {"rimshot": "a", "trombone": "b", "x_vaia": "c", "x_grito": "d"}
+    n = ("", "rimshot", "x_vaia", "", "x_vaia", "", "", "rimshot", "trombone", "", "", "x_grito", "")
+    assert [t.sfx for t in sw.limit_sfx(mk(*n), ok)] == ["", "rimshot", "", "", "x_vaia", "", "", "", "trombone", "", "", "", ""]
+    assert not any(t.sfx for t in sw.limit_sfx(mk("rimshot", "", ""), {}))
+    fun = sw.Script([sw.Turn("Caio", "", "piada <laugh>" if i in (3, 8) else "fala") for i in range(12)])
+    assert [i for i, t in enumerate(sw.limit_sfx(fun, ok)) if t.sfx] == [3, 8]  # a IA esqueceu: completa nas risadas
 
+
+def test_som_novo_pelo_painel(tmp_path):
+    from app import sounds
+    import subprocess
+    wav = tmp_path / "v.wav"
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=d=1", str(wav)], check=True)
+    assert client.post("/api/sfx", json={"label": "Vaia"}).status_code == 400
+    n = client.post("/api/sfx", json={"label": "Vaia da Torcida!", "when": "alguém passou vergonha"}).json()["name"]
+    assert n == "x_vaia_da_torcida" and n not in sounds.for_today(main.S.data_dir, set())  # sem arquivo ainda não toca
+    assert client.post("/api/sfx/" + n, content=wav.read_bytes()).status_code == 200
+    assert sounds.for_today(main.S.data_dir, set())[n] == "alguém passou vergonha"
+    assert pipeline.sfx_today([], {}, main.S.data_dir) == {} and n in pipeline.sfx_today([[{"sfx": "rimshot"}]], {"sfx_mode": "sim"}, main.S.data_dir)
+    from app import audio, voice, script_writer as sw
+    assert "alguém passou vergonha" in sw.sfx_rule({n: "alguém passou vergonha"}) and sw._sfx_name("X_Vaia_da_torcida") == n and sw._sfx_name("../x") == ""
+    segs = voice.Segments([wav, wav]); segs.sfx_before = [False, False]; segs.sfx_names = ["", n]
+    (tmp_path / "w").mkdir()
+    a = audio.build_episode(segs, tmp_path / "w", [main.S.data_dir / "assets", main.S.assets_dir], tmp_path / "ep", False, 0.1)
+    assert a[1].exists()
+    assert client.delete("/api/sfx/" + n).status_code == 200 and n not in [x["name"] for x in client.get("/api/sfx").json()]
 
 def test_retoque_le_o_dia_inteiro_e_os_episodios_passados(monkeypatch):
     import dataclasses, json as _j
@@ -1409,9 +1428,9 @@ def test_retoque_le_o_dia_inteiro_e_os_episodios_passados(monkeypatch):
     monkeypatch.setattr(sw, "_generate", gen)
     tr = "\n".join(f"[10:00] Ana: mensagem {i} " + "x" * 80 for i in range(900)) + "\n[23:59] Ana: PIADA DO FIM DO DIA"
     zo = dataclasses.replace(main.S, tone="zoeira", host_a="Caio", host_b="Bia")
-    out = sw.write_script(tr, zo, "G", {"total": 900, "ranking": [("Ana", 900)]}, sfx=["rimshot"], recent=["Caio: piada velha"], format_today="tribunal")
+    out = sw.write_script(tr, zo, "G", {"total": 900, "ranking": [("Ana", 900)]}, sfx={"rimshot": "corte seco"}, recent=["Caio: piada velha"], format_today="tribunal")
     p = next(x for x in seen if "roteirista de HUMOR" in x)
-    assert "PIADA DO FIM DO DIA" in p and "piada velha" in p and "Hoje só pode ser: rimshot" in p
+    assert "PIADA DO FIM DO DIA" in p and "piada velha" in p and "corte seco" in p
     assert [t.sfx for t in out].count("rimshot") == 1 and "final oito nove dois seis" in out[0].text
 
 
@@ -1558,13 +1577,6 @@ def test_midia_nao_gasta_a_cota_da_ia_principal(monkeypatch):
     monkeypatch.setattr(genai, "Client", C)
     s = dataclasses.replace(main.S, text_model="forte", text_fallbacks="medio,leve-lite")
     assert media.understand(s, "image", b"x", "image/jpeg") == "um gato" and used == ["leve-lite"]
-
-
-def test_um_som_garantido_na_melhor_risada():
-    from app import script_writer as sw
-    mk = lambda: sw.Script([sw.Turn("Caio", "", x) for x in ("abre <laugh>", "placar", "piada <laugh>", "conta", "outra <laugh>", "fato", "tchau <laugh>", "fim")])
-    assert [t.sfx for t in sw.limit_sfx(mk(), ["trombone", "socorro"])] == ["", "", "", "", "trombone", "", "", ""]
-    assert not any(t.sfx for t in sw.limit_sfx(mk(), []))
 
 
 def test_notas_usam_a_ia_leve_primeiro(monkeypatch):

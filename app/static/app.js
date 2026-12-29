@@ -163,11 +163,11 @@ function epActions(after){
     await act(b,"Enviando…",async()=>{await api(`/api/episodes/${e.id}/send`,{method:"POST"});toast("Enviado ao grupo")});after()});
   $$("[data-like]").forEach(b=>b.onclick=()=>act(b,"",async()=>{const e=EPS[b.dataset.like];await api(`/api/episodes/${e.id}/like?on=${!e.liked}`,{method:"POST"});toast(e.liked?"Deixou de ser modelo":"Os próximos deste grupo seguem o estilo dele")}).then(after));
   $$("[data-script]").forEach(b=>b.onclick=()=>act(b,"",()=>script(+b.dataset.script)))}
-const FX={rimshot:"Som: ba-dum-tss",trombone:"Som: trombone triste",socorro:"Som: por favor me ajuda"};
-async function script(id){const d=await api(`/api/episodes/${id}/script`),names=[...new Set(d.turns.map(t=>t.speaker))];
-  openDlg("Roteiro",`${d.warn?`<div class="note">${esc(d.warn)}</div>`:""}${d.turns.map(t=>`<div class="say ${names.indexOf(t.speaker)%2?"b":""}"><b>${esc(t.speaker)}</b><p>${esc(t.text.replace(/<laugh>/gi,"(risos)").replace(/<[^>]+>\s*/g,""))}${t.sfx?`<span class="fx">${FX[t.sfx]||""}</span>`:""}</p></div>`).join("")}
+const FX={};const fxLoad=async()=>{for(const x of await api("/api/sfx"))FX[x.name]="Som: "+x.label};
+async function script(id){const [d]=await Promise.all([api(`/api/episodes/${id}/script`),fxLoad().catch(()=>{})]),names=[...new Set(d.turns.map(t=>t.speaker))];
+  openDlg("Roteiro",`${d.warn?`<div class="note">${esc(d.warn)}</div>`:""}${d.turns.map(t=>`<div class="say ${names.indexOf(t.speaker)%2?"b":""}"><b>${esc(t.speaker)}</b><p>${esc(t.text.replace(/<laugh>/gi,"(risos)").replace(/<[^>]+>\s*/g,""))}${t.sfx?`<span class="fx">${esc(FX[t.sfx]||"Som")}</span>`:""}</p></div>`).join("")}
     <div class="btns"><button class="btn soft" id="ct">Copiar texto</button></div>`);
-  $("#ct").onclick=()=>copy(d.turns.map(t=>`${t.speaker}: ${t.text.replace(/<(short pause|sigh)>\s*/gi,"")}${t.sfx?` [${FX[t.sfx]}]`:""}`).join("\n")).then(()=>{$("#toasts").lastChild.textContent="Roteiro copiado"})}
+  $("#ct").onclick=()=>copy(d.turns.map(t=>`${t.speaker}: ${t.text.replace(/<(short pause|sigh)>\s*/gi,"")}${t.sfx?` [${FX[t.sfx]||"Som"}]`:""}`).join("\n")).then(()=>{$("#toasts").lastChild.textContent="Roteiro copiado"})}
 
 /* ---------- grupos ---------- */
 const DAYS=["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"];
@@ -200,7 +200,7 @@ async function group(jid,tab){
      <fieldset><legend>Tom da conversa</legend><div class="pick cols">${[["zoeira","Zoeira","Piada, provocação e sons de efeito"],["","Animado","Leve, com bom humor"],["informativo","Informativo","Direto, como um jornal"],["serio","Sério","Profissional, sem brincadeira"]].map(([v,t,s])=>`<label><input type="radio" name="tone" value="${v}" ${g.tone===v?"checked":""}><span><span><b>${t}</b><small>${s}</small></span></span></label>`).join("")}</div></fieldset>
      <fieldset><legend>Ritmo da fala</legend><div class="pick cols3">${[["","Natural"],["medio","Um pouco rápido"],["rapido","Acelerado"]].map(([v,t])=>`<label><input type="radio" name="pace" value="${v}" ${g.pace===v?"checked":""}><span><b>${t}</b></span></label>`).join("")}</div></fieldset>
      ${sw("review",g.review,"Ouvir antes de enviar","O episódio automático espera você aprovar. O aviso chega no seu WhatsApp.")}
-     ${sw("sfx_on",g.sfx_on,"Sons de efeito","Desligado, o episódio sai só com as vozes. Ligado, toca um só, na melhor piada, sem repetir o do episódio anterior. Só no tom Zoeira.")}
+     ${sw("sfx_on",g.sfx_on,"Sons de efeito","Desligado, o episódio sai só com as vozes. Ligado, tocam de 2 a 3 por episódio, revezando os que você colocou em Ajustes, Sons. Só no tom Zoeira.")}
      ${sw("text_summary",g.text_summary,"Mandar resumo escrito","Uma lista curta dos assuntos vai junto com o áudio.")}`,
    apresentacao:()=>`${inp("podcast_name","Nome do podcast",g.podcast_name,g.default_podcast)}${inp("spoken_name","Como eles chamam o grupo",g.spoken_name,g.name,"Em branco, falam o nome do grupo.")}
      <div class="host">${inp("host_a_name","Quem abre o programa",g.host_a_name,f.host_a_name,"",30)}<label class="field"><span>Voz</span><select name="host_a_voice">${voices(g.host_a_voice,f.host_a_voice)}</select></label></div>
@@ -276,18 +276,25 @@ async function setNames(box){const l=await api("/api/people");if(!box.isConnecte
    :'<div class="empty"><h2>Ninguém falou nos últimos 3 dias</h2><p>Quem falar no grupo aparece aqui para você escolher como chamar.</p></div>';
   $$("[data-p]",box).forEach(f=>f.onsubmit=e=>{e.preventDefault();act($("button",f),"Salvando…",async()=>{await api("/api/people",{method:"POST",body:{pid:f.dataset.p,name:$("input",f).value.trim()}});toast("Nome salvo")})})}
 
-const SFX={rimshot:"Quando alguém dá uma resposta afiada",trombone:"Quando alguém solta uma pérola e se corrige",socorro:"Quando alguém não consegue fazer algo"};
 async function setSounds(box){
   const [m,l]=await Promise.all([api("/api/music"),api("/api/sfx")]);if(!box.isConnected)return;
   const row=(k,t,s,custom,src,un)=>`<div class="item line">${custom?`<button class="play s" data-pre="${src}" aria-label="Ouvir ${esc(t)}">${ic("play")}</button>`:""}<div class="g"><b>${esc(t)}</b><br><span class="dim">${esc(s)}</span></div><div class="btns">${custom?`<button class="btn min text" data-rm="${k}">${un}</button>`:""}<label class="btn min soft" tabindex="0" role="button">${custom?"Trocar":"Enviar som"}<input type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg" data-up="${k}" hidden></label></div></div>`;
   box.innerHTML=`<h2 style="margin-bottom:14px">Música de fundo</h2><div class="list">${row("music",m.custom?"Sua música":"Música padrão",m.custom?`Dura ${clock(m.seconds)} e repete se precisar`:"Feita pelo sistema",m.custom,"/api/music/audio","Usar a padrão")}</div>
-   <section><h2>Sons de efeito</h2><p class="dim" style="margin:-6px 0 14px">Só tocam nos grupos em que você ligar os sons, em Programação. Até 8 segundos cada.</p><div class="list">${l.map(x=>row(x.name,x.label,SFX[x.name]+(x.custom?"":x.builtin?" (som do sistema)":" (sem som, não toca)"),x.custom,`/api/sfx/${x.name}/audio`,x.builtin?"Usar o do sistema":"Remover")).join("")}</div></section>`;
+   <section><h2>Sons de efeito</h2><p class="dim" style="margin:-6px 0 14px">Cada episódio usa até 3, revezando. Só tocam nos grupos com os sons ligados em Programação. Quanto mais sons, menos repete.</p><div class="list">${l.map(x=>row(x.name,x.label,"Quando "+x.when+(x.custom?"":x.builtin?" (som do sistema)":" (sem arquivo, não toca)"),x.custom,`/api/sfx/${x.name}/audio`,x.builtin?"Usar o do sistema":"Remover")).join("")}</div><button class="btn" id="ns" style="margin-top:22px">Adicionar som de zoeira</button></section>`;
+  $("#ns").onclick=()=>newSound(()=>{leave();setSounds(box)});
   const url=k=>k==="music"?"/api/music":"/api/sfx/"+k,pre=new Audio();leave=()=>pre.pause();
   const icons=()=>$$("[data-pre]",box).forEach(b=>b.innerHTML=ic(!pre.paused&&pre.dataset.k===b.dataset.pre?"pause":"play"));["play","pause","ended"].forEach(n=>pre.addEventListener(n,icons));
   $$("[data-pre]",box).forEach(b=>b.onclick=()=>{if(!pre.paused&&pre.dataset.k===b.dataset.pre)return pre.pause();au.pause();pre.dataset.k=b.dataset.pre;pre.src=b.dataset.pre+"?"+Date.now();pre.play().catch(()=>toast("Não consegui tocar esse som.",true))});
   $$("label[role=button]",box).forEach(b=>b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();$("input",b).click()}});
   $$("[data-up]",box).forEach(i=>i.onchange=async()=>{const f=i.files[0];if(!f)return;const b=i.closest("label");b.firstChild.textContent="Enviando…";try{await api(url(i.dataset.up),{method:"POST",raw:f});toast("Som trocado");leave();setSounds(box)}catch(e){toast(e.message,true);setSounds(box)}});
   $$("[data-rm]",box).forEach(b=>b.onclick=()=>act(b,"",async()=>{await api(url(b.dataset.rm),{method:"DELETE"});toast("Pronto");leave();await setSounds(box)}))}
+
+function newSound(after){const b=openDlg("Adicionar som de zoeira",`<form id="nf" style="display:grid;gap:20px"><label class="field"><span>Nome do som</span><input id="nl" maxlength="40" placeholder="Ex.: Vaia da torcida" required></label>
+  <label class="field"><span>Quando ele toca</span><input id="nw" maxlength="140" placeholder="Ex.: alguém passou vergonha ou perdeu feio" required><small>É isso que a IA lê para escolher a hora certa.</small></label>
+  <label class="field"><span>Arquivo de áudio</span><input type="file" id="na" accept="audio/*,.mp3,.wav,.m4a,.ogg" required><small>Usamos os primeiros 8 segundos. Os curtinhos, de 1 a 3, funcionam melhor.</small></label>
+  <div class="btns" style="margin-top:0"><button class="btn">Adicionar som</button><button type="button" class="btn soft" data-close>Cancelar</button></div></form>`);
+  $("#nf",b).onsubmit=e=>{e.preventDefault();act($("#nf .btn",b),"Enviando…",async()=>{const {name}=await api("/api/sfx",{method:"POST",body:{label:$("#nl",b).value,when:$("#nw",b).value}});
+    try{await api("/api/sfx/"+name,{method:"POST",raw:$("#na",b).files[0]})}catch(x){await api("/api/sfx/"+name,{method:"DELETE"}).catch(()=>{});throw x}dlg.close();toast("Som adicionado");after()})}}
 
 async function setImport(box){const l=await api("/api/import/groups");if(!box.isConnected)return;
   if(!l.length){box.innerHTML='<div class="empty"><h2>Ligue um grupo primeiro</h2><p>A conversa importada precisa de um grupo ligado.</p><a class="btn" href="#/grupos">Ver grupos</a></div>';return}

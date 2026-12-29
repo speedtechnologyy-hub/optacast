@@ -27,7 +27,7 @@ from .config import get_settings
 from .db import DB
 from .evolution import Evolution
 from .human import explain
-from . import keys
+from . import keys, sounds
 from .script_writer import TONES
 from .schedule import is_due, next_run, skipped_today
 from .textutil import phone_digits, strip_emoji
@@ -1098,13 +1098,10 @@ def episode_send(ep_id: int):
     return {"ok": True}
 
 
-SFX_NAMES = {"rimshot": "Ba-dum-tss", "trombone": "Trombone triste", "socorro": "Por favor me ajuda"}
-
-
 def _sfx_path(name: str) -> Path:
-    if name not in SFX_NAMES:
+    if name not in {x["name"] for x in sounds.library(S.data_dir)}:
         raise HTTPException(404)
-    return S.data_dir / "assets" / f"sfx_{name}.mp3"
+    return sounds.path(S.data_dir, name)
 
 
 # ---------------------------------------------------------------- segundo motor (WAHA)
@@ -1155,8 +1152,21 @@ def waha_samples():
 
 @app.get("/api/sfx", dependencies=[Depends(require_login)])
 def sfx_list():
-    return [{"name": n, "label": lb, "custom": _sfx_path(n).exists(), "builtin": n != "socorro"}
-            for n, lb in SFX_NAMES.items()]
+    return sounds.library(S.data_dir)
+
+
+@app.post("/api/sfx", dependencies=[Depends(require_login)])
+def sfx_new(body: dict):
+    """Cria um som novo (nome e quando toca). O arquivo vai em seguida, em /api/sfx/{nome}."""
+    label, when = " ".join(str(body.get("label") or "").split())[:40], " ".join(str(body.get("when") or "").split())[:140]
+    if not label or not when:
+        raise HTTPException(400, "Escreva o nome do som e quando ele deve tocar.")
+    mine = sounds.customs(S.data_dir)
+    if len(mine) >= sounds.MAX_CUSTOM:
+        raise HTTPException(400, f"Já são {sounds.MAX_CUSTOM} sons. Remova um para colocar outro.")
+    name = sounds.slug(label, mine)
+    sounds.save_customs(S.data_dir, {**mine, name: {"label": label, "when": when}})
+    return {"name": name}
 
 
 @app.get("/api/sfx/{name}/audio", dependencies=[Depends(require_login)])
@@ -1194,6 +1204,9 @@ async def sfx_upload(name: str, request: Request):
 @app.delete("/api/sfx/{name}", dependencies=[Depends(require_login)])
 def sfx_remove(name: str):
     _sfx_path(name).unlink(missing_ok=True)
+    mine = sounds.customs(S.data_dir)
+    if mine.pop(name, None) is not None:  # som criado por você: sai da lista também
+        sounds.save_customs(S.data_dir, mine)
     return {"ok": True}
 
 
