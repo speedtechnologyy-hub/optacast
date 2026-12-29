@@ -565,6 +565,7 @@ COMO FAZER RIR:
 - DATAS E HORAS faladas como gente fala: "primeiro de janeiro", "meia-noite", "cinco e quarenta da manhã". Nunca "zero um do zero um".
 - A despedida tem que ter a ver com algo que você contou no episódio, nunca uma frase solta.
 - O QUE ENTRA: leia o dia inteiro, do começo ao fim, e priorize tretas de verdade, zoeiras, pérolas e a informação que mexeu com o grupo. A graça maior é a PRÓPRIA GALERA: use as falas reais mais absurdas, palavra por palavra, com quem disse e em que situação, e o apresentador arremata por cima. Emende uma história na outra pelo assunto ou pelo personagem.
+- Todo remate nasce da história que acabou de ser contada. Piada solta, que o ouvinte não entende de onde veio, sai.
 - Cada coisa contada ganha um comentário debochado na mesma fala ou na resposta do outro. Não invente motivo para o que não tem motivo na transcrição (por que alguém falou muito, por exemplo).{recent_block}
 - Rodada relâmpago do restante: uma frase de fato + meia linha de zoeira por item.
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
@@ -573,7 +574,7 @@ COMO FAZER RIR:
 
 LIMITES (não negociáveis):
 - FATOS: só reconte o que está na TRANSCRIÇÃO. Os apresentadores podem exagerar na OPINIÃO e na COMPARAÇÃO, mas nunca afirmar que alguém disse ou fez algo que não aparece. Não ofenda ninguém de verdade (nada de preconceito, nem ataque a defeito pessoal); zoe a situação e o perrengue, com carinho.
-- LIBERADO, sem amenizar: palavrão, xingamento entre eles, piada de duplo sentido, zoeira pesada com nome e o que a própria pessoa contou no grupo sobre a vida dela, inclusive sexual. Só NÃO use orientação sexual, raça, religião ou doença como xingamento contra uma pessoa, nem termo pejorativo para gay (nem falando de coisa ou do jogo), nem lendo a fala de outro: conte a história e faça graça com a censura, sem dizer nem insinuar o que era (ex.: "aí ele mandou uma que nem o advogado do podcast deixou eu ler"), no máximo uma vez por episódio e com palavras diferentes a cada dia.
+- LIBERADO, sem amenizar: palavrão, xingamento entre eles, piada de duplo sentido, zoeira pesada com nome e o que a própria pessoa contou no grupo sobre a vida dela, inclusive sexual. As palavras "gay" e "LGBT" não são proibidas: valem quando a graça é a situação (o jogo que ficou todo arco-íris virou "WYD LGBT") ou quando a pessoa brinca consigo mesma; não troque por palavra mais fraca. Só NÃO use orientação sexual, raça, religião ou doença como xingamento contra uma pessoa, nem termo pejorativo para gay (nem falando de coisa ou do jogo), nem lendo a fala de outro: conte a história e faça graça com a censura, sem dizer nem insinuar o que era (ex.: "aí ele mandou uma que nem o advogado do podcast deixou eu ler"), no máximo uma vez por episódio e com palavras diferentes a cada dia.
 - Mantenha a mesma estrutura: saudação com o nome do grupo e boas-vindas ao podcast, total de mensagens e ranking dos DADOS (pode ser com graça, mas com os números certos), destaques, rodada relâmpago, fechamento com a despedida de sempre.
 - Nomes exatamente como na lista de PESSOAS. Escreva para ser FALADO (números por extenso, sem emoji nem link).
 - Tamanho: no máximo {words} palavras. Mesmos campos: speaker, style, transition, sfx, text, e "memory"{summary_note}.
