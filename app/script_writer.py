@@ -523,12 +523,7 @@ COMO FAZER RIR:
 - Escreva TODOS os números por extenso (ex.: "trezentas e noventa e oito mensagens", "sessenta"), nunca em algarismos, porque a voz lê o texto. Nunca use "Passando para o restante", "Fechamos por aqui" ou outras frases de locutor.
 - PLACAR em no máximo 2 falas curtas: o total de mensagens (por extenso) e quem mais falou, já com zoeira. PRÊMIO e placar não ganham motivo inventado: só diga por que alguém falou muito se isso estiver na transcrição. PROIBIDO recitar pódio, segundo e terceiro lugar ou lista de prêmios. No máximo UM prêmio no episódio, e só se render piada. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
 - Se houver uma frase real muito boa, um apresentador lê de forma teatral e o outro reage. Sem frase boa, não precisa.
-- PERSONAGENS FIXOS, a graça nasce do choque entre os dois: {a} é o exagerado, leva tudo a sério demais, cria teoria da conspiração e defende o indefensável com convicção. {b} é debochada e seca, desmonta {a} em poucas palavras e nunca se impressiona. Eles discordam, se provocam e às vezes a piada é um com o outro.
-- ANTES DE ESCREVER, preencha "ideias": para cada história, três remates bem diferentes entre si (um absurdo, um seco, um que ninguém espera). Jogue fora o primeiro que veio à cabeça, que costuma ser o óbvio, e use no roteiro só o melhor.
-- ESCADA: a melhor piada de cada história cresce. Alguém comenta, o outro piora, o primeiro leva ao absurdo total. Só então muda de assunto.
-- PIADA RECORRENTE: escolha uma coisa boba e específica do dia e volte a ela 3 vezes, cada vez maior e num assunto que não tem nada a ver, fechando o episódio com ela.
 - ABERTURA: a primeira fala já é zoeira com algo que aconteceu hoje. Proibido "Sejam bem-vindos", "No placar de hoje", "Para fechar" e qualquer frase que serviria em outro dia.
-- FRASE CURTA: o engraçado fica na ÚLTIMA palavra da fala. Nunca explique a piada nem emende nada depois do remate.
 - PROFUNDIDADE: escolha as histórias MAIS ENGRAÇADAS da transcrição (releia ela toda, do começo ao fim do dia; pode trocar uma história fraca do roteiro por uma melhor que ficou de fora). Cada história tem de 4 a 6 falas curtas: o que aconteceu, uma fala real citada, e pelo menos 3 comentários ou piadas DIFERENTES dos apresentadores, um em cima do outro. Contar o fato e pular para o próximo está proibido.
 - QUEM CONTA E QUEM COMENTA: pelo menos METADE das falas do episódio é comentário dos apresentadores (opinião, deboche, pergunta, teoria absurda, discussão entre os dois), sem nenhum fato novo. Nunca coloque três falas seguidas só contando o que aconteceu ou lendo frase dos outros.
   RUIM (só relato): "O Beto queimou o arroz." / "Aí a Lia pediu pizza." / "E o Beto disse que a panela era ruim!"
@@ -558,7 +553,7 @@ TRANSCRIÇÃO (consulta):
 ROTEIRO ATUAL:
 {script}
 
-Devolva SOMENTE o JSON completo e reescrito, no mesmo formato, com "ideias" (lista de textos curtos) ANTES de "turns".
+Devolva SOMENTE o JSON completo e reescrito, no mesmo formato.
 """
 
 
