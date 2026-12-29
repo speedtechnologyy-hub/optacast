@@ -1410,6 +1410,7 @@ def test_retoque_le_o_dia_inteiro_e_os_episodios_passados(monkeypatch):
     zo = dataclasses.replace(main.S, tone="zoeira", host_a="Caio", host_b="Bia")
     out = sw.write_script(tr, zo, "G", {"total": 900, "ranking": [("Ana", 900)]}, sfx=["rimshot"], recent=["Caio: piada velha"], format_today="tribunal")
     p = next(x for x in seen if "roteirista de HUMOR" in x)
+    assert "Caio é o exagerado" in p and "Bia é debochada" in p and '"ideias"' in p
     assert "PIADA DO FIM DO DIA" in p and "piada velha" in p and "tribunal" in p and "Hoje só pode ser: rimshot" in p
     assert [t.sfx for t in out].count("rimshot") == 1 and "final oito nove dois seis" in out[0].text
 
@@ -1433,3 +1434,10 @@ def test_liga_e_desliga_sons_por_grupo():
     assert client.put(u, json={"sfx_on": False}).json()["sfx_on"] is False
     assert client.put(u, json={"tone": "zoeira"}).json()["sfx_on"] is False
     assert client.put(u, json={"sfx_on": True}).json()["sfx_on"] is True
+
+
+def test_ideias_do_retoque_nao_vao_para_o_audio():
+    from app import script_writer as sw
+    raw = '{"ideias":["remate A","remate B"],"turns":[{"speaker":"Caio","text":"oi"},{"speaker":"Bia","text":"fala"}],"memory":"m"}'
+    out = sw._parse(raw, main.S)
+    assert [t.text for t in out] == ["oi", "fala"] and out.memory == "m"
