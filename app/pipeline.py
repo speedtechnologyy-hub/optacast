@@ -182,13 +182,13 @@ def _weekly(s: Settings, db: DB, jid: str, now: datetime, end: int, owner: str =
     return {"total": st["total"], "ranking": st["ranking"]}
 
 
-def _past_scripts(db, jid: str, limit: int = 3) -> list[list[dict]]:
+def _past_scripts(db, jid: str, limit: int = 3, flag: str = "sent") -> list[list[dict]]:
     """Falas dos últimos episódios ENVIADOS deste grupo (do mais novo para o mais antigo)."""
     out = []
-    for e in db.list_episodes(jid, limit=60):
+    for e in db.list_episodes(jid, limit=100):
         if len(out) >= limit:
             break
-        if not e["sent"] or not e["mp3_path"]:
+        if not e.get(flag) or not e["mp3_path"]:
             continue
         try:
             d = json.loads((Path(e["mp3_path"]).parent / "roteiro.json").read_text(encoding="utf-8"))
@@ -254,6 +254,7 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0) -> dict:
             now.hour, db.recent_memory(jid), _weekly(s, db, jid, now, end, owner),
             sorted({who for who, _t, _ts in rows}),
             sfx=sfx_today(past, g), recent=[_brief(p) for p in past[:2]],
+            liked=[_brief(p) for p in _past_scripts(db, jid, 2, "liked")],
             format_today=script_writer.FORMATS[(now.toordinal() + sum(map(ord, jid))) % len(script_writer.FORMATS)],
         )
         safe = re.sub(r"[^0-9A-Za-z]+", "_", jid)
@@ -364,6 +365,8 @@ def _send_episode(s: Settings, db: DB, evo: Evolution, ep_id: int) -> None:
 def cleanup_old_episodes(s: Settings, db: DB) -> None:
     cutoff = int(time.time()) - s.episode_retention_days * 24 * 3600
     for ep in db.episodes_older_than(cutoff):
+        if ep.get("liked"):  # é modelo de estilo: fica
+            continue
         for key in ("ogg_path", "mp3_path"):
             if ep[key]:
                 try:

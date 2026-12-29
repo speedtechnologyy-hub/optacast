@@ -1478,3 +1478,35 @@ def test_respiro_ao_trocar_de_assunto():
     out = polish(Script([Turn("Caio", "", "Salve!", True), Turn("Bia", "", "Mentira."), Turn("Caio", "", "Outra história", True),
                          Turn("Bia", "", "<laugh> Que isso", True)]))
     assert [t.text for t in out] == ["Salve!", "Mentira.", "<short pause> Outra história", "<laugh> Que isso"]
+
+
+def test_numero_final_falado_digito_por_digito():
+    from app.script_writer import _words
+    assert _words("o número final mil duzentos e cinco mandou") == "o número final um dois zero cinco mandou"
+    assert _words("número final três mil trezentos e oitenta e sete e o Zé") == "número final três três oito sete e o Zé"
+    assert _words("número final 8926.") == "número final oito nove dois seis."
+    assert _words("foram duas mil trezentas e trinta mensagens") == "foram duas mil trezentas e trinta mensagens"
+
+
+def test_episodio_modelo_guia_so_o_mesmo_grupo(monkeypatch):
+    import json as _j
+    from app import script_writer as sw
+    def ep(j, txt):
+        d = main.S.data_dir / ("modelo" + j[:4]); d.mkdir(exist_ok=True); (d / "a.mp3").write_bytes(b"x")
+        (d / "roteiro.json").write_text(_j.dumps({"turns": [{"speaker": "Caio", "text": txt}]}))
+        e = main.db.add_episode(j, "G", 0, 1, "manual"); main.db.update_episode(e, status="gerado", mp3_path=str(d / "a.mp3")); return e
+    a, b = ep("mod1@g.us", "piada do um"), ep("mod2@g.us", "piada do dois")
+    assert client.post(f"/api/episodes/{a}/like?on=true").json()["liked"] and client.post(f"/api/episodes/{b}/like").status_code == 200
+    mine = [pipeline._brief(p) for p in pipeline._past_scripts(main.db, "mod1@g.us", 2, "liked")]
+    assert mine == ["Caio: piada do um"] and "MODELO DE ESTILO" in sw.build_liked(mine) and sw.build_liked([]) == ""
+    client.post(f"/api/episodes/{a}/like?on=false")
+    assert pipeline._past_scripts(main.db, "mod1@g.us", 2, "liked") == []
+
+
+def test_zoeira_nem_recebe_o_podio(monkeypatch):
+    import dataclasses, json as _j
+    from app import script_writer as sw
+    seen = []
+    monkeypatch.setattr(sw, "_generate", lambda s, p, **k: seen.append(p) or _j.dumps({"turns": [{"speaker": "Caio", "text": f"Total de 5 mensagens Ana {i}"} for i in range(8)]}))
+    sw.write_script("[10:00] Ana: oi", dataclasses.replace(main.S, tone="zoeira"), "G", {"total": 5, "ranking": [("Ana", 3), ("Zuleica", 2)], "awards": [("Coruja", "Zuleica", "2")]})
+    assert seen and not any("Zuleica" in p for p in seen)

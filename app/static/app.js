@@ -146,10 +146,10 @@ async function episodes(){
     const l=all.filter(e=>filter==="todos"?e.group_on:filter==="enviados"?e.sent:!e.sent);
     view.innerHTML=`<div class="top"><h1>Episódios</h1><div class="seg" role="group" aria-label="Filtrar">${[["todos","Todos"],["enviados","Enviados"],["nao","Não enviados"]].map(([k,t])=>`<button data-f="${k}" aria-pressed="${filter===k}">${t}</button>`).join("")}</div></div>
     ${l.length?`<div class="list">${l.map(e=>{const [t,c]=epState(e),o=openEp===e.id;return`<div class="item"><div class="line">${e.audio?playBtn(e,"s"):'<span style="width:44px"></span>'}
-      <button class="g" data-open="${e.id}" aria-expanded="${o}"><b>${cap(when(e.created_at))}</b><br><span class="dim">${many?esc(e.group)+", ":""}${msgs(e.messages)}${e.trigger==="auto"?", automático":""}</span></button>
+      <button class="g" data-open="${e.id}" aria-expanded="${o}"><b>${cap(when(e.created_at))}</b><br><span class="dim">${many?esc(e.group)+", ":""}${msgs(e.messages)}${e.trigger==="auto"?", automático":""}${e.liked?", ★ modelo":""}</span></button>
       <span class="tag ${c}">${t}</span></div>
       ${o?`<div class="more">${e.error?`<div class="note">${esc(e.error)}</div>`:""}${e.audio?`<div class="player">${waveBox(e)}</div>`:""}<p class="dim small" style="margin-bottom:16px">${e.status==="gerando"?esc(cap(e.stage||"preparando")):range(e)}</p>
-        <div class="btns">${e.audio&&!e.sent&&e.status!=="gerando"?`<button class="btn" data-send="${e.id}">Enviar ao grupo</button>`:""}${e.audio?`<button class="btn soft" data-script="${e.id}">Ler roteiro</button>`:""}${e.share_token?`<button class="btn soft" data-copy="${esc(e.share_token)}">Copiar link</button>`:""}${!e.sent&&e.status!=="gerando"?`<button class="btn text" style="color:var(--b-text)" data-del="${e.id}">Apagar</button>`:""}</div></div>`:""}</div>`}).join("")}</div>`
+        <div class="btns">${e.audio&&!e.sent&&e.status!=="gerando"?`<button class="btn" data-send="${e.id}">Enviar ao grupo</button>`:""}${e.audio?`<button class="btn soft" data-like="${e.id}" aria-pressed="${e.liked}">${e.liked?"★ É modelo":"☆ Usar como modelo"}</button><button class="btn soft" data-script="${e.id}">Ler roteiro</button>`:""}${e.share_token?`<button class="btn soft" data-copy="${esc(e.share_token)}">Copiar link</button>`:""}${!e.sent&&e.status!=="gerando"?`<button class="btn text" style="color:var(--b-text)" data-del="${e.id}">Apagar</button>`:""}</div></div>`:""}</div>`}).join("")}</div>`
     :`<div class="empty"><h2>${filter==="todos"?"Nenhum episódio ainda":"Nada neste filtro"}</h2><p>${filter==="todos"?"Quando o primeiro ficar pronto, ele aparece aqui.":"Troque o filtro para ver os outros episódios."}</p></div>`}`;
     $$("[data-f]").forEach(b=>b.onclick=()=>{filter=b.dataset.f;redo()});
     $$("[data-open]").forEach(b=>b.onclick=()=>{const i=+b.dataset.open;openEp=openEp===i?null:i;redo().then(()=>{const x=$(`[data-open="${i}"]`);if(x)x.focus()})});
@@ -161,6 +161,7 @@ async function episodes(){
 function epActions(after){
   $$("[data-send]").forEach(b=>b.onclick=async()=>{const e=EPS[b.dataset.send];if(!await ask("Enviar ao grupo?",`Vai agora para ${e.group}, com ${msgs(e.messages)}. ${e.trigger==="manual"?"O episódio automático de hoje é pulado.":""}`,"Enviar ao grupo"))return;
     await act(b,"Enviando…",async()=>{await api(`/api/episodes/${e.id}/send`,{method:"POST"});toast("Enviado ao grupo")});after()});
+  $$("[data-like]").forEach(b=>b.onclick=()=>act(b,"",async()=>{const e=EPS[b.dataset.like];await api(`/api/episodes/${e.id}/like?on=${!e.liked}`,{method:"POST"});toast(e.liked?"Deixou de ser modelo":"Os próximos deste grupo seguem o estilo dele")}).then(after));
   $$("[data-script]").forEach(b=>b.onclick=()=>act(b,"",()=>script(+b.dataset.script)))}
 const FX={rimshot:"Som: ba-dum-tss",trombone:"Som: trombone triste",socorro:"Som: por favor me ajuda"};
 async function script(id){const d=await api(`/api/episodes/${id}/script`),names=[...new Set(d.turns.map(t=>t.speaker))];

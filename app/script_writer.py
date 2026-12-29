@@ -353,9 +353,31 @@ def _fem(words: str) -> str:
     return re.sub(r"(\w+)entos\b", r"\1entas", w)
 
 
+_FINAL_WORDS: dict[str, str] = {}
+_FINAL = re.compile(r"(?i)\bn[úu]mero final ((?:(?:e|mil|\w*[czh]ent[oa]s?|cem|\w+(?:enta|inte|inze|orze|oze|eze|onze|esseis|essete|oito|enove|dez)|"
+                    r"um|uma|dois|duas|três|quatro|cinco|seis|sete|oito|nove)\b ?)+)")
+
+
+def _digits(m: re.Match) -> str:
+    """A IA escreve "número final mil duzentos e cinco": volta para "um dois zero cinco"."""
+    if not _FINAL_WORDS:
+        _FINAL_WORDS.update({extenso(n): f"{n:04d}" for n in range(10000)})
+    said = m[1].strip()
+    tail = m[1][len(said):]
+    extra = ""
+    while said and said.lower() not in _FINAL_WORDS and " " in said:  # "... e cinco e" -> tira o "e" que sobrou
+        said, last = said.rsplit(" ", 1)
+        extra = f" {last}{extra}"
+    n = _FINAL_WORDS.get(said.lower())
+    if not n or int(n) < 10:
+        return m[0]
+    return m[0][: m[0].index(m[1])] + " ".join(extenso(int(c)) for c in n) + extra + tail
+
+
 def _words(text: str) -> str:
     """Algarismos viram palavras (a voz lê melhor): "398 mensagens" -> "trezentas e noventa e oito mensagens";
     "50%" -> "cinquenta por cento". Telefones, horas, decimais e códigos colados em letras ficam como estão."""
+    text = _FINAL.sub(_digits, text)
     text = re.sub(r"(?i)\bfinal (\d{4})\b", lambda m: "final " + " ".join(extenso(int(c)) for c in m[1]), text)
     text = re.sub(r"(?<![\w.,:/-])(\d{1,3})\s?%", lambda m: f"{extenso(int(m[1]))} por cento", text)
 
@@ -508,6 +530,16 @@ def limit_sfx(script: "Script", allowed: list[str] | None) -> "Script":
     return script
 
 
+def build_liked(liked: list[str] | None) -> str:
+    if not liked:
+        return ""
+    return ("\n- MODELO DE ESTILO (o mais importante): o dono do grupo AMOU os episódios abaixo. Escreva o de hoje com a MESMA "
+            "energia, tipo de piada, ousadia e jeito de emendar um assunto no outro. Quando outra regra de estilo brigar com o "
+            "modelo, siga o modelo. É só o estilo: os fatos são os de hoje, e as piadas, apelidos e aberturas têm que ser "
+            "novos. Os LIMITES continuam valendo mesmo que o modelo tenha passado deles.\n<<<\n"
+            + "\n---\n".join(liked) + "\n>>>")
+
+
 def build_recent(recent: list[str] | None) -> str:
     if not recent:
         return ""
@@ -560,7 +592,7 @@ Devolva SOMENTE o JSON completo e reescrito, no mesmo formato.
 
 def punch_up(script: "Script", transcript: str, s: Settings, facts: str, group: str,
              names: list[str] | None, words: int, sfx: list[str] | None = None, recent: list[str] | None = None,
-             format_today: str = "") -> "tuple[Script, str]":
+             format_today: str = "", liked: list[str] | None = None) -> "tuple[Script, str]":
     """Segunda mão só de humor (tom zoeira). Se falhar ou piorar a estrutura, fica o roteiro original.
     Devolve (roteiro, motivo_da_falha); motivo vazio = deu certo."""
     payload = {
@@ -576,7 +608,7 @@ def punch_up(script: "Script", transcript: str, s: Settings, facts: str, group: 
             PUNCHUP_PROMPT.format(
                 a=s.host_a, b=s.host_b, words=words, group=group or "grupo", people=", ".join(names or []) or "(ver transcrição)",
                 facts=facts or "(nenhum)", transcript=transcript, sfx_rule=sfx_rule(sfx),
-                format_today=format_today or FORMATS[0], recent_block=build_recent(recent),
+                format_today=format_today or FORMATS[0], recent_block=build_liked(liked) + build_recent([x for x in recent or [] if x not in (liked or [])]),
                 script=json.dumps(payload, ensure_ascii=False),
                 summary_note=' e "summary"' if script.summary else "",
             ),
@@ -614,6 +646,7 @@ def write_script(
     transcript: str, s: Settings, group_name: str = "", stats: dict | None = None, hour: int = 19,
     memory: list[str] | None = None, weekly: dict | None = None, names: list[str] | None = None,
     sfx: list[str] | None = None, recent: list[str] | None = None, format_today: str = "",
+    liked: list[str] | None = None,
 ) -> Script:
     full_transcript = transcript
     total = int((stats or {}).get("total") or 0)
@@ -646,6 +679,8 @@ def write_script(
             "originais. Os números de mensagens e rankings estão em DADOS.)\n" + condense(transcript, s)
         )
     stats = stats or {"total": 0, "ranking": []}
+    if s.tone == "zoeira":  # pódio e prêmios nem chegam na IA: só o total e quem mais falou
+        stats = {**stats, "ranking": stats["ranking"][:1], "awards": []}
     prompt = PROMPT.format(
         a=s.host_a, b=s.host_b, podcast=s.podcast_name, words=words, size_rule=size_rule, depth_rule=depth_rule, transcript=transcript,
         people=", ".join(names or []) or "(veja a transcrição)", group=strip_emoji(group_name) or "grupo", greeting=greeting_for(hour), top_title=s.top_title,
@@ -671,7 +706,7 @@ def write_script(
                 log.info("roteiro: escrito (%d falas); passando pelo retoque de humor", len(script))
                 _used.model = ""
                 funny, why = punch_up(script, joined, s, build_facts(stats, s.top_title),
-                                      strip_emoji(group_name) or "grupo", names, words, sfx, recent, format_today)
+                                      strip_emoji(group_name) or "grupo", names, words, sfx, recent, format_today, liked)
                 writer = getattr(_used, "model", "")
                 if why:
                     warn = f"Retoque de humor não rodou ({why})."

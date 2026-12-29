@@ -87,6 +87,10 @@ class DB:
                 self._c.execute("ALTER TABLE messages ADD COLUMN pid TEXT NOT NULL DEFAULT ''")
             except sqlite3.OperationalError:
                 pass
+            try:  # episódio que o dono curtiu: vira modelo de estilo dos próximos (só do mesmo grupo)
+                self._c.execute("ALTER TABLE episodes ADD COLUMN liked INTEGER NOT NULL DEFAULT 0")
+            except sqlite3.OperationalError:
+                pass
             try:  # ritmo da fala: "" = natural, "medio", "rapido"
                 self._c.execute("ALTER TABLE groups ADD COLUMN pace TEXT NOT NULL DEFAULT ''")
             except sqlite3.OperationalError:
@@ -437,7 +441,7 @@ class DB:
             return cur.lastrowid  # type: ignore[return-value]
 
     def update_episode(self, ep_id: int, **fields) -> None:
-        allowed = {"messages", "engine", "status", "error", "ogg_path", "mp3_path", "sent"}
+        allowed = {"messages", "engine", "status", "error", "ogg_path", "mp3_path", "sent", "liked"}
         with self._lock:
             for k, v in fields.items():
                 if k in allowed:

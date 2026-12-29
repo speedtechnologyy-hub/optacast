@@ -965,7 +965,7 @@ def _ep_view(e: dict) -> dict:
         "created_at": e["created_at"], "messages": e["messages"], "engine": e["engine"],
         "status": e["status"], "error": explain(e["error"], bool(e["sent"])),
         "start": e["window_start"], "end": e["window_end"], "sent": bool(e["sent"]),
-        "stage": stage_txt, "trigger": e["trigger"], "audio": f"/api/episodes/{e['id']}/audio" if has_audio else None,
+        "liked": bool(e.get("liked")), "stage": stage_txt, "trigger": e["trigger"], "audio": f"/api/episodes/{e['id']}/audio" if has_audio else None,
         "share_token": e.get("share_token", "") if has_audio else "",
     }
 
@@ -985,6 +985,15 @@ def episode_audio(ep_id: int):
     if not e or not e["mp3_path"] or not Path(e["mp3_path"]).exists():
         raise HTTPException(404)
     return FileResponse(e["mp3_path"], media_type="audio/mpeg")
+
+
+@app.post("/api/episodes/{ep_id}/like", dependencies=[Depends(require_login)])
+def like_episode(ep_id: int, on: bool = True):
+    """Episódio curtido vira modelo de estilo para os próximos do mesmo grupo."""
+    if not db.get_episode(ep_id):
+        raise HTTPException(404, "Episódio não encontrado")
+    db.update_episode(ep_id, liked=1 if on else 0)
+    return {"ok": True, "liked": on}
 
 
 @app.get("/api/episodes/{ep_id}/wave", dependencies=[Depends(require_login)])
