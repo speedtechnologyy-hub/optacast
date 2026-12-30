@@ -12,7 +12,7 @@ BUILTIN = {
     "socorro": ("Por favor me ajuda", "alguém não conseguiu fazer algo ou pediu ajuda no desespero"),
 }
 MAX_CUSTOM = 20
-PER_EPISODE = 3
+PER_EPISODE = 1
 
 
 def _dir(data_dir: Path) -> Path:
@@ -57,7 +57,7 @@ def library(data_dir: Path) -> list[dict]:
 
 
 def for_today(data_dir: Path, last_used: set[str]) -> dict[str, str]:
-    """Sons liberados hoje (nome -> quando toca). Com biblioteca grande, os do último episódio descansam."""
+    """Sons liberados hoje (nome -> quando toca). O do último episódio descansa."""
     ready = {x["name"]: x["when"] or x["label"] for x in library(data_dir) if x["ready"]}
     fresh = {k: v for k, v in ready.items() if k not in last_used}
     return fresh if len(fresh) >= PER_EPISODE else ready

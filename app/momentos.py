@@ -139,19 +139,6 @@ def locate(transcript: str, picks: list[dict], before: int = 6, after: int = 7) 
     return out
 
 
-def merge(laughs: list[Moment], picks: list[Moment], limit: int = 18) -> list[Moment]:
-    """Junta o que a galera riu com o que a IA achou absurdo. Quem aparece nas duas listas sobe."""
-    top = max((m.score for m in laughs), default=1) or 1
-    out = [Moment(m.start, m.end, round(m.score / top * 9, 2), m.when, m.who, m.text) for m in laughs]
-    for p in sorted(picks, key=lambda m: -m.score):
-        same = next((m for m in out if min(m.end, p.end) - max(m.start, p.start) >= 3), None)
-        if same:
-            same.score = round(max(same.score, p.score) + 2, 2)
-        else:
-            out.append(p)
-    return sorted(out, key=lambda m: -m.score)[:limit]
-
-
 def material(moments: list[Moment]) -> str:
     return "\n\n".join(f"### MOMENTO {i} ({m.when})\n{m.text}" for i, m in enumerate(moments, 1))
 

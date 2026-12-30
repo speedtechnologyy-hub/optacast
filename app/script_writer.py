@@ -493,7 +493,7 @@ def verify_script(script: Script, transcript: str, s: Settings, facts: str = "",
         return script
 
 
-MAX_SFX = 3
+MAX_SFX = 1  # um por episódio, pedido do dono
 
 
 def sfx_rule(allowed) -> str:
@@ -501,12 +501,12 @@ def sfx_rule(allowed) -> str:
     if not allowed:
         return 'HOJE NÃO TEM efeito sonoro: deixe "sfx" vazio ("") em TODAS as falas.'
     items = "; ".join(f'"{n}": {w}' for n, w in dict(allowed).items())
-    return (f"HOJE use de 2 a {MAX_SFX} efeitos, cada um no máximo UMA vez, bem espaçados, sempre na fala que TERMINA na piada ou no "
-            f"momento certo. Só estes, com o momento de cada um: {items}.")
+    return (f"Exatamente UM efeito no episódio inteiro, na melhor piada do dia, na fala que TERMINA nela. Escolha o que combinar "
+            f"com o momento: {items}.")
 
 
 def limit_sfx(script: "Script", allowed) -> "Script":
-    """Garante no código: só os liberados, até 3, sem repetir e com pelo menos 3 falas de distância."""
+    """Garante no código: um efeito só, dos liberados."""
     allowed, used, last = dict(allowed or {}), set(), -9
     for i, t in enumerate(script):
         if t.sfx and (t.sfx not in allowed or t.sfx in used or len(used) >= MAX_SFX or i - last < 3):
@@ -514,59 +514,11 @@ def limit_sfx(script: "Script", allowed) -> "Script":
         if t.sfx:
             used.add(t.sfx)
             last = i
-    for name in [n for n in ("rimshot", "trombone") if n in allowed and n not in used]:  # a IA pôs de menos: completa até 2
-        if len(used) >= 2:
-            break
-        marks = [i for i, t in enumerate(script) if t.sfx]
-        spot = [i for i in range(2, len(script) - 1) if "<laugh>" in script[i].text and all(abs(i - k) >= 3 for k in marks)]
-        if spot:
-            script[spot[-1]].sfx = name
-            used.add(name)
+    if allowed and not used:  # a IA esqueceu: entra na última risada do miolo
+        mid = [t for t in script[2:-1] if "<laugh>" in t.text]
+        if mid:
+            mid[-1].sfx = next((n for n in ("rimshot", "trombone") if n in allowed), next(iter(allowed)))
     return script
-
-
-def build_liked(liked: list[str] | None) -> str:
-    if not liked:
-        return ""
-    return ("\n- MODELO DE ENERGIA: a galera riu muito dos episódios abaixo. Aprenda POR QUE funcionou (falas reais absurdas, "
-            "ousadia, deboche em cima de gente conhecida) e faça igual com os fatos de hoje. Eles JÁ FORAM AO AR: a turma decorou. "
-            "Copiar frase, bordão, abertura, despedida, comparação ou a ordem das partes mata a graça. Os LIMITES "
-            "continuam valendo mesmo que o modelo tenha passado deles.\n<<<\n"
-            + "\n---\n".join(liked) + "\n>>>")
-
-
-def build_recent(recent: list[str] | None) -> str:
-    if not recent:
-        return ""
-    return ("\n- NÃO REPITA os episódios anteriores deste grupo, que estão abaixo. Proibido reaproveitar abertura, despedida, "
-            "apelidos, comparações, bordões e piadas deles. Eles NÃO são fonte de fatos de hoje:\n<<<\n"
-            + "\n---\n".join(recent) + "\n>>>")
-
-
-def _tokens(text: str) -> list[str]:
-    return re.findall(r"[^\W_]+", re.sub(r"<[^>]*>", " ", text).lower())
-
-
-def repeated(script: "Script", past: list[str] | None, transcript: str = "", ignore: str = "") -> list[str]:
-    """Expressões do roteiro que já foram ao ar em episódio anterior (3+ palavras seguidas, ou o começo de uma fala).
-    Não conta o que a galera escreveu hoje nem o que está em `ignore` (nome do grupo, despedida padrão, números)."""
-    old = [_tokens(re.sub(r"^[^:\n]{1,20}:", "", ln)) for p in past or [] for ln in p.splitlines()]
-    grams = {tuple(t[i:i + 3]) for t in old for i in range(len(t) - 2)}
-    starts = {tuple(t[:2]) for t in old if len(t) > 1 and min(map(len, t[:2])) >= 4}
-    today, skip, out = " " + " ".join(_tokens(transcript)) + " ", set(_tokens(ignore)), []
-    for t in script:
-        w, i = _tokens(t.text), 0
-        while i < len(w):
-            n = 0
-            while tuple(w[i + n:i + n + 3]) in grams:
-                n += 1
-            size = n + 2 if n else 2 if i == 0 and tuple(w[:2]) in starts else 0
-            bit = w[i:i + size]
-            phrase = " ".join(bit)
-            if size and len(phrase) >= 10 and not set(bit) <= skip and f" {phrase} " not in today and phrase not in out:
-                out.append(phrase)
-            i += size or 1
-    return out[:15]
 
 
 class SemHumor(RuntimeError):
@@ -663,7 +615,7 @@ def write_script(
     if s.tone == "zoeira":  # modo próprio: garimpo + roteiro + remendo
         from . import zoeira
         return zoeira.write(full_transcript, s, strip_emoji(group_name) or "grupo", stats or {"total": 0, "ranking": []}, names, words,
-                            sfx, recent, liked, weekly, strict, picks, wanted)
+                            sfx, recent, liked, weekly, strict, picks, wanted, hour, memory)
     if busy:
         size_rule = ("Dia movimentado: mire em 2 minutos e meio, NUNCA mais de 3 minutos. Passe por TODOS os "
                      "assuntos relevantes do dia, ainda que de forma resumida (tretas, disputas, mudanças de guild/clã, "

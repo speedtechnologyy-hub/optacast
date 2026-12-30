@@ -400,7 +400,7 @@ def test_tone_and_text_summary_reach_prompt_and_group(monkeypatch):
     time.sleep(0.3)
     eps = wait_done()
     assert eps[0]["status"] == "enviado"
-    assert "podcast de zoeira" in captured["prompt"] and '"summary"' in captured["prompt"]
+    assert "COMÉDIA de resenha" in captured["prompt"] and '"summary"' in captured["prompt"]
     kinds = [k for k, *_ in fake.sent]
     assert kinds == ["text", "audio", "text"]
     assert fake.sent[-1][2].startswith("📝 *Resumo do dia*") and "Churrasco sábado" in fake.sent[-1][2]
@@ -1359,17 +1359,6 @@ def test_gerar_para_ouvir_na_hora_nao_perde_o_automatico(monkeypatch):
     asyncio.run(main._tick()); time.sleep(0.2); assert ran == [JID]
 
 
-def test_sons_ate_tres_sem_repetir():
-    from app import script_writer as sw
-    mk = lambda *n: sw.Script([sw.Turn("Caio", "", "x", sfx=k) for k in n])
-    ok = {"rimshot": "a", "trombone": "b", "x_vaia": "c", "x_grito": "d"}
-    n = ("", "rimshot", "x_vaia", "", "x_vaia", "", "", "rimshot", "trombone", "", "", "x_grito", "")
-    assert [t.sfx for t in sw.limit_sfx(mk(*n), ok)] == ["", "rimshot", "", "", "x_vaia", "", "", "", "trombone", "", "", "", ""]
-    assert not any(t.sfx for t in sw.limit_sfx(mk("rimshot", "", ""), {}))
-    fun = sw.Script([sw.Turn("Caio", "", "piada <laugh>" if i in (3, 8) else "fala") for i in range(12)])
-    assert [i for i, t in enumerate(sw.limit_sfx(fun, ok)) if t.sfx] == [3, 8]  # a IA esqueceu: completa nas risadas
-
-
 def test_som_novo_pelo_painel(tmp_path):
     from app import sounds
     import subprocess
@@ -1430,7 +1419,7 @@ def test_avisa_quando_a_ia_reserva_escreveu(monkeypatch):
     from app import script_writer as sw
     from app.human import explain
     def gen(s, prompt, json_mode=False, **k):
-        sw._used.model = "reserva-lite" if "podcast de zoeira" in prompt else s.text_model
+        sw._used.model = "reserva-lite" if "roteirista de HUMOR" in prompt else s.text_model
         return _j.dumps({"turns": [{"speaker": "Caio", "text": f"Total de 5 mensagens Ana {i}"} for i in range(8)]})
     monkeypatch.setattr(sw, "_generate", gen)
     out = sw.write_script("[10:00] Ana: oi", dataclasses.replace(main.S, tone="zoeira"), "G", {"total": 5, "ranking": [("Ana", 5)]})
@@ -1472,7 +1461,7 @@ def test_episodio_modelo_guia_so_o_mesmo_grupo(monkeypatch):
     a, b = ep("mod1@g.us", "piada do um"), ep("mod2@g.us", "piada do dois")
     assert client.post(f"/api/episodes/{a}/like?on=true").json()["liked"] and client.post(f"/api/episodes/{b}/like").status_code == 200
     mine = [pipeline._brief(p) for p in pipeline._past_scripts(main.db, "mod1@g.us", 2, "liked")]
-    assert mine == ["Caio: piada do um"] and "MODELO DE ENERGIA" in sw.build_liked(mine) and sw.build_liked([]) == ""
+    assert mine == ["Caio: piada do um"]
     client.post(f"/api/episodes/{a}/like?on=false")
     assert pipeline._past_scripts(main.db, "mod1@g.us", 2, "liked") == []
 
@@ -1582,17 +1571,6 @@ def test_chaves_pelo_painel(monkeypatch):
     assert gemini_keys(main.S) == [env]
 
 
-def test_nao_copia_o_episodio_anterior(monkeypatch):
-    from app import script_writer as sw
-    past = ["Caio: Salve, viciados do Tretas do WOD! Começando o resumo!\nBia: Momento solene com a Frase do Dia, dita pelo filósofo Rodrigues\nCaio: Poesia pura! <laugh> Rodada"]
-    mk = lambda *x: sw.Script([sw.Turn("Caio", "", k) for k in x])
-    sc = mk("Salve, viciados do Tretas do WOD! Hoje tem", "Bia: Momento solene com a Frase do Dia! Wilson", "<short pause> Poesia pura! Outra coisa", "fala nova demais")
-    got = sw.repeated(sc, past, "", "Tretas do WOD")
-    assert any("salve viciados" in g for g in got) and "momento solene com a frase do dia" in " ".join(got) and "poesia pura" in got and len(got) == 3
-    assert sw.repeated(mk("tretas do wod"), past, "", "Tretas do WOD") == []
-    assert sw.repeated(mk("ele disse momento solene com"), past, "Fulano: momento solene com voces") == []
-
-
 def test_revisao_vale_com_placar_no_feminino_e_total_e_corrigido():
     from app import script_writer as sw
     st = {"total": 2517, "ranking": [("Criartes", 448)]}
@@ -1643,42 +1621,6 @@ def _dia():
     return "\n".join(ln)
 
 
-def test_garimpo_acha_risada_e_descarta_o_que_nao_existe():
-    from app import momentos as m
-    top = m.find(_dia())
-    assert "gatonet" in top[0].text and "Bruno" in top[0].who
-    got = m.locate(_dia(), [{"fala": "Vou passar o rodo em vocês, só vou no postinho e já volto!".replace("ê", "e").replace("ó", "o").replace("á", "a"), "nota": 9},
-                            {"fala": "isso ninguém nunca escreveu", "nota": 10}, {"fala": "", "nota": "x"}])
-    assert len(got) == 1 and "postinho" in got[0].text
-    allm = m.merge(top, got)
-    assert "postinho" in m.material(allm) and "gatonet" in m.material(allm)
-    assert m.find("") == [] and m.fake_quotes(['ele disse "eu nunca falei tal coisa absurda"', "sem aspas"], _dia()) == [0]
-
-
-def test_modo_zoeira_garimpa_escreve_e_remenda(monkeypatch):
-    import dataclasses
-    from app import script_writer as sw
-    seen = []
-    def gen(s, p, **k):
-        seen.append((p, k))
-        if "garimpa material" in p:
-            return json.dumps({"momentos": [{"fala": "vou passar o rodo em voces, so vou no postinho", "nota": 10}]})
-        if "Você NÃO é o autor" in p:
-            return json.dumps({"fix": [{"i": 3, "text": "fala trocada"}, {"i": 4, "text": ""}, {"i": 99, "text": "fora"}]})
-        sw._used.model = s.text_model
-        return json.dumps({"turns": [{"speaker": "Caio", "sfx": "rimshot", "text": "Foram 300 mensagens e a Ana mandou"}]
-                           + [{"speaker": "Bia", "text": f"piada boa numero {i}x"} for i in range(9)]})
-    monkeypatch.setattr(sw, "_generate", gen)
-    zo = dataclasses.replace(main.S, tone="zoeira", host_a="Caio", host_b="Bia")
-    out = sw.write_script(_dia(), zo, "G", {"total": 300, "ranking": [("Ana", 295)]}, names=["Ana"], sfx={"rimshot": "corte seco"},
-                          recent=["Caio: piada velha"], strict=True)
-    p, k = next(x for x in seen if "podcast de zoeira" in x[0])
-    assert "gatonet" in p and "postinho" in p and "piada velha" in p and "corte seco" in p and k["main_only"] is True
-    assert "xingamento contra uma pessoa" in p and "Nada sexual com criança" in p and p.count("vendo item") < 80  # só os momentos, não o dia todo
-    txt = [t.text for t in out]
-    assert len(out) == 9 and "fala trocada" in txt and not any("3x" in x for x in txt) and out.punched and not out.warn
-
-
 def test_revisao_exagerada_e_ignorada(monkeypatch):
     from app import script_writer as sw, zoeira
     monkeypatch.setattr(sw, "_generate", lambda *a, **k: json.dumps({"fix": [{"i": i, "text": "sem graça"} for i in range(8)]}))
@@ -1686,67 +1628,99 @@ def test_revisao_exagerada_e_ignorada(monkeypatch):
     assert [t.text for t in zoeira.review(sc, "x", main.S, "", [])] == [f"piada {i}" for i in range(8)]
 
 
-def test_sem_ia_boa_nao_grava_e_automatico_usa_reserva(monkeypatch):
-    import dataclasses
-    from app import script_writer as sw, human
-    calls = []
+def test_um_som_so_por_episodio():
+    from app import script_writer as sw
+    mk = lambda *n: sw.Script([sw.Turn("Caio", "", "x <laugh>", sfx=k) for k in n])
+    ok = {"rimshot": "a", "x_vaia": "b"}
+    assert [t.sfx for t in sw.limit_sfx(mk("", "trombone", "x_vaia", "rimshot", ""), ok)] == ["", "", "x_vaia", "", ""]
+    assert [t.sfx for t in sw.limit_sfx(mk("", "", "", "", ""), ok)] == ["", "", "", "rimshot", ""]
+    assert not any(t.sfx for t in sw.limit_sfx(mk("rimshot", "", ""), {}))
+    assert "Exatamente UM" in sw.sfx_rule(ok)
+
+
+def test_detector_de_risada_e_busca_de_frase():
+    from app import momentos as m
+    top = m.find(_dia())
+    assert "gatonet" in top[0].text and "Bruno" in top[0].who and m.find("") == []
+    got = m.locate(_dia(), [{"fala": "VOU passar o rodo em voces, so vou no postinho!", "nota": 9}, {"fala": "isso ninguém nunca escreveu"}, {"fala": ""}])
+    assert len(got) == 1 and "postinho" in got[0].text
+    assert m.fake_quotes(['ele disse "eu nunca falei tal coisa absurda"', "sem aspas"], _dia()) == [0]
+
+
+def test_partes_do_dia_separam_ontem_de_hoje():
+    from app import zoeira as z
+    assert z._days("[18:00] a: x\n[23:50] a: y\n[00:10] b: z\n[17:00] c: w")[0][0] == "ontem 18:00 até hoje 17:00"
+
+
+def _gen_zoeira(seen, fail_main=False):
+    from app import script_writer as sw
     def gen(s, p, main_only=False, **k):
-        if "podcast de zoeira" in p:
-            calls.append(main_only)
-            if main_only:
-                raise RuntimeError("429 quota")
-            sw._used.model = "reserva"
-        return json.dumps({"turns": [{"speaker": "Caio", "text": f"fala {i}"} for i in range(8)]})
-    monkeypatch.setattr(sw, "_generate", gen)
-    s = dataclasses.replace(main.S, tone="zoeira")
-    with pytest.raises(sw.SemHumor) as e:
-        sw.write_script("[10:00] Ana: oi", s, "g", strict=True)
-    assert calls == [True, True] and "Parei antes de gravar" in human.explain(str(e.value))
-    out = sw.write_script("[10:00] Ana: oi", s, "g")
-    assert calls[-1] is False and out.model == "reserva" and "reserva" in out.warn
+        seen.append((p, main_only))
+        if "anota TUDO que rendeu" in p:
+            return "GUERRA: os Red bateram nos Blue ontem e hoje"
+        if "Você NÃO é o autor" in p:
+            return json.dumps({"fix": [{"i": 3, "text": "fala trocada"}, {"i": 99, "text": "fora"}]})
+        humor = "roteirista de HUMOR" in p
+        if humor and main_only and fail_main:
+            raise RuntimeError("429 quota")
+        if humor:
+            sw._used.model = s.text_model if main_only else "reserva"
+        return json.dumps({"turns": [{"speaker": "Caio", "text": "Foram 300 mensagens e a Ana mandou"}]
+                           + [{"speaker": "Bia", "text": f"{'piada' if humor else 'rascunho'} {i}x"} for i in range(9)]})
+    return gen
 
 
-def test_roteiro_longo_perde_uma_historia_inteira():
-    from app import script_writer as sw, zoeira
-    w = "palavra " * 20
-    sc = sw.Script([sw.Turn("Caio", "", "abertura"), sw.Turn("Bia", "", "placar")])
-    for h in range(5):
-        sc += [sw.Turn("Caio", "", f"h{h} {w}", h >= 0), sw.Turn("Bia", "", f"h{h} {w}" + ("" if h == 2 else "<laugh>"))]
-    sc.append(sw.Turn("Caio", "", "despedida", True))
-    out = zoeira.trim(sc, 180)
-    txt = " ".join(t.text for t in out)
-    assert "h2" not in txt and all(f"h{h}" in txt for h in (0, 1, 3, 4)) and out[0].text == "abertura" and out[-1].text == "despedida"
-    assert len(zoeira.trim(out, 10)) >= 8  # nunca sobra episódio vazio
-
-
-def test_escolher_historias_pelo_painel(monkeypatch):
+def test_modo_zoeira_e_a_receita_aprovada_com_o_dia_inteiro(monkeypatch):
     import dataclasses
     from app import script_writer as sw, zoeira
     seen = []
-    def gen(s, p, **k):
-        seen.append(p)
-        if "garimpa material" in p:
-            return json.dumps({"momentos": [{"fala": "vou passar o rodo em voces, so vou no postinho", "nota": 10}]})
-        sw._used.model = s.text_model
-        return json.dumps({"fix": []}) if "Você NÃO é o autor" in p else json.dumps({"turns": [{"speaker": "Caio", "text": f"fala {i}x"} for i in range(8)]})
-    monkeypatch.setattr(sw, "_generate", gen)
+    monkeypatch.setattr(sw, "_generate", _gen_zoeira(seen))
     zo = dataclasses.replace(main.S, tone="zoeira", host_a="Caio", host_b="Bia")
-    st = {"total": 300, "ranking": [("Ana", 295)]}
-    out = sw.write_script(_dia(), zo, "G", st)
-    assert any("gatonet" in m["text"] for m in out.moments)
-    seen.clear()
-    sw.write_script(_dia(), zo, "G", st, picks=["Ana: escolhida a dedo"], wanted=["cancelar aquele teu gatonet", "frase que nunca existiu"])
-    p = seen[0]
-    assert "podcast de zoeira" in p and "escolhida a dedo" in p and "gatonet" in p and "estes 2 momentos" in p and "postinho" not in p
-    # pelo painel
+    out = sw.write_script(_dia(), zo, "G", {"total": 300, "ranking": [("Ana", 295)]}, names=["Ana"], sfx={"rimshot": "corte seco"},
+                          liked=["Caio: episódio aprovado"], strict=True, picks=["Ana: escolhida a dedo"], wanted=["so vou no postinho", "nunca existiu isso"])
+    humor = [(p, m) for p, m in seen if "roteirista de HUMOR" in p]
+    assert len(humor) == 1 and humor[0][1] is True
+    p = humor[0][0]
+    for x in ("os Red bateram nos Blue", "gatonet", "episódio aprovado", "corte seco", "escolhida a dedo", "postinho", "joguinho", "CONTEXTO", "xingamento contra uma pessoa"):
+        assert x in p, x
+    assert "COMÉDIA de resenha" in next(q for q, _ in seen if "rascunho" not in q and "COMÉDIA" in q)
+    txt = [t.text for t in out]
+    assert "fala trocada" in txt and any("piada" in x for x in txt) and out.moments and not out.warn
+
+
+def test_sem_ia_boa_nao_grava_e_automatico_usa_reserva(monkeypatch):
+    import dataclasses
+    from app import script_writer as sw, human
+    seen = []
+    monkeypatch.setattr(sw, "_generate", _gen_zoeira(seen, fail_main=True))
+    s = dataclasses.replace(main.S, tone="zoeira", host_a="Caio", host_b="Bia")
+    with pytest.raises(sw.SemHumor) as e:
+        sw.write_script("[10:00] Ana: oi", s, "g", strict=True)
+    assert "Parei antes de gravar" in human.explain(str(e.value))
+    assert sum("COMÉDIA de resenha" in p for p, _ in seen) == 1  # tentar o humor de novo não reescreve o rascunho
+    out = sw.write_script("[10:00] Ana: oi", s, "g")
+    assert out.model == "reserva" and "reserva" in out.warn
+
+
+def test_roteiro_longo_perde_itens_da_rodada_relampago():
+    from app import script_writer as sw, zoeira
+    w = "palavra " * 20
+    sc = sw.Script([sw.Turn("Caio", "", "abertura"), sw.Turn("Bia", "", "guerra " + w, True), sw.Turn("Caio", "", "guerra2 " + w)])
+    sc += [sw.Turn("Bia", "", f"item{i} {w}", i == 0) for i in range(6)] + [sw.Turn("Caio", "", "tchau", True)]
+    txt = " ".join(t.text for t in zoeira.trim(sc, 130))
+    assert "guerra2" in txt and "abertura" in txt and "tchau" in txt and "item0" in txt and "item5" not in txt
+
+
+def test_escolher_historias_pelo_painel(monkeypatch):
+    found = [{"when": "10:00", "who": ["Ana"], "text": "Ana: oi"}, {"when": "11:00", "who": ["Bia"], "text": "Bia: eita"}]
     d = main.S.data_dir / "episodes" / "pick"; d.mkdir(parents=True, exist_ok=True)
-    (d / "e.mp3").write_bytes(b"x"); (d / "roteiro.json").write_text(json.dumps({"turns": [], "moments": out.moments}))
+    (d / "e.mp3").write_bytes(b"x"); (d / "roteiro.json").write_text(json.dumps({"turns": [], "moments": found}))
     ep = main.db.add_episode(JID, "G", 1000, 2000, "manual"); main.db.update_episode(ep, mp3_path=str(d / "e.mp3"), status="gerado")
     got = []
     monkeypatch.setattr(main, "_run_background", lambda *a: got.append(a))
-    assert len(client.get(f"/api/episodes/{ep}/moments").json()) == len(out.moments)
+    assert client.get(f"/api/episodes/{ep}/moments").json() == found
     assert client.post(f"/api/episodes/{ep}/remake", json={"picks": [999]}).status_code == 400
     assert client.post(f"/api/episodes/{ep}/remake", json={"picks": [0], "wanted": ["oi", "frase lembrada"]}).status_code == 200
     time.sleep(0.2)
-    assert got[0][1] is False and got[0][4] == 1000 and got[0][5] == [out.moments[0]] and got[0][6] == ["frase lembrada"]
+    assert got[0][1] is False and got[0][4] == 1000 and got[0][5] == [found[0]] and got[0][6] == ["frase lembrada"]
     main.db.update_episode(ep, status="erro")

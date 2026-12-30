@@ -204,7 +204,7 @@ def _brief(turns: list[dict]) -> str:
 
 
 def sfx_today(past: list[list[dict]], g: dict, data_dir: Path) -> dict[str, str]:
-    """Sem som por padrão. Ligado no painel: até 3 por episódio, cada um uma vez só, revezando com os do último."""
+    """Sem som por padrão. Ligado no painel: um por episódio, sem repetir o do último."""
     if g.get("sfx_mode") != "sim":
         return {}
     return sounds.for_today(data_dir, {t.get("sfx") for t in past[0] if t.get("sfx")} if past else set())
