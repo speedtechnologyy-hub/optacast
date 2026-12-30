@@ -10,24 +10,36 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from . import arte as a
+from . import arte as a, palco
 
 log = logging.getLogger("podcast.jornal")
 MESES = "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split()
 
 PROMPT = """Você é editor de capa de um jornal de humor de um grupo de WhatsApp. Abaixo está o roteiro do podcast de hoje. Faça a capa usando SOMENTE o que está nele: não acrescente fato, nome, número ou motivo que não esteja escrito.
 
-- "principal": a história mais forte. "titulo" de até 42 letras, como manchete de jornal popular: direta, com verbo, engraçada. "texto" de até 190 letras, com os detalhes e nomes.
-- "historias": as 4 seguintes, uma por acontecimento, sem repetir a principal. "titulo" de até 44 letras, "texto" de até 80 letras.
-- "texto" sempre traz um detalhe NOVO, que não está no título, em frase completa. Nunca repita o título com outras palavras. Se não houver outro detalhe no roteiro, deixe vazio.
-- Se teve guerra ou treta entre guilds, ela é a principal.
+- "principal": a história mais forte. Se teve guerra ou treta entre guilds, é ela. "titulo" de até 42 letras, como manchete de jornal popular: direta, com verbo, engraçada. "texto" de até 190 letras, com os detalhes e nomes.
+- "historias": as 4 seguintes, uma por acontecimento, sem repetir a principal nem dividir a mesma história em duas. "titulo" de até 44 letras, "texto" de até 80 letras.
+- "texto" traz um detalhe NOVO, que não está no título, em frase completa. Nunca repita o título com outras palavras. Sem outro detalhe no roteiro, deixe vazio.
 - "frase": a melhor frase dita por alguém do grupo no roteiro, copiada igual, de até 80 letras, e "autor". Se não houver, deixe vazio.
 - "curtas": de 3 a 5 outros assuntos que sobraram. "nome" de quem fez e "texto" de até 36 letras, continuando a frase depois do nome.
-- "cena": o desenho que combina com a história. Escolha um: {cenas}. Não repita cena. Se for "guerra", diga em "venceu" a cor ou o nome de quem ganhou.
 
-Regras: português do Brasil, sem emoji e sem ponto final nos títulos. Só a primeira letra e os nomes em maiúscula. Palavrão pode, se estiver no roteiro. Não use orientação sexual, raça, religião ou doença como xingamento, nem nada sexual com menor de idade. Nada de telefone ou link. Chame as pessoas exatamente como no roteiro.
+CENA: cada história tem um desenho, e quem olha tem que entender o que aconteceu SEM ler o título. Você é o diretor de arte: escolha quem aparece, o que está fazendo e o detalhe que torna aquela história única. Mostre o momento mais engraçado, literalmente.
+- "lugar": {lugares}.
+- "pessoas": 1 ou 2. A primeira fica à esquerda, virada para a direita; a segunda, de frente para ela.
+  - "nome": quem é, como está no roteiro. "quem": {quem}.
+  - "pose": {poses}.
+  - "roupa": vazio, "sunga" ou "fio_dental" (só se a história for sobre isso, e nunca para menor de idade).
+  - "fala": até 40 letras, só se essa pessoa disse isso no roteiro. Copie as palavras dela, sem inventar. No máximo uma fala por cena. Na dúvida, deixe vazio.
+- "objeto": {objetos}.
+- "texto_objeto": só para celular ou placa: até 9 letras ou um número do roteiro (ex.: "449x").
+- "carimbo": vazio, ou UMA palavra de até 10 letras que resume o fim da história (ex.: "EXPULSO", "FALIU"). No máximo em 2 cenas da página.
+- "venceu": em guerra de guild, a cor ou o nome de quem ganhou.
+Exemplo: "Fulano chutou Beltrano da guild" = lugar castelo; Fulano, guerreiro, chutando; Beltrano, pessoa, voando; carimbo EXPULSO.
+Varie lugar e pose entre as cenas.
+
+Regras: português do Brasil, sem emoji e sem ponto final nos títulos. Só a primeira letra e os nomes em maiúscula. Palavrão pode, se estiver no roteiro. Não use orientação sexual, raça, região, religião ou doença como xingamento, nem nada sexual com menor de idade. Nada de telefone ou link. Chame as pessoas exatamente como no roteiro.
 {about}
-Responda SOMENTE com JSON: {{"principal":{{"titulo":"","texto":"","cena":"","venceu":""}},"historias":[{{"titulo":"","texto":"","cena":""}}],"frase":{{"texto":"","autor":""}},"curtas":[{{"nome":"","texto":""}}]}}
+Responda SOMENTE com JSON: {{"principal":{{"titulo":"","texto":"","cena":{{"lugar":"","pessoas":[{{"nome":"","quem":"","pose":"","roupa":"","fala":""}}],"objeto":"","texto_objeto":"","carimbo":"","venceu":""}}}},"historias":[{{"titulo":"","texto":"","cena":{{}}}}],"frase":{{"texto":"","autor":""}},"curtas":[{{"nome":"","texto":""}}]}}
 
 ROTEIRO:
 {script}
@@ -54,6 +66,32 @@ def _key(t: str) -> set[str]:
     return set(re.findall(r"[^\W_]{3,}", t.lower()))
 
 
+def _plain(t: str) -> str:
+    return re.sub(r"[\W_]+", " ", t.lower()).strip()
+
+
+def _cena(c, script: str, i: int) -> dict:
+    """Deixa a cena pronta para desenhar: opção que não existe vira uma neutra, e fala ou número fora do roteiro sai."""
+    c = c if isinstance(c, dict) else {}
+    pick = lambda v, ok, other: v if (v := str(v or "").strip().lower()) in ok else other
+    plain, words, people, talked = " " + _plain(script) + " ", _key(script), [], False
+    for x in [y for y in c.get("pessoas") or [] if isinstance(y, dict)][:2]:
+        say = _clean(x.get("fala"), 46).strip("\"“”'‘’ ")
+        k = _key(say)
+        if talked or len(say) < 4 or not (f" {_plain(say)} " in plain or (len(k) >= 3 and len(k & words) >= len(k) * .9)):
+            say = ""
+        talked = talked or bool(say)
+        people.append({"nome": _clean(x.get("nome"), 26), "quem": pick(x.get("quem"), palco.QUEM, "pessoa"), "pose": pick(x.get("pose"), palco.POSES, "parado"),
+                       "roupa": pick(x.get("roupa"), palco.ROUPAS, ""), "fala": say})
+    people = people or [{"nome": "", "quem": "pessoa", "pose": ("rindo", "desespero", "gritando", "mandando_a_real", "comemorando")[i % 5], "roupa": "", "fala": ""}]
+    tag = lambda v, n: t if (t := " ".join(str(v or "").upper().split())) and len(t) <= n and all(q in script for q in re.findall(r"\d+", t)) else ""
+    obj = pick(c.get("objeto"), palco.OBJETOS, "nenhum")
+    label = tag(c.get("texto_objeto"), 10).replace("X", "x") if re.search(r"\d", str(c.get("texto_objeto"))) else tag(c.get("texto_objeto"), 10)
+    return {"lugar": pick(c.get("lugar"), palco.LUGARES, ("castelo", "rua", "noite", "quarto", "bar")[i % 5]), "pessoas": people,
+            "objeto": "nenhum" if obj == "placa" and not label else obj, "texto": label, "carimbo": tag(c.get("carimbo"), 11),
+            "venceu": _clean(c.get("venceu"), 30).lower()}
+
+
 def editar(d: dict, script: str) -> dict | None:
     """Confere o que a IA devolveu contra o roteiro: nome, número ou frase que não está lá não entra."""
     words, low = _key(script), script.lower()
@@ -70,8 +108,7 @@ def editar(d: dict, script: str) -> dict | None:
             b = ""
         if len(t) < 6 or not true(t):
             return None
-        return {"titulo": t[0].upper() + t[1:], "texto": b if true(b) else "", "cena": str(x.get("cena") or "").strip().lower(),
-                "venceu": _clean(x.get("venceu"), 30).lower()}
+        return {"titulo": t[0].upper() + t[1:], "texto": b if true(b) else "", "cena": x.get("cena")}
 
     top = story(d.get("principal"), 48, 210)
     rest = [y for y in (story(x, 50, 96) for x in d.get("historias") or []) if y][:4]
@@ -79,11 +116,12 @@ def editar(d: dict, script: str) -> dict | None:
         top = rest.pop(0)
     if not top:
         return None
-    used = set()
-    for x in [top, *rest]:
-        if x["cena"] not in a.CENAS or x["cena"] in used:
-            x["cena"] = next(c for c in ("geral", "madrugada", "briga", "festa", "bebida", "x1") if c not in used)
-        used.add(x["cena"])
+    stamps = 0
+    for i, x in enumerate([top, *rest]):
+        x["cena"] = _cena(x["cena"], script, i)
+        stamps += bool(x["cena"]["carimbo"])
+        if stamps > 2:
+            x["cena"]["carimbo"] = ""
     f = d.get("frase") if isinstance(d.get("frase"), dict) else {}
     quote, who = _clean(f.get("texto"), 95).strip("\"“”'‘’ "), _clean(f.get("autor"), 40)
     k = _key(quote)
@@ -101,8 +139,9 @@ def escrever(turns: list[dict], s, about: str = "") -> dict | None:
     """Manchetes a partir do roteiro gravado (IA leve, não gasta a cota da principal)."""
     from .. import script_writer as sw
     script = "\n".join(re.sub(r"<[^>]+>\s*", "", t["text"]) for t in turns)
-    raw = sw._generate(s, PROMPT.format(script=script, cenas="; ".join(f'"{k}" ({v[1]})' for k, v in a.CENAS.items()),
-                                        about=f"Quem é quem no grupo: {about}" if about else ""), json_mode=True, temperature=0.8, timeout_s=60, light=True)
+    opts = lambda d: ", ".join(f'"{k}" ({v if isinstance(v, str) else v[-1]})' for k, v in d.items())
+    raw = sw._generate(s, PROMPT.format(script=script, lugares=opts(palco.LUGARES), quem=opts(palco.QUEM), poses=opts(palco.POSES), objetos=opts(palco.OBJETOS),
+                                        about=f"Quem é quem no grupo: {about}" if about else ""), json_mode=True, temperature=0.8, timeout_s=80, light=True)
     d = json.loads(re.sub(r"^```(?:json)?|```$", "", raw.strip(), flags=re.M).strip())
     return editar(d if isinstance(d, dict) else {}, script)
 
@@ -128,7 +167,7 @@ def _fit(t: str, font: str, size: int, w: float, lines: int, least: int) -> tupl
 
 def _cores(art: str, st: dict) -> str:
     """Venceu o lado azul: troca as cores dos dois cavaleiros."""
-    if st["cena"] == "guerra" and re.search(r"blue|azul", st["venceu"]):
+    if re.search(r"blue|azul", st["cena"]["venceu"]):
         for x, y in (("#a3141d", "#2b56c4"), ("#5c0a12", "#132c74"), ("#27050a", "#070f30"), ("#8f121b", "#2145a8"), ("#b3161f", "#2f5fd8"), ("#7c0f17", "#1d3d94"),
                      ("#ff6a4d", "#8fb2ff"), ("#2f4a8f", "#8f2a30"), ("#182650", "#4a1015"), ("#0b1026", "#1c0508"), ("#23418f", "#8f161f"), ("#0a1233", "#2a0508"),
                      ("#5f8dff", "#ff7a5f"), ("#24408c", "#8c1a22"), ("#1c2f6e", "#6e141b"), ("#6f97ff", "#ff8a6f"), ("#141b33", "#2c0d11"), ("#4a6fd6", "#d65a4a"), ("#7fa2ff", "#ff9a7f")):
@@ -137,12 +176,11 @@ def _cores(art: str, st: dict) -> str:
 
 
 def _scene(i: int, x: float, y: float, w: float, h: float, st: dict) -> str:
-    f = a.CENAS[st["cena"]][0]
     hl, hs = _fit(st["titulo"], "Anton", 42 if w > 560 else 37, w - 48, 2, 27)
     sl, ss = _fit(st["texto"], "Medium", 27, w - 48, 2, 22) if st["texto"] else ([], 0)
     cap = len(hl) * hs * 1.13 + len(sl) * ss * 1.14 + 34
-    k = max(w / 520, (h - cap + 16) / 262)
-    art = f'<g transform="translate({(w - 520 * k) / 2:.1f} 0) scale({k:.3f})">{_cores(f(520, max(300, h / k)), st)}</g>'
+    k = max(w / 520, (h - cap + 14) / 256)
+    art = f'<g transform="translate({(w - 520 * k) / 2:.1f} 0) scale({k:.3f})">{palco.montar(st["cena"], foco=min(520, w / k))}</g>'
     a.D.append(f'<clipPath id="q{i}"><rect width="{w}" height="{h}"/></clipPath>')
     o = f'<g transform="translate({x} {y})"><g clip-path="url(#q{i})">{art}' + a.R(0, h - cap - 62, w, cap + 62, a.lin([(0, a.K, 0), (62 / (cap + 62), a.K, .84), (1, a.K, .97)])) + "</g>"
     yy = h - cap + hs * .92
@@ -158,11 +196,12 @@ def _scene(i: int, x: float, y: float, w: float, h: float, st: dict) -> str:
 
 def _hero(st: dict) -> str:
     h = 1060
-    if st["cena"] == "guerra":
+    c = st["cena"]
+    if c["lugar"] == "batalha" and c["venceu"]:  # guerra com vencedor: a grande cena dos dois cavaleiros
         return _cores(a.hero(), st)
-    f, k = a.CENAS[st["cena"]][0], 2.42
+    k = 2.42
     a.D.append(f'<clipPath id="capa"><rect width="{a.W}" height="{h}"/></clipPath>')
-    return (f'<g clip-path="url(#capa)"><g transform="translate({(1080 - 520 * k) / 2:.0f} 262) scale({k})">{f(520, 330)}</g></g>'
+    return (f'<g clip-path="url(#capa)"><g transform="translate({(1080 - 520 * k) / 2:.0f} 262) scale({k})">{palco.montar(c, foco=1080 / k)}</g></g>'
             + a.R(0, 0, a.W, 400, a.lin([(0, a.K, 1), (.62, a.K, .82), (1, a.K, 0)])) + a.R(0, 770, a.W, h - 770, a.lin([(0, a.K, 0), (.32, a.K, .9), (1, a.K, 1)])))
 
 

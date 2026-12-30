@@ -123,7 +123,7 @@ def kneel():
 def body(x,y,k,rot,c='#141b33',l='#4a6fd6'):
     return f'<g transform="translate({x} {y}) rotate({rot}) scale({k})">'+lit(limb(0,0,70,8,22,16),c,l,GOLD,3,.7)+lit(limb(70,8,130,-6,15,9),c,l,GOLD,3,.7)+lit(limb(-6,0,-60,16,14,9),c,l,GOLD,3,.7)+lit('M-20 -26Q10 -34 40 -20V22Q8 30 -20 20Z',c,l,GOLD,3,.7)+lit('M-52 -20Q-30 -38 -16 -16Q-14 10 -36 14Q-56 6 -52 -20Z',c,l,GOLD,3,.7)+'</g>'
 def shield(x,y,k,rot,c,l): return f'<g transform="translate({x} {y}) rotate({rot}) scale({k})">'+lit('M-36 -46Q0 -58 36 -46Q40 14 0 54Q-40 14 -36 -46Z',c,l,GOLD,4,.9,S('M0 -54V54M-38 -8H38',K,4,.7)+S('M-20 -50L6 -14L-8 6L14 40',K,3))+'</g>'
-def hero(limpo=False):
+def hero():
     h=1050
     o=R(0,0,W,h,lin([(0,'#12070b',1),(.35,'#5a0d14',1),(.62,'#c4331c',1),(.8,'#ff9a3c',1),(1,'#1a070a',1)]))
     o+=glow(560,520,620,'#ff7a2a',.8)+f'<circle cx="560" cy="500" r="292" fill="{lin([(0,"#fff0c2",1),(.45,"#ffb347",1),(1,"#e8401f",1)])}"/>'+tex(W,h,'#2a060c',.5,7,'.006 .035')
@@ -143,7 +143,6 @@ def hero(limpo=False):
     o+=smoke(10,300,820,520,60,'#ff8c42',21,(30,80),.42,12)
     o+=f'<g transform="translate(872 902) scale(1.12)">{kneel()}</g>'
     o+=smoke(12,-60,940,1200,60,'#2a0a10',5,op=.8)+sparks(150,0,120,W,860,'#ffd27a',4)+sparks(40,0,300,W,680,'#ff5a2a',14,3.4)
-    if limpo: return o
     o+=R(0,0,W,330,lin([(0,K,.96),(.5,K,.55),(1,K,0)]))+R(0,800,W,250,lin([(0,K,0),(.4,K,.9),(1,K,1)]))
     return o
 
@@ -157,194 +156,7 @@ def sil(parts,l=None,r=None,f=K,w=3.2,dy=-1.6):
     return o+f'<g fill="{f}">{c}</g>'
 def oval(x,y,a,b=None):
     b=b or a;return f'M{x-a:.1f} {y:.1f}a{a} {b} 0 1 0 {2*a} 0a{a} {b} 0 1 0 {-2*a} 0Z'
-def man(p,k=1.0,cape=None):
-    """corpo em proporção real a partir das juntas: cabeça, ombros, quadril, cotovelos, mãos, joelhos, pés"""
-    (hx,hy),(s1x,s1y),(s2x,s2y),(q1x,q1y),(q2x,q2y)=p['h'],p['s1'],p['s2'],p['q1'],p['q2']
-    o=[cape] if cape else []
-    nx,ny=(s1x+s2x)/2,(s1y+s2y)/2
-    o+=[oval(hx,hy,8.6*k,10.8*k),limb(hx,hy+6*k,nx,ny+2*k,4.8*k,7*k)]
-    o+=[f'M{s1x-3*k:.1f} {s1y-4*k:.1f}Q{nx:.1f} {ny-9*k:.1f} {s2x+3*k:.1f} {s2y-4*k:.1f}Q{s2x+6*k:.1f} {s2y+12*k:.1f} {(s2x*.35+q2x*.65)+3*k:.1f} {(s2y*.35+q2y*.65):.1f}L{q2x+7*k:.1f} {q2y+5*k:.1f}H{q1x-7*k:.1f}L{(s1x*.35+q1x*.65)-3*k:.1f} {(s1y*.35+q1y*.65):.1f}Q{s1x-6*k:.1f} {s1y+12*k:.1f} {s1x-3*k:.1f} {s1y-4*k:.1f}Z']
-    for s,e,h in(('s1','e1','m1'),('s2','e2','m2')):
-        (a,b),(c,d),(g,i)=p[s],p[e],p[h];o+=[limb(a,b,c,d,7.4*k,5*k),limb(c,d,g,i,5.4*k,3.4*k),oval(g,i,4.6*k,5*k)]
-    for s,e,h in(('q1','j1','p1'),('q2','j2','p2')):
-        (a,b),(c,d),(g,i)=p[s],p[e],p[h];o+=[limb(a,b,c,d,10.5*k,6.8*k),limb(c,d,g,i,7.4*k,4*k)]
-        t=1 if p.get('v'+h[1],1)>0 else -1;o+=[f'M{g-5*k*t:.1f} {i-4*k:.1f}L{g+4*k*t:.1f} {i-5*k:.1f}Q{g+15*k*t:.1f} {i+3*k:.1f} {g+17*k*t:.1f} {i+7*k:.1f}H{g-6*k*t:.1f}Z']
-    return o
-def bg(w,h,stops): return R(-60,-60,w+120,h+120,lin(stops))
 def ground(y,c,edge,a=0): return P(f'M-60 {y}Q120 {y-22+a} 270 {y-4}T600 {y-12}V500H-60Z',c)+S(f'M-60 {y}Q120 {y-22+a} 270 {y-4}T600 {y-12}',edge,2.4,.75)
-
-
-# ---------------------------------------------------------------- cenas (base 520 x 300; o que importa fica acima de y=250)
-def c_servidor(w,h):
-    c='#39e0c8';o=bg(w,h,[(0,'#04191c',1),(1,'#020a0d',1)])+glow(230,110,340,'#1fb8a6',.75)
-    for a,b,p,q in((52,18,176,116),(238,18,176,116)):
-        o+=R(a-5,b-5,p+10,q+10,'#020507')+R(a,b,p,q,lin([(0,'#0c4a48',1),(1,'#0a2f33',1)]))
-        rd=random.Random(a);o+=''.join(S(f'M{a+12} {b+16+k*13}h{rd.uniform(30,p-34):.0f}',c,2.6,.6) for k in range(8))
-    o+=R(238,18,176,116,lin([(0,'#a3131b',1),(1,'#5a080d',1)]))+T(326,70,'SERVIDOR',35,'Anton','#ffd9d0','middle')+T(326,114,'CAIU',40,'Anton','#fff','middle')
-    o+=R(440,30,86,250,'#070a0e')+''.join(R(448,40+k*26,70,19,'#121920')+f'<circle cx="457" cy="{49.5+k*26}" r="2.8" fill="{RED}"/>'+S(f'M468 {49.5+k*26}h40','#26333d',2.6) for k in range(8))+glow(482,56,170,'#ff6a1f',.95)
-    for d,f in(('M440 124C414 64 456 44 448 -16C482 8 474 38 492 18C504 -2 498 -26 514 -42C520 0 552 24 534 74C530 104 516 118 504 126Z','#ff5a1f'),('M460 124C444 88 470 70 468 38C490 60 488 74 500 62C512 84 516 104 500 126Z','#ffc04a'),('M474 124C466 104 480 96 480 80C494 94 496 108 490 126Z','#fff2c0')): o+=f'<g filter="url(#b2)">{P(d,f)}</g>'
-    o+=P('M-60 500V222H600V500Z','#04070a')+S('M-60 222H600',c,1.8,.6)
-    o+=sil(['M104 340C104 252 144 218 196 206Q231 216 266 206C318 218 358 252 358 340Z',limb(134,268,106,184,25,17),limb(328,268,356,184,25,17)],c,'#ff8a3a','#05070b',3)
-    sk=lin([(0,'#c08a6a',1),(.5,'#7f5340',1),(1,'#2a1814',1)])
-    o+=P('M210 178H252V216Q231 230 210 216Z','#3d251d')+P('M183 118C168 112 166 142 184 150ZM279 118C294 112 296 142 278 150Z','#5e3b2d')
-    o+=lit('M182 134C178 86 204 62 231 62C258 62 284 86 280 134C278 168 256 192 231 192C206 192 184 168 182 134Z',sk,c,'#ff9a4a',3,.8,P('M182 134Q176 172 202 188L190 204L166 150ZM280 134Q286 172 260 188L272 204L296 150Z','#140b0b')+'<g filter="url(#b5)"><ellipse cx="232" cy="80" rx="30" ry="10" fill="#d8fff6" opacity=".7"/></g>'+S('M206 178Q231 191 256 178M212 186Q231 195 250 186','#2c1a16',2.4,.7))
-    for m,cl in((1,c),(-1,'#ff9a4a')):
-        o+=f'<g transform="translate(231 0) scale({m} 1)">'+sil([limb(-122,186,-56,116,15,9.5)],cl,None,sk,2.6)+lit('M-64 116Q-66 96 -48 90L-16 76Q-7 76 -9 84L-28 95L-7 89Q3 92 -5 100L-25 106L-8 104Q0 109 -9 115L-29 120Q-48 136 -64 116Z',sk,cl,None,1.8,.8,S('M-30 95L-46 101M-26 106L-44 109M-30 119L-44 117','#2c1a16',1.6,.8))+'</g>'
-    return o+sparks(60,320,-20,220,230,'#ffb84a',6)
-def c_deserto(w,h):
-    o=bg(w,h,[(0,'#3a1a4a',1),(.35,'#c2502f',1),(.62,'#ffb24a',1),(1,'#6b2c14',1)])+glow(110,140,230,'#fff0b8',.9)+f'<circle cx="110" cy="146" r="44" fill="#fff3cd"/>'+tex(w+60,h,'#5a1c2a',.4,9,'.006 .03')
-    o+=P('M300 -60H640V270H286L296 180L282 110L302 40Z','#25101a')+S('M300 -60L302 40L282 110L296 180L286 262','#ffb35a',3,.9)
-    rd=random.Random(3)
-    for r in range(10):
-        for c in range(6): x=304+c*62+(31 if r%2 else 0);y=-60+r*34;o+=R(x,y,58,31,rd.choice(['#2e141d','#34171f','#29111a']))+S(f'M{x} {y}h58','#6b3326',1.2,.7)
-    o+=S('M366 176l22 -28 -8 -34 26 -20M384 150l34 12 16 30','#0c0407',4)+P('M-60 236Q100 204 260 232T640 220V500H-60Z','#321210')+S('M-60 236Q100 204 260 232T640 220','#ffa64d',2.4,.9)
-    p=dict(h=(186,84),s1=(168,108),s2=(204,106),q1=(168,166),q2=(188,164),e1=(140,128),m1=(152,152),e2=(238,104),m2=(272,112),j1=(142,196),p1=(116,238),j2=(224,194),p2=(222,240),v1=1,v2=1)
-    o+=sil(man(p,1.18,'M176 100C140 106 96 142 40 136C66 154 60 172 34 190C84 190 128 200 156 214C166 176 184 140 196 108Z'),'#ffcf7a',None,'#0c0508',3)
-    o+=sword('translate(272 114) rotate(60)',104,l='#ffcf7a')+glow(374,166,60,'#fff3c0',1)+''.join(S(f'M374 166l{q*math.cos(a):.0f} {q*math.sin(a):.0f}','#fff8dc',1.8) for a,q in((-2.7,40),(-2.1,54),(-1.4,38),(-.6,30),(1.9,34),(2.6,50),(3.0,30)))
-    return o+sparks(50,300,70,160,150,'#ffe9a0',5)+smoke(5,40,226,300,20,'#ffb060',4,(30,60),.4,12)
-def c_praia(w,h):
-    o=bg(w,h,[(0,'#1b1446',1),(.3,'#8a2a6e',1),(.5,'#ff7a4a',1),(.555,'#ffd28a',1),(.56,'#7a2b5c',1),(1,'#170a22',1)])
-    y0=h*.56-60*.12+0;y0=(h+120)*.557-60
-    o+=glow(176,y0-10,240,'#ffcf7a',.95)+P(f'M96 {y0}A80 80 0 0 1 256 {y0}Z',lin([(0,'#fff6d0',1),(1,'#ff9a4a',1)]));rd=random.Random(5)
-    for k in range(18): y=y0+5+k*5.4;ww=rd.uniform(20,90)*(1+k/14);o+=S(f'M{176-ww/2+rd.uniform(-20,20):.0f} {y:.0f}h{ww:.0f}','#ffd79a',2.2,.8-k*.035)
-    o+=P('M-60 262Q160 238 330 256T640 244V500H-60Z','#0e0611')+S('M-60 262Q160 238 330 256T640 244','#ff9d6a',2.2,.8)
-    pal=['M440 262C450 196 436 128 408 66L418 62C454 126 468 196 462 262Z']+['M414 64C374 26 324 30 290 62C330 50 374 54 414 66Z','M414 64C390 16 344 -6 300 2C344 14 384 36 414 66Z','M414 64C424 16 464 -8 514 0C472 16 438 36 414 66Z','M414 64C460 40 502 56 528 96C490 74 454 68 414 68Z','M414 64C394 84 374 106 370 142C392 114 408 92 418 66Z','M414 64C440 84 462 110 468 146C446 116 428 92 412 68Z']
-    o+=sil(pal,'#ffb27a',None,'#0b050f',2)
-    p=dict(h=(300,78),s1=(281,104),s2=(319,102),q1=(287,164),q2=(311,164),e1=(262,134),m1=(276,160),e2=(344,82),m2=(346,46),j1=(284,204),p1=(280,246),j2=(320,204),p2=(326,246),v1=-1,v2=1)
-    o+=sil(man(p,1.16),'#ffd08a',None,'#0c0510',3)+P('M279 156H319L324 194H303L299 178L295 194H274Z','#d62a73')+S('M280 158H318','#ff9ac4',1.8)+R(337,18,19,32,K,'rx="3"')+R(339.5,21,14,26,'#d5f1ff')+glow(346,34,56,'#bfe9ff',.7)
-    return o
-def c_removido(w,h):
-    """alguém voando porta afora, depois de um chute"""
-    o=bg(w,h,[(0,'#07080f',1),(1,'#0d0a12',1)])
-    rd=random.Random(2)
-    for r in range(12):
-        for c in range(-2,9): o+=R(c*78+(39 if r%2 else 0),-60+r*34,75,31,rd.choice(['#10131d','#141824','#0e111a']))
-    o+=glow(150,130,330,'#ff8a2a',.85)+P('M72 262V96Q72 20 150 20Q228 20 228 96V262Z','#05050a')+P('M86 262V100Q86 34 150 34Q214 34 214 100V262Z',lin([(0,'#ff9a3a',1),(.6,'#ffd98a',1),(1,'#fff3cf',1)]))
-    o+=P('M86 258H214L520 420H60Z',lin([(0,'#ffcf7a',.75),(1,'#ff8a2a',.04)]))
-    o+=sil(['M96 132L150 118L206 150L248 152L250 162L232 178L198 176L150 152L100 160Z'],None,'#fff0c0','#07060a',2.4)
-    p=dict(h=(404,70),s1=(378,84),s2=(396,104),q1=(330,122),q2=(342,140),e1=(398,50),m1=(430,30),e2=(430,118),m2=(462,104),j1=(296,102),p1=(268,72),j2=(304,160),p2=(262,168),v1=-1,v2=-1)
-    o+=sil(man(p,1.2),'#ffb45a',None,'#07060a',3.2)
-    o+=''.join(S(f'M{a} {b}h-{c}','#ffd79a',2,.5) for a,b,c in((250,96,40),(246,134,56),(254,196,38),(330,206,60),(352,60,30)))
-    return o+sparks(34,200,40,260,190,'#ffc860',8)
-def c_saida(w,h):
-    """capuz indo embora pelo portão"""
-    o=bg(w,h,[(0,'#0a0c14',1),(1,'#07080e',1)]);rd=random.Random(2)
-    for r in range(12):
-        for c in range(-2,9): o+=R(c*78+(39 if r%2 else 0),-60+r*34,75,31,rd.choice(['#12151f','#161a26','#0f121b']))
-    o+=glow(260,140,320,'#8fb4ff',.6)+P('M156 262V100Q156 -10 260 -10Q364 -10 364 100V262Z','#05060b')+P('M174 262V104Q174 10 260 10Q346 10 346 104V262Z',lin([(0,'#7da6f5',1),(.6,'#dbe8ff',1),(1,'#fff',1)]))+f'<g opacity=".55">{castle(306,250,.5,"#86a4de")}</g>'
-    o+=P('M174 258H346L500 420H20Z',lin([(0,'#cfe0ff',.8),(1,'#4a6cb0',.06)]))+P('M240 256H284L350 420H172Z','#05060b','opacity=".75"')
-    o+=sil(['M260 52C238 54 232 78 236 98C216 108 212 130 208 160C202 196 200 226 196 246Q214 238 226 246Q240 234 256 246Q272 234 290 246Q306 238 322 246C316 214 312 180 308 150C306 126 300 108 284 98C288 74 282 54 260 52Z',limb(248,236,244,260,8,6),limb(274,236,280,258,8,6)],'#eef4ff','#eef4ff','#07080e',2.4)
-    o+=P('M242 62Q260 50 278 62Q272 84 260 98Q248 84 242 62Z','#11141f','opacity=".9"')
-    for x in(100,420): o+=R(x-3,104,6,40,'#1c1510')+f'<g filter="url(#b2)">{P(f"M{x-10} 106Q{x-15} 82 {x} 58Q{x+15} 84 {x+10} 106Z","#ff8a2a")}{P(f"M{x-5} 105Q{x-6} 90 {x} 78Q{x+7} 92 {x+5} 105Z","#ffe08a")}</g>'+glow(x,92,100,'#ff8a2a',.6)
-    return o
-def c_x1(w,h):
-    """duelo na ponta do penhasco, lua atrás"""
-    o=bg(w,h,[(0,'#050b1e',1),(.5,'#163a63',1),(.8,'#5e93b0',1),(1,'#0a1420',1)])+glow(260,120,330,'#bfe4ff',.7)+f'<circle cx="260" cy="118" r="104" fill="{lin([(0,"#ffffff",1),(1,"#a9d3ea",1)])}"/>'+tex(w+60,h,'#0a1c38',.5,12,'.005 .03')
-    o+=smoke(8,-40,214,620,40,'#7fb0cc',3,op=.5)+P('M-60 238L70 226L178 236L342 236L452 226L620 240V500H-60Z','#060a12')+S('M-60 238L70 226L178 236L342 236L452 226L620 240','#8fd0f0',2,.7)
-    a=dict(h=(150,96),s1=(132,120),s2=(166,116),q1=(130,172),q2=(150,170),e1=(116,146),m1=(140,160),e2=(196,112),m2=(222,96),j1=(104,202),p1=(84,236),j2=(182,198),p2=(186,236),v1=1,v2=1)
-    f=lambda x:520-x;b={k:(f(v[0]),v[1]-(4 if k in('h','s1','s2') else 0)) if isinstance(v,tuple) else -v for k,v in a.items()}
-    o+=sil(man(a,1.16,'M140 112C108 120 76 156 30 150C52 166 44 186 24 200C66 200 100 208 124 218C134 184 150 146 160 118Z'),None,'#dff3ff','#04060c',3)+sil(man(b,1.16,'M380 108C412 116 444 152 490 146C468 162 476 182 496 196C454 196 420 204 396 214C386 180 370 142 360 114Z'),'#dff3ff',None,'#04060c',3)
-    o+=sword('translate(222 98) rotate(42)',118,l='#bfe4ff')+sword('translate(298 94) rotate(-42)',118,l='#bfe4ff')+glow(260,54,80,'#fff',1)+''.join(S(f'M260 54l{q*math.cos(t):.0f} {q*math.sin(t):.0f}','#fff',1.8) for t,q in((-2.9,60),(-2.2,44),(-1.5,58),(-.8,44),(-.2,62),(.6,36),(2.5,38)))
-    return o+sparks(60,180,-10,170,130,'#fff1c4',5)
-def c_dinheiro(w,h):
-    """baú aberto transbordando ouro"""
-    o=bg(w,h,[(0,'#120a04',1),(1,'#060302',1)])+glow(260,130,360,'#ffb52e',.9)+''.join(P(f'M260 150L{260+700*math.cos(a-.045):.0f} {150+700*math.sin(a-.045):.0f}L{260+700*math.cos(a+.045):.0f} {150+700*math.sin(a+.045):.0f}Z','#ffd36a','opacity=".13"') for a in[-math.pi*q/9 for q in range(1,9)])
-    o+=ground(248,'#0b0603','#ffb23e')
-    o+=lit('M128 118Q134 34 260 32Q386 34 392 118L376 128Q368 62 260 60Q152 62 144 128Z',lin([(0,'#6b3f1c',1),(1,'#2a1508',1)]),GOLD,GOLD,3)+lit('M150 126Q156 66 260 64Q364 66 370 126Z','#1a0d05',None,None,2)
-    rd=random.Random(4);cs=[(260+(rd.random()+rd.random()-1)*118,136-rd.random()*36) for _ in range(90)]
-    for x,y in sorted(cs,key=lambda q:q[1]): y+=abs(x-260)*.16;o+=f'<ellipse cx="{x:.0f}" cy="{y+3:.0f}" rx="13" ry="6.5" fill="#7a4a0c"/><ellipse cx="{x:.0f}" cy="{y:.0f}" rx="13" ry="6.5" fill="{rd.choice(["#ffd25a","#f5b52e","#ffe79a"])}" stroke="#8a560f" stroke-width="1.2"/>'
-    o+=lit('M134 146H386L374 244H146Z',lin([(0,'#7a4920',1),(1,'#2b1608',1)]),GOLD,GOLD,3,.9,S('M140 178H380M144 210H376','#1a0c04',3))+''.join(lit(f'M{x} 144H{x+18}L{x+17} 246H{x+1}Z',lin([(0,'#d8982e',1),(1,'#5e3a0c',1)]),'#fff0b0',None,1.8) for x in(160,342))+lit('M240 140H280V176Q260 190 240 176Z',lin([(0,'#ffd97a',1),(1,'#8a5a14',1)]),'#fff',None,2,.8,oval(260,156,5) and P('M256 152a4 4 0 1 1 8 0l2 14h-12z',K))
-    for x,y in((92,244),(116,250),(404,248),(436,242),(424,254),(70,252)): o+=f'<ellipse cx="{x}" cy="{y+3}" rx="13" ry="5.5" fill="#7a4a0c"/><ellipse cx="{x}" cy="{y}" rx="13" ry="5.5" fill="#ffcf55" stroke="#8a560f" stroke-width="1.2"/>'
-    return o+sparks(70,90,-30,340,190,'#ffe9a0',3)
-def c_novidade(w,h):
-    """portal de energia: atualização, lançamento, item novo"""
-    o=bg(w,h,[(0,'#0a0620',1),(1,'#05030f',1)])+glow(260,120,360,'#7a4cff',.9)+tex(w+60,h,'#3a1c8a',.5,15,'.008 .02')
-    for q,(a,b,c,wd) in enumerate(((128,120,'#5a2fe0',16),(112,106,'#a27bff',7),(98,92,'#e4d6ff',3))): o+=f'<ellipse cx="260" cy="126" rx="{a}" ry="{b}" fill="none" stroke="{c}" stroke-width="{wd}" {"filter=\"url(#b5)\"" if q==0 else ""}/>'
-    o+=f'<ellipse cx="260" cy="126" rx="94" ry="88" fill="{rad([(0,"#ffffff",1),(.35,"#c9b2ff",.95),(1,"#4a1fc0",.85)])}"/>'+''.join(S('M'+'L'.join(f'{260+(10+t*3.6)*math.cos(t*.42+k*2.09):.0f} {126+(9+t*3.3)*math.sin(t*.42+k*2.09):.0f}' for t in range(22)),'#fff',2.4,.5) for k in range(3))
-    for k in range(12):
-        a=k*math.pi/6;x,y=260+146*math.cos(a),126+136*math.sin(a);o+=f'<g transform="translate({x:.0f} {y:.0f}) rotate({math.degrees(a)+90:.0f}) scale(.8)">'+S(('M-6 8V-8L6 8V-8','M0 9V-9L7 -2M0 0L-7 6','M-6 -8H6L-6 8H6','M0 9V-9M-6 -4L0 -9L6 -4')[k%4],'#e4d6ff',2.6,.9)+'</g>'
-    o+=ground(246,'#070412','#a27bff')
-    p=dict(h=(260,150),s1=(245,170),s2=(275,170),q1=(250,212),q2=(270,212),e1=(222,164),m1=(204,144),e2=(298,164),m2=(316,144),j1=(246,234),p1=(242,256),j2=(274,234),p2=(278,256),v1=-1,v2=1)
-    return o+sil(man(p,.9,'M246 166Q260 158 274 166C284 200 292 232 300 256Q260 246 220 256C228 232 236 200 246 166Z'),'#e4d6ff','#e4d6ff','#05030c',2.2)+sparks(80,60,-30,400,280,'#d9c4ff',9)
-def c_bug(w,h):
-    """tela quebrada, código e caveira de pixel"""
-    o=bg(w,h,[(0,'#030a06',1),(1,'#010402',1)])+glow(260,120,330,'#1fdc6a',.55);rd=random.Random(7)
-    o+=''.join(T(x,y,rd.choice('01{}<>/;=#'),17,'Medium','#1fae5a','start',f'opacity="{rd.uniform(.08,.45):.2f}"') for x in range(-40,560,26) for y in range(-20,250,21))
-    o+=lit('M96 6H424Q438 6 438 20V208Q438 222 424 222H96Q82 222 82 208V20Q82 6 96 6Z','#0b120e','#6dffa8','#1fdc6a',3)+R(98,22,324,184,lin([(0,'#062b16',1),(1,'#03140b',1)]))
-    sk=['..XXXXXXX..','.XXXXXXXXX.','XXXXXXXXXXX','XX..XXX..XX','XX..XXX..XX','XXXXX.XXXXX','.XXXX.XXXX.','..XXXXXXX..','..X.X.X.X..','..X.X.X.X..']
-    for dx,c,op in((-6,'#ff2f4a',.75),(6,'#2fd0ff',.75),(0,'#d8ffe6',1)): o+=f'<g opacity="{op}">'+''.join(R(188+i*13+dx,44+j*13,13.4,13.4,c) for j,row in enumerate(sk) for i,v in enumerate(row) if v=='X')+'</g>'
-    for y,q,dx in((66,7,22),(104,10,-26),(140,6,18)): o+=R(98,y,324,q,'#04190e')+R(188+dx,y,143,q,'#d8ffe6','opacity=".8"')
-    o+=S('M422 40L356 74L372 102L318 120L336 166M356 74L312 60M372 102L420 122M318 120L268 130','#eafff2',1.8,.9)+''.join(S(f'M98 {y}H422','#000',1.4,.35) for y in range(24,206,5))
-    o+=P('M230 222H290L300 250H220Z','#0b120e')+P('M-60 248H600V500H-60Z','#020604')+S('M-60 248H600','#1fdc6a',1.8,.6)
-    return o+glow(424,210,70,'#ffe08a',.9)+sparks(34,380,150,110,110,'#ffe9a0',4)
-def c_boss(w,h):
-    """dragão cuspindo fogo num guerreiro sozinho"""
-    o=bg(w,h,[(0,'#14040a',1),(.55,'#7a1712',1),(.85,'#e8641f',1),(1,'#14060a',1)])+glow(200,190,320,'#ff9a2e',.85)+tex(w+60,h,'#2a060c',.55,8,'.006 .03')
-    dr=['M600 260C560 190 520 178 470 176C430 172 404 150 392 118C384 96 366 88 346 92L322 104L276 112L268 122L300 128L280 138L286 146L330 146C346 152 352 170 356 192C364 232 392 256 430 262Z','M352 92L372 58L380 92ZM376 92L404 62L402 104Z','M396 116L418 100L412 130ZM410 142L436 128L428 156ZM434 162L464 148L454 174Z']
-    wing=['M440 178C424 110 440 40 500 -40C520 -10 560 -30 620 -60V210C590 160 560 170 548 196C536 164 508 160 494 184C480 164 458 162 440 178Z']
-    o+=sil(wing,'#ff9a4a',None,'#1c060a',3)+S('M446 172C450 110 470 40 500 -36M494 182C506 110 530 40 560 -20M548 194C566 130 590 60 610 10','#5a1712',3,.9)+sil(dr,'#ffb35a',None,'#0b0306',3)+S('M400 140C410 168 440 186 480 188M372 118C380 150 392 176 420 196','#4a1210',3,.8)
-    o+=f'<g filter="url(#b2)">{P("M334 106L354 102L346 112Z","#ffe066")}</g>'
-    for d,c,b in(('M284 130C230 120 190 150 150 160C110 172 80 190 60 226C110 214 150 226 190 208C230 192 262 160 284 140Z','#ff4a12',5),('M282 132C236 130 200 158 164 168C130 180 110 194 96 214C140 204 170 208 202 192C236 176 264 152 282 138Z','#ff9a24',2),('M280 133C244 136 214 160 184 172C160 182 144 192 134 202C166 196 190 194 212 182C240 166 264 148 280 137Z','#fff0b0',2)): o+=f'<g filter="url(#b{b})">{P(d,c)}</g>'
-    o+=ground(250,'#0a0306','#ff8a3a')
-    p=dict(h=(74,146),s1=(58,164),s2=(88,164),q1=(60,206),q2=(78,206),e1=(50,186),m1=(70,196),e2=(108,172),m2=(116,186),j1=(46,228),p1=(32,250),j2=(96,226),p2=(98,250),v1=1,v2=1)
-    o+=sil(man(p,.94,'M66 160C44 170 22 196 -4 196C10 206 6 218 -6 228C20 228 42 232 56 238Z'),None,'#ffd58a','#080306',3)+shield(122,186,.7,6,'#1a0d10','#ffd58a')
-    return o+sparks(110,-20,-20,420,270,'#ffc24a',3)
-def c_festa(w,h):
-    """trono e coroa: vitória, recorde, comemoração"""
-    o=bg(w,h,[(0,'#1a0808',1),(1,'#080304',1)])+glow(260,90,360,'#ffb52e',.85)+''.join(P(f'M{260+q*26-10} -60L{260+q*88-26} 420H{260+q*88+26}L{260+q*26+10} -60Z','#ffd36a','opacity=".08"') for q in range(-4,5))
-    for x,m in((44,1),(476,-1)): o+=f'<g transform="translate({x} 0) scale({m} 1)">'+lit('M-26 -60H26V176L0 154L-26 176Z',lin([(0,'#a3141d',1),(1,'#4a080d',1)]),GOLD,None,3,.9,P('M0 40L8 62H30L12 75L19 97L0 84L-19 97L-12 75L-30 62H-8Z',GOLD,'transform="scale(.7) translate(0 40)"'))+'</g>'
-    o+=ground(248,'#0a0405','#ffb23e')+P('M150 262L166 232H354L370 262Z','#1c0c0a')+S('M166 232H354',GOLD,2,.8)
-    o+=lit('M196 236V70L182 28L212 48L234 8L260 34L286 8L308 48L338 28L324 70V236Z',lin([(0,'#4a2a14',1),(1,'#170b06',1)]),GOLD,GOLD,3,.95,P('M212 74H308V170H212Z','#7a0f17')+''.join(f'<circle cx="{x}" cy="{y}" r="2.6" fill="{GOLD}"/>' for x in(228,260,292) for y in(92,122,152)))+lit('M180 158H214V236H180ZM306 158H340V236H306Z',lin([(0,'#5a3418',1),(1,'#1c0d06',1)]),GOLD,GOLD,2.6)+lit('M206 176H314V206H206Z','#8f121b',GOLD,None,2.6)
-    o+=lit('M214 176L206 128L232 150L260 112L288 150L314 128L306 176Q260 188 214 176Z',lin([(0,'#fff0b0',1),(.5,'#f2b32e',1),(1,'#8a560f',1)]),'#fff','#7a4a0c',2.4,.9,S('M216 168Q260 180 304 168','#7a4a0c',2.6))+''.join(f'<circle cx="{x}" cy="{y}" r="5.4" fill="{c}" stroke="#7a4a0c" stroke-width="1.4"/>' for x,y,c in((206,126,'#ff4a4a'),(260,110,'#5fc8ff'),(314,126,'#ff4a4a')))
-    return o+glow(260,140,120,'#fff2c0',.28)+sparks(90,60,-40,400,290,'#ffe08a',11,4)
-def c_briga(w,h):
-    """dois perfis gritando um na cara do outro"""
-    o=R(-60,-60,320,h+120,lin([(0,'#5c0a12',1),(1,'#1a0306',1)]))+R(260,-60,360,h+120,lin([(0,'#0c2a5e',1),(1,'#040b1c',1)]))+glow(260,128,240,'#fff0d0',.95)
-    face='M-60 330V250C-20 236 24 232 44 214C54 204 50 196 40 188C2 176 -8 120 14 78C40 32 104 20 140 48C158 62 162 80 162 94L160 104L184 128Q186 134 172 136L170 144L186 148L162 156L160 176L178 184L168 192C168 206 158 216 136 212L116 208C108 220 112 236 132 246C160 258 178 290 180 330Z'
-    o+=sil([face],None,'#ffd9a0','#0a0306',4)+f'<g transform="translate(520 0) scale(-1 1)">'+sil([face],None,'#cfe6ff','#03060e',4)+'</g>'
-    o+=S('M118 86L150 96M112 80L146 88','#ff9a5a',3,.8)+S('M402 86L370 96M408 80L374 88','#8fc0ff',3,.8)
-    for m,c in((1,'#ffd9a0'),(-1,'#cfe6ff')): o+=f'<g transform="translate(260 164) scale({-m} 1)">'+''.join(S(f'M58 {a}L22 {b}',c,q,.9) for a,b,q in((-22,-34,3),(-8,-12,4),(8,10,4),(20,32,3)))+'</g>'
-    return o+P('M268 -60L240 70L272 116L246 170L282 240L258 330L276 420L300 230L266 172L292 114L262 68L290 -60Z','#fff6df')+sparks(50,190,20,140,230,'#fff0c0',5)
-def c_bebida(w,h):
-    o=bg(w,h,[(0,'#241008',1),(1,'#0a0405',1)])+glow(240,90,340,'#ff9a2e',.7)
-    for x,q,c in((400,128,'#28442b'),(440,104,'#4a1a16'),(476,140,'#2c2440'),(36,110,'#4a1a16'),(70,142,'#28442b'),(-6,126,'#2c2440')): o+=lit(f'M{x} 236V{236-q*.62:.0f}Q{x} {236-q*.72:.0f} {x+9} {236-q*.76:.0f}V{236-q}H{x+19}V{236-q*.76:.0f}Q{x+28} {236-q*.72:.0f} {x+28} {236-q*.62:.0f}V236Z',c,GOLD,None,2.2,.7)
-    o+=P('M-60 236H600V500H-60Z','#1a0c07')+S('M-60 236H600','#ff9a3e',2.4,.8)+'<g transform="translate(62 14) scale(1.06)">'
-    o+=lit('M238 92C296 84 300 170 236 166L237 148C270 150 270 106 237 110Z','#6b4a24','#ffd58a','#fff',2.6)+lit('M132 66H242L234 214Q188 224 140 214Z',lin([(0,'#ffdf7a',1),(.5,'#f0992a',1),(1,'#8a430e',1)]),'#fff2c0','#5a2608',4,.9,''.join(S(f'M{x} 84L{x+3} 208','#7a3a0c',4,.5) for x in(158,186,214))+''.join(f'<circle cx="{a}" cy="{b}" r="{c}" fill="#fff1b8" opacity=".8"/>' for a,b,c in((150,180,3),(172,150,2.4),(200,190,3),(224,140,2.5),(196,120,2),(168,110,2.6))))
-    return o+lit('M120 74C112 46 142 34 158 44C170 24 200 26 208 42C230 30 260 48 250 72C256 92 238 98 230 88C226 112 212 116 208 92C180 100 150 98 142 88C132 100 120 92 120 74Z','#fff6e2','#fff','#d8a35a',3,.9)+'</g>'
-def c_madrugada(w,h):
-    """quarto escuro, um cara no computador e a cidade dormindo"""
-    o=bg(w,h,[(0,'#070a1c',1),(1,'#03040b',1)])+R(38,-10,200,170,'#0f1d47')+f'<circle cx="190" cy="42" r="24" fill="#f4f1dc"/>'+glow(190,42,90,'#dfe8ff',.6);rd=random.Random(6);x=38
-    while x<238:
-        q=rd.randint(18,34);t=rd.randint(40,100);q=min(q,238-x);o+=R(x,160-t,q,t,'#060b1f')+''.join(R(x+5+a*8,166-t+b*12,3.4,5,'#ffd97a') for a in range(max(0,(q-8)//8)) for b in range(t//14) if rd.random()<.3);x+=q
-    o+=S('M38 -10V160H238V-10M138 -10V160M38 76H238','#1b2036',5)+glow(384,130,250,'#4aa0ff',.8)+R(318,70,144,92,'#02040a')+R(325,77,130,78,lin([(0,'#bfe4ff',1),(1,'#3a86e0',1)]))+R(384,162,14,20,'#02040a')
-    o+=P('M-60 182H600V500H-60Z','#04060e')+S('M250 182H600','#7fc0ff',2,.8)
-    o+=sil([oval(262,96,25,29),limb(262,114,258,136,12,16),'M196 290C196 190 212 146 256 140C300 142 316 176 320 230L322 290Z',limb(296,164,332,190,17,11),limb(332,190,366,180,10,7),'M170 290V170Q172 134 196 130L204 290Z'],None,'#8fd0ff','#02040a',3.4)+S('M240 84Q262 60 286 88',"#02040a",9)+S('M239 86Q262 60 287 90','#7fc0ff',1.6,.8)
-    return o+''.join(lit(f'M{x} {y}h22v-26h-22z','#0d1428','#7fc0ff',None,1.6,.6) for x,y in((480,182),(506,182),(492,156)))
-def c_romance(w,h):
-    """coração de pedra rachado"""
-    o=bg(w,h,[(0,'#22061a',1),(1,'#0a0208',1)])+glow(260,120,340,'#ff2f6a',.7)
-    hh='M260 236C150 170 128 110 146 64C166 18 232 16 260 66C288 16 354 18 374 64C392 110 370 170 260 236Z'
-    o+=lit(hh,lin([(0,'#ff5a7f',1),(.5,'#b3123c',1),(1,'#3d0416',1)]),'#ffd0dc','#ff8aa6',4,.9,'<g filter="url(#b5)">'+P('M166 72Q180 40 214 44Q180 60 176 104Z','#fff','opacity=".7"')+'</g>')
-    o+=P('M262 60L236 104L274 132L244 170L266 200L256 240L280 196L258 170L290 130L252 102L272 66Z','#0a0208')+S('M262 60L236 104L274 132L244 170L266 200','#ffd0dc',2,.8)
-    return o+ground(250,'#080206','#ff5a86')+sparks(70,90,-10,340,270,'#ff9ab8',5)
-def c_geral(w,h):
-    """fogueira: a turma em volta, contando história"""
-    o=bg(w,h,[(0,'#060a1a',1),(.7,'#152036',1),(1,'#0a0c14',1)]);rd=random.Random(1)
-    o+=''.join(f'<circle cx="{rd.randint(-50,570)}" cy="{rd.randint(-50,150)}" r="{rd.uniform(.6,1.9):.1f}" fill="#dfe8ff" opacity="{rd.uniform(.3,1):.2f}"/>' for _ in range(90))+f'<g opacity=".7">{castle(412,214,.62,"#0c1426")}</g>'
-    o+=P('M-60 214L-10 150L30 196L70 130L116 200L160 160L200 214Z','#0a1020')+glow(260,200,300,'#ff8a2a',.9)+ground(238,'#0a0608','#ff9a3e')
-    for d,c in(('M222 244C196 196 236 176 232 120C264 144 256 172 274 154C286 134 280 112 296 96C300 140 330 160 312 210C308 230 300 240 292 246Z','#ff5a1f'),('M238 244C224 210 250 194 248 160C268 182 266 196 278 184C290 206 296 226 282 246Z','#ffb23e'),('M250 244C244 222 258 214 258 198C272 212 274 228 268 246Z','#fff2c0')): o+=f'<g filter="url(#b2)">{P(d,c)}</g>'
-    o+=S('M212 250L308 236M216 236L306 252','#1c0e08',9)
-    seat=lambda m,x,k,l:f'<g transform="translate({x} {236-0}) scale({m*k} {k})">'+sil([oval(-6,-92,11,13),limb(-6,-80,-12,-70,7,11),'M-30 -72Q-10 -84 6 -70C14 -48 12 -22 14 0H-44C-46 -30 -44 -56 -30 -72Z',limb(6,-60,26,-36,8,6),limb(26,-36,48,-40,6,5),limb(-4,-8,34,-26,11,8),limb(34,-26,38,6,8,6)],None,l,'#050308',2.6)+'</g>'
-    return o+seat(1,150,1.08,'#ffc06a')+seat(-1,372,1.08,'#ffc06a')+seat(1,64,.92,'#ff9a4a')+seat(-1,460,.92,'#ff9a4a')+sparks(80,170,-20,180,230,'#ffc860',2)
-
-def c_guerra(w,h):
-    """a cena da capa, fechada nos dois cavaleiros, para quando a guerra não é a principal"""
-    return f'<g transform="translate(-52 -158) scale(.56)">{hero(True)}</g>'
-
-CENAS={'guerra':(c_guerra,'guerra ou batalha entre guilds ou dois lados'),'servidor':(c_servidor,'servidor ou sistema caiu, travou, pegou fogo; o DEV se deu mal'),'bug':(c_bug,'bug, erro, hack, vírus, item quebrado'),'novidade':(c_novidade,'atualização, lançamento, evento ou item novo'),'x1':(c_x1,'x1, duelo, desafio entre duas pessoas'),
- 'briga':(c_briga,'discussão, xingamento, bate-boca'),'boss':(c_boss,'boss, monstro, desafio enorme, alguém contra todos'),'deserto':(c_deserto,'upar, farmar, matar up, mapa, treino'),'removido':(c_removido,'expulso, banido, removido, kikado'),'saida':(c_saida,'saiu da guild ou do grupo, desistiu, foi embora triste'),
- 'dinheiro':(c_dinheiro,'dinheiro, venda, compra, aposta, item caro'),'festa':(c_festa,'vitória, comemoração, recorde, alguém se achando'),'bebida':(c_bebida,'bebida, festa, bar, bêbado'),'praia':(c_praia,'praia, viagem, férias, foto'),'madrugada':(c_madrugada,'madrugada, vício, sem dormir, trabalho no computador'),
- 'romance':(c_romance,'namoro, casamento, briga de casal, fora, transa'),'geral':(c_geral,'qualquer outro assunto')}
 
 
 def tex_box(x,y,w,h): return f'<g transform="translate({x} {y})">{tex(w,h,"#2a0508",.5,21,".005 .04")}</g>'

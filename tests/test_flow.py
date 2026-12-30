@@ -1864,10 +1864,10 @@ def test_saiu_no_grupo_zera_a_contagem(monkeypatch):
     assert seen == [now - 7200, now - 7200, now - 80000]
 
 
-_CAPA = {"principal": {"titulo": "Blue apanha da Red de novo", "texto": "O Igor jurou vingança", "cena": "guerra", "venceu": "red"},
-         "historias": [{"titulo": "Careca derruba o servidor", "texto": "O Igor chorou", "cena": "servidor"},
-                       {"titulo": "O Fulano Inventado ganhou um carro", "texto": "", "cena": "festa"},
-                       {"titulo": "Igor chamou geral pro x1", "texto": "", "cena": "servidor"}],
+_CAPA = {"principal": {"titulo": "Blue apanha da Red de novo", "texto": "O Igor jurou vingança", "cena": {"lugar": "batalha", "venceu": "Red", "pessoas": [{"quem": "guerreiro", "pose": "comemorando"}]}},
+         "historias": [{"titulo": "Careca derruba o servidor", "texto": "O Igor chorou", "cena": {"lugar": "servidor", "pessoas": [{"quem": "careca", "pose": "desespero", "fala": "fala que ninguém disse"}], "objeto": "celular", "texto_objeto": "999x", "carimbo": "CAIU"}},
+                       {"titulo": "O Fulano Inventado ganhou um carro", "texto": "", "cena": {}},
+                       {"titulo": "Igor chamou geral pro x1", "texto": "", "cena": {"lugar": "marte", "pessoas": [{"quem": "ET", "pose": "voar", "fala": "Eu vou cancelar o teu gatonet!"}, "lixo"]}}],
          "frase": {"texto": "eu vou cancelar o teu gatonet", "autor": "Igor"},
          "curtas": [{"nome": "Igor", "texto": "sumiu cedo"}, {"nome": "Zezinho", "texto": "não existe"}]}
 _FALAS = [{"speaker": "Caio", "text": "A Blue apanhou da Red e o Igor jurou vingança! <laugh>"}, {"speaker": "Bia", "text": "O Careca derruba o servidor e o Igor chorou"},
@@ -1878,8 +1878,11 @@ def test_jornal_usa_so_o_que_esta_no_roteiro():
     from app import jornal as j
     script = "\n".join(t["text"] for t in _FALAS)
     d = j.editar(_CAPA, script)
-    assert d["principal"]["cena"] == "guerra" and [x["titulo"] for x in d["historias"]] == ["Careca derruba o servidor", "Igor chamou geral pro x1"]
-    assert d["historias"][1]["cena"] != "servidor" and d["frase"] and d["curtas"] == [("Igor", "sumiu cedo")]
+    assert d["principal"]["cena"]["lugar"] == "batalha" and [x["titulo"] for x in d["historias"]] == ["Careca derruba o servidor", "Igor chamou geral pro x1"]
+    c, x = d["historias"][0]["cena"], d["historias"][1]["cena"]
+    assert c["pessoas"][0]["fala"] == "" and c["texto"] == "" and c["carimbo"] == "CAIU"  # fala e número fora do roteiro saem
+    assert x["lugar"] in j.palco.LUGARES and x["pessoas"][0]["quem"] == "pessoa" and x["pessoas"][0]["fala"] == "Eu vou cancelar o teu gatonet!"
+    assert d["frase"] and d["curtas"] == [("Igor", "sumiu cedo")]
     assert j.editar({**_CAPA, "frase": {"texto": "frase que ninguém disse jamais aqui", "autor": "Igor"}}, script)["frase"] == ""
     assert j.editar({}, script) is None
     long = "Careca foi kikar um e derrubou o servidor. Marcilio entrou em pânico achando que o jogo foi de base, e o dev mandou criticar a cabeça da giromba dele e mais um monte de coisa que não cabe aqui de jeito nenhum mesmo"
@@ -1893,14 +1896,18 @@ def test_todas_as_cenas_do_jornal_desenham(tmp_path):
     from datetime import datetime
     from PIL import Image
     from app import jornal as j
-    ks = list(j.a.CENAS)
-    for i in range(0, len(ks), 4):
-        st = [{"titulo": "Título grande de teste com acentuação & tudo", "texto": "Texto <de> apoio", "cena": k, "venceu": ""} for k in ks[i:i + 4]]
-        for n in range(len(st) + 1):
-            if n in (0, len(st), i // 4):
-                d = {"principal": {**st[0], "cena": "guerra" if n else st[0]["cena"], "venceu": "blue"}, "historias": st[:n], "frase": "oi & tchau" if n else "", "autor": "Zé", "curtas": [("Ana", "x")] if n else []}
-                f = j.criar(d, "Grupo com nome bem comprido", datetime(2026, 1, 2), {"total": 1200, "ranking": [("Ana", 9)]} if n else {}, tmp_path / "j.jpg", 270)
-                assert Image.open(f).width == 270
+    P = j.palco
+    poses, objs, places = list(P.POSES), list(P.OBJETOS), list(P.LUGARES)
+    for n in range(max(len(poses), len(objs))):
+        def scene(i):
+            two = i % 2
+            who = [{"quem": list(P.QUEM)[(i + q) % 5], "pose": poses[(i + q * 3) % len(poses)], "roupa": P.ROUPAS[i % 3], "fala": "Fala <com> acento & tudo" if q == i % 2 else "", "nome": "Zé"} for q in range(1 + two)]
+            return {"lugar": places[i % len(places)], "pessoas": who, "objeto": objs[i % len(objs)], "texto": "449x", "carimbo": "EXPULSO" if i % 3 == 0 else "", "venceu": "blue" if i % 4 == 0 else ""}
+        st = [{"titulo": "Título grande de teste com acentuação & tudo", "texto": "Texto <de> apoio", "cena": scene(n + q)} for q in range(5)]
+        k = n % 5
+        d = {"principal": st[4], "historias": st[:k], "frase": "oi & tchau" if k else "", "autor": "Zé", "curtas": [("Ana", "x")] if k else []}
+        f = j.criar(d, "Grupo com nome bem comprido", datetime(2026, 1, 2), {"total": 1200, "ranking": [("Ana", 9)]} if k else {}, tmp_path / "j.jpg", 270)
+        assert Image.open(f).width == 270
 
 
 def test_jornal_vai_junto_com_o_audio_e_falha_nao_derruba(monkeypatch):
