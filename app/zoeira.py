@@ -90,6 +90,7 @@ COMO FAZER RIR:
 - Rodada relâmpago do restante: uma frase de fato + meia linha de zoeira por item.
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
 - EFEITO SONORO (campo "sfx"): {sfx_rule} Demais falas: "".
+- TODA história e todo item da rodada termina numa patada desbocada em cima daquele mesmo assunto. Nenhuma fala só informa e vai embora.
 - Use <laugh> em 3 a 5 das melhores piadas, nunca em todas.
 
 O DIA INTEIRO TEM QUE APARECER:
@@ -162,6 +163,27 @@ def _json(raw: str) -> dict:
     return d if isinstance(d, dict) else {}
 
 
+def _line_only(text) -> str:
+    """Tira o "Caio:" que a IA às vezes repete no começo da fala (sairia na voz)."""
+    return re.sub(r"^\s*(?:\d+\.\s*)?[A-ZÀ-Ú][\wÀ-ú]{1,15}:\s+(?=\S)", "", str(text or "").strip()) if text else ""
+
+
+def left_out(items: list[dict], script) -> list[dict]:
+    """Assuntos da pauta que o roteiro não citou: nenhuma fala tem a pessoa e o assunto juntos."""
+    def words(t: str) -> set[str]:
+        return {w[:6] for w in re.findall(r"[a-zà-ú0-9]{5,}", t.lower())}
+
+    near = [" ".join(script[j].text for j in range(max(0, i - 1), min(len(script), i + 2))) for i in range(len(script))]
+    said = [(t.lower(), words(t)) for t in near]
+    out = []
+    for x in items:
+        who = [w.split()[0].lower() for w in x["who"] if w.split()]
+        keys = words(x["titulo"] + " " + x["contexto"] + " " + " ".join(f.split(": ", 1)[-1] for f in x["falas"])) - {w[:6] for w in who}
+        if not any((not who or any(w in low for w in who)) and len(keys & ws) >= 3 for low, ws in said):
+            out.append(x)
+    return out
+
+
 def review(script, source: str, s, facts: str, must: str = "", about: str = ""):
     """Troca só as falas com problema. Se a revisão quiser mexer em metade do roteiro, desconfia e ignora."""
     from . import script_writer as sw
@@ -173,16 +195,17 @@ def review(script, source: str, s, facts: str, must: str = "", about: str = ""):
         extra += "\n- estas falas citam entre aspas algo que não achei na conversa, confira: " + ", ".join(map(str, fake)) + ";"
     missing = ""
     if must:
-        missing = ("Confira também se cada item desta PAUTA foi citado no roteiro. Para cada um que ficou de fora (no máximo 5, os melhores), "
-                   "escreva em \"add\" UMA fala de até 18 palavras para a rodada relâmpago: nome, o que aconteceu e a zoada, no mesmo tom do roteiro, "
-                   "sem inventar.\nPAUTA:\n" + must + "\n\n")
+        room = max(1, min(8, (LIMIT - sw.count_words(script)) // 19))  # quantas falas ainda cabem no tempo
+        missing = (f"FALTOU NO ROTEIRO: a galera vai cobrar os assuntos abaixo. Para os {room} mais engraçados que realmente não foram citados, escreva "
+                   "em \"add\" UMA fala para cada, de até 20 palavras: quem, o que aconteceu e uma patada no final, desbocada, sobre aquele "
+                   "assunto mesmo. Tem que dar para entender sem ter lido o grupo. Sem inventar fato.\n" + must + "\n\n")
     try:
         body = "\n".join(f"{i}. {t.speaker}: {t.text}" for i, t in enumerate(script))
         got = _json(sw._generate(s, CHECK.format(facts=facts, material=source, script=body, extra=extra, missing=missing, about=about),
                                  json_mode=True, temperature=0.6, timeout_s=120))
         fixes = got.get("fix") or []
-        adds = [str(a.get("text") or "").strip() for a in got.get("add") or [] if isinstance(a, dict)][:5] if must else []
-        todo = {int(f["i"]): str(f.get("text") or "").strip() for f in fixes
+        adds = [_line_only(a.get("text")) for a in got.get("add") or [] if isinstance(a, dict)][:8] if must else []
+        todo = {int(f["i"]): _line_only(f.get("text")) for f in fixes
                 if isinstance(f, dict) and str(f.get("i", "")).isdigit() and int(f["i"]) < len(script)}
     except Exception as e:  # noqa: BLE001
         log.warning("revisão falhou (%s); fica o roteiro como está", str(e)[:120])
@@ -281,7 +304,7 @@ def _line(x: dict) -> str:
 def _must(items: list[dict], limit: int = 14) -> list[dict]:
     """O que não pode faltar: guerra e novidade pesam mais, e quem não tem fala real pesa menos."""
     weight = {"guerra": 2.5, "novidade": 1.0, "treta": 1.0, "zoeira": 0.5}
-    return sorted(items, key=lambda x: -(x["nota"] + weight.get(x["tipo"], -1.5) + (0.5 if x["falas"] else -0.5)))[:limit]
+    return sorted(items, key=lambda x: -(x["nota"] + (1.5 if re.search(r"(?i)expuls|k[ic]+k|banid|removid", x["titulo"] + x["contexto"]) else 0) + weight.get(x["tipo"], -1.5) + (0.5 if x["falas"] else -0.5)))[:limit]
 
 
 def trim(script, limit: int = LIMIT):
@@ -366,6 +389,8 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     if why or script is None:
         raise sw.SemHumor(f"humor falhou, parei antes de gravar: {why}")
     source = transcript if len(transcript) <= 240_000 else day + laughs
+    if not chosen:  # cobra só o que ficou de fora de verdade, olhando além da pauta obrigatória
+        agenda_txt = "\n".join(_line(x) for x in left_out(_must(items, 26), script)[:14])
     script = trim(sw.fix_total(review(script, source, s, facts, agenda_txt, about), stats))
     if sw.count_words(script) > LIMIT + 15:
         script = sw.fit_length(script, s, words)

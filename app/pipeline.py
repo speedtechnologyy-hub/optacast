@@ -210,6 +210,68 @@ def sfx_today(past: list[list[dict]], g: dict, data_dir: Path) -> dict[str, str]
     return sounds.for_today(data_dir, {t.get("sfx") for t in past[0] if t.get("sfx")} if past else set())
 
 
+def _record(s, db, eff, jid: str, ep_id: int, turns, moments, now) -> str:
+    """Roteiro pronto -> vozes -> áudio. Guarda o roteiro na pasta do episódio e devolve qual voz foi usada."""
+    safe = re.sub(r"[^0-9A-Za-z]+", "_", jid)
+    out_dir = s.data_dir / "episodes" / safe / f"{now:%Y%m%d-%H%M%S}"
+    work = out_dir / "work"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "roteiro.json").write_text(
+        json.dumps(
+            {"turns": [t.__dict__ for t in turns], "memory": getattr(turns, "memory", ""),
+             "summary": getattr(turns, "summary", ""), "humor": bool(getattr(turns, "punched", False)),
+             "warn": getattr(turns, "warn", ""), "model": getattr(turns, "model", ""),
+             "moments": getattr(turns, "moments", None) or moments or []},
+            ensure_ascii=False, indent=2),
+        encoding="utf-8")
+    try:
+        _set_stage(jid, "gravando as vozes")
+        wavs, engine = voice.synthesize(turns, eff, work)
+        _set_stage(jid, "montando o áudio")
+        ogg, mp3 = audio.build_episode(
+            wavs, work, [s.data_dir / "assets", s.assets_dir], out_dir / "episodio", s.bg_music, s.bg_volume
+        )
+        note = f"Voz do Gemini falhou, usei a reserva. Motivo: {voice.last_error[0]}" if engine == "edge" else ""
+        if getattr(turns, "warn", ""):
+            note = (note + " " + turns.warn).strip()
+        db.update_episode(ep_id, engine=engine, ogg_path=str(ogg), mp3_path=str(mp3), status="gerado", error=note)
+        return engine
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def revoice(s: Settings, db: DB, ep_id: int, turns: list[dict]) -> dict:
+    """Grava de novo um roteiro que o dono editou no painel. Não usa a IA de texto nem envia nada."""
+    old = db.get_episode(ep_id)
+    g = db.get_group(old["group_jid"]) if old else None
+    if not g:
+        return {"status": "grupo_desconhecido"}
+    jid = g["jid"]
+    with _running_lock:
+        if is_running(jid):
+            return {"status": "ja_rodando"}
+        _running[jid] = time.time()
+    try:
+        base = json.loads((Path(old["mp3_path"]).parent / "roteiro.json").read_text(encoding="utf-8"))
+        base = base if isinstance(base, dict) else {}
+        script = script_writer.Script([script_writer.Turn(**t) for t in turns])
+        script.memory, script.summary, script.model = base.get("memory", ""), base.get("summary", ""), base.get("model", "")
+        script.punched = bool(base.get("humor"))
+        new = db.add_episode(jid, old["group_name"], old["window_start"], old["window_end"], "manual")
+        db.update_episode(new, messages=old["messages"])
+        try:
+            engine = _record(s, db, effective_settings(s, g), jid, new, script, base.get("moments"), datetime.now(ZoneInfo(s.tz)))
+            return {"status": "gerado", "episodio": new, "voz": engine}
+        except Exception as e:  # noqa: BLE001
+            log.exception("Falha ao regravar episódio")
+            db.update_episode(new, status="erro", error=str(e)[:300])
+            return {"status": "erro", "erro": str(e)[:300]}
+    finally:
+        with _running_lock:
+            _running.pop(jid, None)
+            _stage.pop(jid, None)
+
+
 def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0, picks: list[dict] | None = None,
          wanted: list[str] | None = None) -> dict:
     jid = g["jid"]
@@ -239,7 +301,6 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0, picks: list
     picks_all = [m for m in picks or [] if m.get("text")]
     ep_id = db.add_episode(jid, g["name"], start, end, trigger)
     db.update_episode(ep_id, messages=len(rows))
-    work = None
     try:
         if not rows:
             raise RuntimeError("Nenhuma mensagem guardada neste período para este grupo.")
@@ -254,35 +315,11 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0, picks: list
             liked=[_brief(p) for p in _past_scripts(db, jid, 2, "liked")],
             about=g.get("about") or "", strict=trigger != "auto", picks=[p["text"] for p in picks or []], wanted=wanted,
         )
-        safe = re.sub(r"[^0-9A-Za-z]+", "_", jid)
-        out_dir = s.data_dir / "episodes" / safe / f"{now:%Y%m%d-%H%M%S}"
-        work = out_dir / "work"
-        out_dir.mkdir(parents=True, exist_ok=True)
-        (out_dir / "roteiro.json").write_text(
-            json.dumps(
-                {"turns": [t.__dict__ for t in turns], "memory": getattr(turns, "memory", ""),
-                 "summary": getattr(turns, "summary", ""), "humor": bool(getattr(turns, "punched", False)),
-                 "warn": getattr(turns, "warn", ""), "model": getattr(turns, "model", ""),
-                 "moments": getattr(turns, "moments", None) or picks_all or []},
-                ensure_ascii=False, indent=2),
-            encoding="utf-8")
-        _set_stage(jid, "gravando as vozes")
-        wavs, engine = voice.synthesize(turns, eff, work)
-        _set_stage(jid, "montando o áudio")
-        ogg, mp3 = audio.build_episode(
-            wavs, work, [s.data_dir / "assets", s.assets_dir], out_dir / "episodio", s.bg_music, s.bg_volume
-        )
-        note = f"Voz do Gemini falhou, usei a reserva. Motivo: {voice.last_error[0]}" if engine == "edge" else ""
-        if getattr(turns, "warn", ""):
-            note = (note + " " + turns.warn).strip()
-        db.update_episode(ep_id, engine=engine, ogg_path=str(ogg), mp3_path=str(mp3), status="gerado", error=note)
+        engine = _record(s, db, eff, jid, ep_id, turns, picks_all, now)
     except Exception as e:  # noqa: BLE001
         log.exception("Falha ao gerar episódio")
         db.update_episode(ep_id, status="erro", error=str(e)[:300])
         return {"status": "erro", "erro": str(e)[:300]}
-    finally:
-        if work is not None:
-            shutil.rmtree(work, ignore_errors=True)
 
     if not send:
         return {"status": "gerado", "episodio": ep_id, "voz": engine}

@@ -1682,7 +1682,7 @@ def test_modo_zoeira_e_a_receita_aprovada_com_o_dia_inteiro(monkeypatch):
     humor = [(p, m) for p, m in seen if "roteirista de HUMOR" in p]
     assert len(humor) == 1 and humor[0][1] is True
     p = humor[0][0]
-    for x in ("os Red bateram nos Blue", "gatonet", "episódio aprovado", "corte seco", "escolhida a dedo", "postinho", "joguinho", "CONTEXTO", "xingamento contra uma pessoa", "Criartes: o careca DEV", "PAUTA OBRIGATÓRIA"):
+    for x in ("os Red bateram nos Blue", "gatonet", "episódio aprovado", "corte seco", "escolhida a dedo", "postinho", "joguinho", "CONTEXTO", "xingamento contra uma pessoa", "Criartes: o careca DEV", "PAUTA OBRIGATÓRIA", "patada desbocada"):
         assert x in p, x
     assert "COMÉDIA de resenha" in next(q for q, _ in seen if "rascunho" not in q and "COMÉDIA" in q)
     txt = [t.text for t in out]
@@ -1769,3 +1769,33 @@ def test_chave_ruim_nao_impede_a_outra_e_resposta_vazia_explica(monkeypatch):
     monkeypatch.setattr(sw, "gemini_keys", lambda s: ["boa"])
     with pytest.raises(RuntimeError, match="PROHIBITED_CONTENT"):
         sw._generate(main.S, "barrado")
+
+
+def test_nome_repetido_sai_da_fala_e_pauta_cobra_so_o_que_faltou():
+    from app import zoeira as z, script_writer as sw
+    assert z._line_only("Caio: E mais cedo o Criartes") == "E mais cedo o Criartes" and z._line_only("12. Bia: oi gente") == "oi gente"
+    assert z._line_only("O Marcilio lançou: Red bate") == "O Marcilio lançou: Red bate" and z._line_only(None) == ""
+    mk = lambda who, tit, ctx: {"who": [who], "titulo": tit, "contexto": ctx, "falas": [], "tipo": "treta", "nota": 7, "when": ""}
+    igor = mk("Igor", "Igor expulso da guilda", "Igor foi kikado da guilda pelo lider sem explicacao")
+    x1 = mk("Marcilio", "Desafio de x1 apostado", "Marcilio desafia para x1 valendo dez mil de cash")
+    sc = sw.Script([sw.Turn("Caio", "", "abertura"), sw.Turn("Bia", "", "o Marcilio desafiou geral pro x1 valendo dez mil de cash apostado")])
+    assert z.left_out([igor, x1], sc) == [igor]
+    assert z._must([x1, igor], 1) == [igor]
+
+
+def test_editar_e_regravar_sem_ia_de_texto(monkeypatch):
+    d = main.S.data_dir / "episodes" / "edit"; d.mkdir(parents=True, exist_ok=True)
+    (d / "e.mp3").write_bytes(b"x"); (d / "roteiro.json").write_text(json.dumps({"turns": [], "memory": "m", "humor": True, "moments": [{"text": "a: b"}]}))
+    ep = main.db.add_episode(JID, "G", 1000, 2000, "manual"); main.db.update_episode(ep, mp3_path=str(d / "e.mp3"), status="gerado", messages=9)
+    monkeypatch.setattr(script_writer, "_generate", lambda *a, **k: (_ for _ in ()).throw(AssertionError("não pode usar a IA de texto")))
+    monkeypatch.setattr(voice, "_gemini_chunk", lambda s, t: (tone(main.S.data_dir / "t.wav"), (main.S.data_dir / "t.wav").read_bytes())[1])
+    fake.sent.clear()
+    _prev[0], _final[0] = ep, ("gerado", "erro")
+    main.db.save_group(JID, enabled=1)
+    assert client.post(f"/api/episodes/{ep}/revoice", json={"turns": [{"speaker": "Caio", "text": "só uma"}]}).status_code == 400
+    assert client.post(f"/api/episodes/{ep}/revoice", json={"turns": [{"speaker": "Caio", "text": "Salve 10 pessoas"}, {"speaker": "Bia", "text": "Fala nova <laugh>"}, {"speaker": "Caio", "text": "Tchau"}]}).status_code == 200
+    time.sleep(0.3)
+    new = wait_done()[0]
+    assert new["id"] != ep and new["status"] == "gerado" and new["messages"] == 9 and not fake.sent
+    sc = client.get(f"/api/episodes/{new['id']}/script").json()["turns"]
+    assert "dez pessoas" in sc[0]["text"] and sc[1]["text"] == "Fala nova <laugh>" and client.get(f"/api/episodes/{new['id']}/moments").json() == [{"text": "a: b"}]

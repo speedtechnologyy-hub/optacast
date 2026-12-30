@@ -176,8 +176,21 @@ async function pickStories(id){const l=await api(`/api/episodes/${id}/moments`);
 const FX={};const fxLoad=async()=>{for(const x of await api("/api/sfx"))FX[x.name]="Som: "+x.label};
 async function script(id){const [d]=await Promise.all([api(`/api/episodes/${id}/script`),fxLoad().catch(()=>{})]),names=[...new Set(d.turns.map(t=>t.speaker))];
   openDlg("Roteiro",`${d.warn?`<div class="note">${esc(d.warn)}</div>`:""}${d.turns.map(t=>`<div class="say ${names.indexOf(t.speaker)%2?"b":""}"><b>${esc(t.speaker)}</b><p>${esc(t.text.replace(/<laugh>/gi,"(risos)").replace(/<[^>]+>\s*/g,""))}${t.sfx?`<span class="fx">${esc(FX[t.sfx]||"Som")}</span>`:""}</p></div>`).join("")}
-    <div class="btns"><button class="btn soft" id="ct">Copiar texto</button></div>`);
+    <div class="btns"><button class="btn" id="ed">Editar e regravar</button><button class="btn soft" id="ct">Copiar texto</button></div>`);
+  $("#ed").onclick=()=>editScript(id,d.turns,names);
   $("#ct").onclick=()=>copy(d.turns.map(t=>`${t.speaker}: ${t.text.replace(/<(short pause|sigh)>\s*/gi,"")}${t.sfx?` [${FX[t.sfx]||"Som"}]`:""}`).join("\n")).then(()=>{$("#toasts").lastChild.textContent="Roteiro copiado"})}
+
+function editScript(id,turns,names){let l=turns.map(t=>({...t,text:t.text.replace(/<laugh>/gi,"(risos)").replace(/<[^>]+>\s*/g,"")}));
+  const b=openDlg("Editar roteiro",`<p class="dim">Mude o que quiser e regrave. Só gasta voz, não gasta a IA do texto. Escreva (risos) onde eles devem rir.</p><form id="ef"><div id="el"></div><div class="btns pickbar"><button class="btn" id="eg">Regravar</button><span class="dim small" id="ec" role="status"></span></div></form>`);
+  const count=()=>{const n=l.reduce((s,t)=>s+t.text.split(/\s+/).filter(Boolean).length,0),sec=Math.round(n/2.5);$("#ec",b).textContent=`Perto de ${Math.floor(sec/60)}min${String(sec%60).padStart(2,"0")}`};
+  const draw=f=>{$("#el",b).innerHTML=l.map((t,i)=>`<div class="eline"><div class="ehead"><button type="button" class="btn min text" data-w="${i}" aria-label="Trocar quem fala">${esc(t.speaker)}</button>${t.sfx?`<span class="fx">${esc(FX[t.sfx]||"Som")}</span>`:""}<span class="g"></span><button type="button" class="btn min text" data-n="${i}">Fala abaixo</button><button type="button" class="btn min text" style="color:var(--b-text)" data-x="${i}">Tirar</button></div><textarea data-t="${i}" rows="3" aria-label="Fala de ${esc(t.speaker)}">${esc(t.text)}</textarea></div>`).join("");
+    $$("[data-t]",b).forEach(x=>x.oninput=()=>{l[+x.dataset.t].text=x.value;count()});
+    const other=w=>names.find(n=>n!==w)||w;
+    $$("[data-w]",b).forEach(x=>x.onclick=()=>{const t=l[+x.dataset.w];t.speaker=other(t.speaker);draw()});
+    $$("[data-n]",b).forEach(x=>x.onclick=()=>{const i=+x.dataset.n;l.splice(i+1,0,{speaker:other(l[i].speaker),style:"debochado",text:"",sfx:"",transition:false});draw(i+1)});
+    $$("[data-x]",b).forEach(x=>x.onclick=()=>{const i=+x.dataset.x;if(l[i].transition&&l[i+1])l[i+1].transition=true;l.splice(i,1);draw()});
+    if(f!=null)$(`[data-t="${f}"]`,b).focus();count()};draw();
+  $("#ef",b).onsubmit=e=>{e.preventDefault();act($("#eg",b),"Começando…",async()=>{await api(`/api/episodes/${id}/revoice`,{method:"POST",body:{turns:l.filter(t=>t.text.trim()).map(t=>({...t,text:t.text.replace(/\(risos\)/gi,"<laugh>")}))}});dlg.close();toast("Regravando. Aparece em Episódios quando ficar pronto.");location.hash="#/inicio"})}}
 
 /* ---------- grupos ---------- */
 const DAYS=["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"];

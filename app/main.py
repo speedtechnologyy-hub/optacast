@@ -1114,6 +1114,27 @@ def episode_remake(ep_id: int, body: dict):
     return {"ok": True}
 
 
+@app.post("/api/episodes/{ep_id}/revoice", dependencies=[Depends(require_login)])
+def episode_revoice(ep_id: int, body: dict):
+    """Regrava o roteiro editado no painel como um episódio novo. Só gasta voz. Não envia."""
+    from .script_writer import _sfx_name, polish, Script, Turn
+    e, _found = _moments(ep_id)
+    turns = Script()
+    for t in (body.get("turns") or [])[:60]:
+        text, who = str(t.get("text") or "").strip()[:700], str(t.get("speaker") or "").strip()[:30]
+        if text and who:
+            turns.append(Turn(who, str(t.get("style") or "rindo")[:60], text, bool(t.get("transition")), _sfx_name(t.get("sfx"))))
+    if len(turns) < 2 or len({t.speaker for t in turns}) > 2:
+        raise HTTPException(400, "O roteiro precisa ter pelo menos duas falas e no máximo dois apresentadores.")
+    if sum(len(t.text) for t in turns) > 6000:
+        raise HTTPException(400, "Roteiro grande demais. O máximo é perto de 5 minutos.")
+    if pipeline.is_running(e["group_jid"]):
+        raise HTTPException(409, "Já está gerando um episódio deste grupo")
+    clean = [t.__dict__ for t in polish(turns)]
+    threading.Thread(target=lambda: log.info("Regravação: %s", pipeline.revoice(S, db, ep_id, clean)), daemon=True).start()
+    return {"ok": True}
+
+
 @app.post("/api/episodes/{ep_id}/send", dependencies=[Depends(require_login)])
 def episode_send(ep_id: int):
     """Aprovar e enviar um episódio que ficou esperando (ou que só foi gerado)."""

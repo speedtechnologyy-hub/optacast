@@ -182,3 +182,6 @@ dialog[open]{animation:pop .16s ease-out}@keyframes pop{from{transform:translate
 .moment small{display:block;margin-bottom:6px;opacity:.7}
 .moment .ml{display:block;line-height:1.45;overflow-wrap:anywhere}
 .pickbar{position:sticky;bottom:0;padding:14px 0;background:var(--panel);align-items:center}
+.eline{padding:14px 0;border-bottom:1px solid var(--line)}
+.ehead{display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}
+.ehead .g{flex:1}
