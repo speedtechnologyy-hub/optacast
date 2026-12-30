@@ -18,10 +18,12 @@ MESES = "janeiro fevereiro março abril maio junho julho agosto setembro outubro
 PROMPT = """Você é editor de capa de um jornal de humor de um grupo de WhatsApp. Abaixo está o roteiro do podcast de hoje. Faça a capa usando SOMENTE o que está nele: não acrescente fato, nome, número ou motivo que não esteja escrito.
 
 - "principal": a história mais forte. "titulo" de até 42 letras, como manchete de jornal popular: direta, com verbo, engraçada. "texto" de até 190 letras, com os detalhes e nomes.
-- "historias": as 4 seguintes, uma por acontecimento, sem repetir a principal. "titulo" de até 44 letras, "texto" de até 62 letras.
+- "historias": as 4 seguintes, uma por acontecimento, sem repetir a principal. "titulo" de até 44 letras, "texto" de até 80 letras.
+- "texto" sempre traz um detalhe NOVO, que não está no título, em frase completa. Nunca repita o título com outras palavras. Se não houver outro detalhe no roteiro, deixe vazio.
+- Se teve guerra ou treta entre guilds, ela é a principal.
 - "frase": a melhor frase dita por alguém do grupo no roteiro, copiada igual, de até 80 letras, e "autor". Se não houver, deixe vazio.
 - "curtas": de 3 a 5 outros assuntos que sobraram. "nome" de quem fez e "texto" de até 36 letras, continuando a frase depois do nome.
-- "cena": o desenho que combina com a história. Escolha um: {cenas}. Só na principal, também existe "guerra": batalha entre duas guilds ou dois lados; nesse caso diga em "venceu" a cor ou o nome de quem ganhou. Não repita cena.
+- "cena": o desenho que combina com a história. Escolha um: {cenas}. Não repita cena. Se for "guerra", diga em "venceu" a cor ou o nome de quem ganhou.
 
 Regras: português do Brasil, sem emoji e sem ponto final nos títulos. Só a primeira letra e os nomes em maiúscula. Palavrão pode, se estiver no roteiro. Não use orientação sexual, raça, religião ou doença como xingamento, nem nada sexual com menor de idade. Nada de telefone ou link. Chame as pessoas exatamente como no roteiro.
 {about}
@@ -38,6 +40,13 @@ def _clean(v, n: int) -> str:
     t = " ".join(strip_emoji(re.sub(r"<[^>]+>", "", str(v or ""))).split())
     if len(t) <= n:
         return t.rstrip(" .") if n < 60 else t
+    if n >= 60:  # texto corrido: termina numa frase inteira; se não der, na última vírgula
+        for end, least in ((r"[.!?](?=\s)", .3), (r"[,;](?=\s)", .4)):
+            at = [m.start() for m in re.finditer(end, t[:n + 1])]
+            if at and at[-1] > n * least:
+                return t[:at[-1]] + ("" if n < 120 else ".")
+        if n < 120:
+            return ""  # frase única e comprida demais: melhor sem do que cortada
     return re.sub(r"\s+(?:e|a|o|de|da|do|em|que|com|por|pra|para|no|na|um|uma)$", "", t[:n + 1].rsplit(" ", 1)[0].rstrip(" ,;:.-"))
 
 
@@ -57,20 +66,22 @@ def editar(d: dict, script: str) -> dict | None:
         if not isinstance(x, dict):
             return None
         t, b = _clean(x.get("titulo"), nt), _clean(x.get("texto"), nx)
+        if len(_key(b) - _key(t)) < 3:  # só repete o título
+            b = ""
         if len(t) < 6 or not true(t):
             return None
         return {"titulo": t[0].upper() + t[1:], "texto": b if true(b) else "", "cena": str(x.get("cena") or "").strip().lower(),
                 "venceu": _clean(x.get("venceu"), 30).lower()}
 
     top = story(d.get("principal"), 48, 210)
-    rest = [y for y in (story(x, 50, 70) for x in d.get("historias") or []) if y][:4]
+    rest = [y for y in (story(x, 50, 96) for x in d.get("historias") or []) if y][:4]
     if not top and rest:
         top = rest.pop(0)
     if not top:
         return None
     used = set()
-    for i, x in enumerate([top, *rest]):
-        if x["cena"] not in a.CENAS and not (i == 0 and x["cena"] == "guerra") or x["cena"] in used:
+    for x in [top, *rest]:
+        if x["cena"] not in a.CENAS or x["cena"] in used:
             x["cena"] = next(c for c in ("geral", "madrugada", "briga", "festa", "bebida", "x1") if c not in used)
         used.add(x["cena"])
     f = d.get("frase") if isinstance(d.get("frase"), dict) else {}
@@ -115,13 +126,23 @@ def _fit(t: str, font: str, size: int, w: float, lines: int, least: int) -> tupl
     return _bal(t, font, size, w)[:lines], size
 
 
+def _cores(art: str, st: dict) -> str:
+    """Venceu o lado azul: troca as cores dos dois cavaleiros."""
+    if st["cena"] == "guerra" and re.search(r"blue|azul", st["venceu"]):
+        for x, y in (("#a3141d", "#2b56c4"), ("#5c0a12", "#132c74"), ("#27050a", "#070f30"), ("#8f121b", "#2145a8"), ("#b3161f", "#2f5fd8"), ("#7c0f17", "#1d3d94"),
+                     ("#ff6a4d", "#8fb2ff"), ("#2f4a8f", "#8f2a30"), ("#182650", "#4a1015"), ("#0b1026", "#1c0508"), ("#23418f", "#8f161f"), ("#0a1233", "#2a0508"),
+                     ("#5f8dff", "#ff7a5f"), ("#24408c", "#8c1a22"), ("#1c2f6e", "#6e141b"), ("#6f97ff", "#ff8a6f"), ("#141b33", "#2c0d11"), ("#4a6fd6", "#d65a4a"), ("#7fa2ff", "#ff9a7f")):
+            art = art.replace(x, y)
+    return art
+
+
 def _scene(i: int, x: float, y: float, w: float, h: float, st: dict) -> str:
     f = a.CENAS[st["cena"]][0]
     hl, hs = _fit(st["titulo"], "Anton", 42 if w > 560 else 37, w - 48, 2, 27)
     sl, ss = _fit(st["texto"], "Medium", 27, w - 48, 2, 22) if st["texto"] else ([], 0)
     cap = len(hl) * hs * 1.13 + len(sl) * ss * 1.14 + 34
     k = max(w / 520, (h - cap + 16) / 262)
-    art = f'<g transform="translate({(w - 520 * k) / 2:.1f} 0) scale({k:.3f})">{f(520, max(300, h / k))}</g>'
+    art = f'<g transform="translate({(w - 520 * k) / 2:.1f} 0) scale({k:.3f})">{_cores(f(520, max(300, h / k)), st)}</g>'
     a.D.append(f'<clipPath id="q{i}"><rect width="{w}" height="{h}"/></clipPath>')
     o = f'<g transform="translate({x} {y})"><g clip-path="url(#q{i})">{art}' + a.R(0, h - cap - 62, w, cap + 62, a.lin([(0, a.K, 0), (62 / (cap + 62), a.K, .84), (1, a.K, .97)])) + "</g>"
     yy = h - cap + hs * .92
@@ -138,13 +159,7 @@ def _scene(i: int, x: float, y: float, w: float, h: float, st: dict) -> str:
 def _hero(st: dict) -> str:
     h = 1060
     if st["cena"] == "guerra":
-        art = a.hero()
-        if re.search(r"blue|azul", st["venceu"]):  # venceu o lado azul: troca as cores dos dois
-            for x, y in (("#a3141d", "#2b56c4"), ("#5c0a12", "#132c74"), ("#27050a", "#070f30"), ("#8f121b", "#2145a8"), ("#b3161f", "#2f5fd8"), ("#7c0f17", "#1d3d94"),
-                         ("#ff6a4d", "#8fb2ff"), ("#2f4a8f", "#8f2a30"), ("#182650", "#4a1015"), ("#0b1026", "#1c0508"), ("#23418f", "#8f161f"), ("#0a1233", "#2a0508"),
-                         ("#5f8dff", "#ff7a5f"), ("#24408c", "#8c1a22"), ("#1c2f6e", "#6e141b"), ("#6f97ff", "#ff8a6f"), ("#141b33", "#2c0d11"), ("#4a6fd6", "#d65a4a"), ("#7fa2ff", "#ff9a7f")):
-                art = art.replace(x, y)
-        return art
+        return _cores(a.hero(), st)
     f, k = a.CENAS[st["cena"]][0], 2.42
     a.D.append(f'<clipPath id="capa"><rect width="{a.W}" height="{h}"/></clipPath>')
     return (f'<g clip-path="url(#capa)"><g transform="translate({(1080 - 520 * k) / 2:.0f} 262) scale({k})">{f(520, 330)}</g></g>'

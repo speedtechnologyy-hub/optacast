@@ -1882,6 +1882,11 @@ def test_jornal_usa_so_o_que_esta_no_roteiro():
     assert d["historias"][1]["cena"] != "servidor" and d["frase"] and d["curtas"] == [("Igor", "sumiu cedo")]
     assert j.editar({**_CAPA, "frase": {"texto": "frase que ninguém disse jamais aqui", "autor": "Igor"}}, script)["frase"] == ""
     assert j.editar({}, script) is None
+    long = "Careca foi kikar um e derrubou o servidor. Marcilio entrou em pânico achando que o jogo foi de base, e o dev mandou criticar a cabeça da giromba dele e mais um monte de coisa que não cabe aqui de jeito nenhum mesmo"
+    assert j._clean(long, 130).endswith("derrubou o servidor.") and j._clean(long, 60) == "Careca foi kikar um e derrubou o servidor"
+    assert j._clean("uma frase única sem vírgula nenhuma que passa do tamanho permitido para o quadro pequeno", 60) == ""
+    same = {**_CAPA, "principal": {**_CAPA["principal"], "texto": "Blue apanha da Red de novo hoje"}}
+    assert j.editar(same, script)["principal"]["texto"] == ""
 
 
 def test_todas_as_cenas_do_jornal_desenham(tmp_path):

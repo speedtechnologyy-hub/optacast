@@ -123,7 +123,7 @@ def kneel():
 def body(x,y,k,rot,c='#141b33',l='#4a6fd6'):
     return f'<g transform="translate({x} {y}) rotate({rot}) scale({k})">'+lit(limb(0,0,70,8,22,16),c,l,GOLD,3,.7)+lit(limb(70,8,130,-6,15,9),c,l,GOLD,3,.7)+lit(limb(-6,0,-60,16,14,9),c,l,GOLD,3,.7)+lit('M-20 -26Q10 -34 40 -20V22Q8 30 -20 20Z',c,l,GOLD,3,.7)+lit('M-52 -20Q-30 -38 -16 -16Q-14 10 -36 14Q-56 6 -52 -20Z',c,l,GOLD,3,.7)+'</g>'
 def shield(x,y,k,rot,c,l): return f'<g transform="translate({x} {y}) rotate({rot}) scale({k})">'+lit('M-36 -46Q0 -58 36 -46Q40 14 0 54Q-40 14 -36 -46Z',c,l,GOLD,4,.9,S('M0 -54V54M-38 -8H38',K,4,.7)+S('M-20 -50L6 -14L-8 6L14 40',K,3))+'</g>'
-def hero():
+def hero(limpo=False):
     h=1050
     o=R(0,0,W,h,lin([(0,'#12070b',1),(.35,'#5a0d14',1),(.62,'#c4331c',1),(.8,'#ff9a3c',1),(1,'#1a070a',1)]))
     o+=glow(560,520,620,'#ff7a2a',.8)+f'<circle cx="560" cy="500" r="292" fill="{lin([(0,"#fff0c2",1),(.45,"#ffb347",1),(1,"#e8401f",1)])}"/>'+tex(W,h,'#2a060c',.5,7,'.006 .035')
@@ -143,6 +143,7 @@ def hero():
     o+=smoke(10,300,820,520,60,'#ff8c42',21,(30,80),.42,12)
     o+=f'<g transform="translate(872 902) scale(1.12)">{kneel()}</g>'
     o+=smoke(12,-60,940,1200,60,'#2a0a10',5,op=.8)+sparks(150,0,120,W,860,'#ffd27a',4)+sparks(40,0,300,W,680,'#ff5a2a',14,3.4)
+    if limpo: return o
     o+=R(0,0,W,330,lin([(0,K,.96),(.5,K,.55),(1,K,0)]))+R(0,800,W,250,lin([(0,K,0),(.4,K,.9),(1,K,1)]))
     return o
 
@@ -336,7 +337,11 @@ def c_geral(w,h):
     seat=lambda m,x,k,l:f'<g transform="translate({x} {236-0}) scale({m*k} {k})">'+sil([oval(-6,-92,11,13),limb(-6,-80,-12,-70,7,11),'M-30 -72Q-10 -84 6 -70C14 -48 12 -22 14 0H-44C-46 -30 -44 -56 -30 -72Z',limb(6,-60,26,-36,8,6),limb(26,-36,48,-40,6,5),limb(-4,-8,34,-26,11,8),limb(34,-26,38,6,8,6)],None,l,'#050308',2.6)+'</g>'
     return o+seat(1,150,1.08,'#ffc06a')+seat(-1,372,1.08,'#ffc06a')+seat(1,64,.92,'#ff9a4a')+seat(-1,460,.92,'#ff9a4a')+sparks(80,170,-20,180,230,'#ffc860',2)
 
-CENAS={'servidor':(c_servidor,'servidor ou sistema caiu, travou, pegou fogo; o DEV se deu mal'),'bug':(c_bug,'bug, erro, hack, vírus, item quebrado'),'novidade':(c_novidade,'atualização, lançamento, evento ou item novo'),'x1':(c_x1,'x1, duelo, desafio entre duas pessoas'),
+def c_guerra(w,h):
+    """a cena da capa, fechada nos dois cavaleiros, para quando a guerra não é a principal"""
+    return f'<g transform="translate(-52 -158) scale(.56)">{hero(True)}</g>'
+
+CENAS={'guerra':(c_guerra,'guerra ou batalha entre guilds ou dois lados'),'servidor':(c_servidor,'servidor ou sistema caiu, travou, pegou fogo; o DEV se deu mal'),'bug':(c_bug,'bug, erro, hack, vírus, item quebrado'),'novidade':(c_novidade,'atualização, lançamento, evento ou item novo'),'x1':(c_x1,'x1, duelo, desafio entre duas pessoas'),
  'briga':(c_briga,'discussão, xingamento, bate-boca'),'boss':(c_boss,'boss, monstro, desafio enorme, alguém contra todos'),'deserto':(c_deserto,'upar, farmar, matar up, mapa, treino'),'removido':(c_removido,'expulso, banido, removido, kikado'),'saida':(c_saida,'saiu da guild ou do grupo, desistiu, foi embora triste'),
  'dinheiro':(c_dinheiro,'dinheiro, venda, compra, aposta, item caro'),'festa':(c_festa,'vitória, comemoração, recorde, alguém se achando'),'bebida':(c_bebida,'bebida, festa, bar, bêbado'),'praia':(c_praia,'praia, viagem, férias, foto'),'madrugada':(c_madrugada,'madrugada, vício, sem dormir, trabalho no computador'),
  'romance':(c_romance,'namoro, casamento, briga de casal, fora, transa'),'geral':(c_geral,'qualquer outro assunto')}
