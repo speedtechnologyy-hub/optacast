@@ -199,7 +199,7 @@ def _parse(raw: str, s: Settings) -> Script:
 
 
 _OVERLOAD = ("503", "unavailable", "overloaded", "high demand", "429", "resource_exhausted", "quota",
-             "404", "not found", "500", "internal", "deadline", "timed out", "timeout")
+             "404", "not found", "500", "internal", "deadline", "timed out", "timeout", "resposta vazia")
 
 
 _used = threading.local()  # último modelo que respondeu nesta tarefa
@@ -210,8 +210,8 @@ def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: fl
     """Pede texto ao Gemini. Se o modelo estiver lotado/indisponível (503, 429...), espera um pouco e tenta o
     próximo modelo da lista, em vez de derrubar o episódio. Sem retentativas escondidas do SDK."""
     models = [s.text_model] + [m.strip() for m in (s.text_fallbacks or "").split(",") if m.strip()]
-    if main_only:  # as piadas da geração manual: ou a IA principal escreve, ou não grava
-        models = models[:1]
+    if main_only:  # as piadas da geração manual: só as IAs boas; as versões "lite" escrevem sem graça
+        models = models[:1] + [m for m in models[1:] if "lite" not in m]
     if light:  # tarefa simples: a IA leve primeiro, e a cota da principal fica para escrever o roteiro
         models = [m for m in models if "lite" in m] + [m for m in models if "lite" not in m]
     cfg = types.GenerateContentConfig(
@@ -226,7 +226,11 @@ def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: fl
     order = [(i, model, n, c) for i, model in enumerate(dict.fromkeys(models)) for n, c in enumerate(clients)]
     for i, model, n, client in order:
         try:
-            text = client.models.generate_content(model=model, contents=prompt, config=cfg).text or ""
+            res = client.models.generate_content(model=model, contents=prompt, config=cfg)
+            text = res.text or ""
+            if not text.strip():  # o Google barrou ou cortou a resposta: diz o motivo em vez de virar erro de leitura
+                fb, cand = getattr(res, "prompt_feedback", None), (getattr(res, "candidates", None) or [None])[0]
+                raise RuntimeError(f"resposta vazia ({getattr(fb, 'block_reason', None) or getattr(cand, 'finish_reason', None) or 'sem motivo'})")
             _used.model = model
             if i:
                 log.warning("Gemini: usei o modelo reserva %s", model)
@@ -236,8 +240,8 @@ def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: fl
             msg = str(e).lower()
             if first_real is None and "not_found" not in msg and "404" not in msg:
                 first_real = e
-            if n and not any(k in msg for k in _OVERLOAD):
-                log.warning("a segunda chave do Gemini não funcionou: %s", str(e)[:120])  # não derruba o episódio
+            if not any(k in msg for k in _OVERLOAD) and (n or len(clients) > 1):
+                log.warning("a chave %d do Gemini não funcionou: %s", n + 1, str(e)[:120])  # tenta a outra antes de desistir
                 continue
             if not any(k in msg for k in _OVERLOAD):
                 raise  # erro de verdade (chave inválida, pedido ruim): não adianta trocar de modelo

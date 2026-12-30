@@ -1605,7 +1605,7 @@ def test_geracao_manual_so_com_a_ia_principal(monkeypatch):
     s = dataclasses.replace(main.S, text_model="boa", text_fallbacks="r1,r2-lite")
     with pytest.raises(RuntimeError):
         sw._generate(s, "x", main_only=True)
-    assert used == ["boa", "boa"]
+    assert used == ["boa", "boa", "r1", "r1"]  # as "lite" ficam de fora
     used.clear()
     with pytest.raises(RuntimeError):
         sw._generate(s, "x")
@@ -1665,7 +1665,7 @@ def _gen_zoeira(seen, fail_main=False):
         if humor and main_only and fail_main:
             raise RuntimeError("429 quota")
         if humor:
-            sw._used.model = s.text_model if main_only else "reserva"
+            sw._used.model = s.text_model if main_only else "reserva-lite"
         return json.dumps({"turns": [{"speaker": "Caio", "text": "Foram 300 mensagens e a Ana mandou"}]
                            + [{"speaker": "Bia", "text": f"{'piada' if humor else 'rascunho'} {i}x"} for i in range(9)]})
     return gen
@@ -1698,10 +1698,10 @@ def test_sem_ia_boa_nao_grava_e_automatico_usa_reserva(monkeypatch):
     s = dataclasses.replace(main.S, tone="zoeira", host_a="Caio", host_b="Bia")
     with pytest.raises(sw.SemHumor) as e:
         sw.write_script("[10:00] Ana: oi", s, "g", strict=True)
-    assert "Parei antes de gravar" in human.explain(str(e.value))
+    assert "cota grátis" in human.explain(str(e.value))
     assert sum("COMÉDIA de resenha" in p for p, _ in seen) == 1  # tentar o humor de novo não reescreve o rascunho
     out = sw.write_script("[10:00] Ana: oi", s, "g")
-    assert out.model == "reserva" and "reserva" in out.warn
+    assert out.model == "reserva-lite" and "reserva" in out.warn
 
 
 def test_roteiro_longo_perde_itens_da_rodada_relampago():
@@ -1742,3 +1742,30 @@ def test_pauta_poe_guerra_na_frente():
     mk = lambda tipo, nota: {"when": "hoje 10:00", "tipo": tipo, "nota": nota, "falas": ["a: b"], "titulo": tipo, "contexto": "c", "who": []}
     got = z._must([mk("outro", 9), mk("zoeira", 8), mk("guerra", 7), mk("treta", 8)], 3)
     assert [x["tipo"] for x in got] == ["guerra", "treta", "zoeira"]
+
+
+def test_painel_diz_o_motivo_certo_da_falha():
+    from app import human, zoeira as z
+    say = lambda m: human.explain(f"humor falhou, parei antes de gravar: [{z._cause(Exception(m))}] ClientError: {m}"[:300])
+    assert "acabou nas suas chaves" in say("429 RESOURCE_EXHAUSTED quotaId GenerateRequestsPerDayPerProjectPerModel-FreeTier")
+    assert "lotada" in say("503 UNAVAILABLE high demand") and "recusou a chave" in say("400 API key not valid")
+    assert "barrou" in say("resposta vazia (PROHIBITED_CONTENT)")
+    assert "demorou" in say("The read operation timed out") and "não foi a cota" in say("Expecting value: line 1")
+
+
+def test_chave_ruim_nao_impede_a_outra_e_resposta_vazia_explica(monkeypatch):
+    from types import SimpleNamespace as N
+    from app import script_writer as sw
+    def client(api_key, **_):
+        def gc(model, contents, config):
+            if api_key == "ruim":
+                raise RuntimeError("400 API key not valid")
+            return N(text="" if contents == "barrado" else "ok", prompt_feedback=N(block_reason="PROHIBITED_CONTENT"), candidates=None)
+        return N(models=N(generate_content=gc))
+    monkeypatch.setattr(sw.genai, "Client", client)
+    monkeypatch.setattr(sw, "gemini_keys", lambda s: ["ruim", "boa"])
+    monkeypatch.setattr(sw.time, "sleep", lambda *_: None)
+    assert sw._generate(main.S, "oi") == "ok"
+    monkeypatch.setattr(sw, "gemini_keys", lambda s: ["boa"])
+    with pytest.raises(RuntimeError, match="PROHIBITED_CONTENT"):
+        sw._generate(main.S, "barrado")

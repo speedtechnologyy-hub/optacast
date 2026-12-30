@@ -139,6 +139,24 @@ ROTEIRO (número da fala, quem fala, texto):
 """
 
 
+def _cause(e: Exception) -> str:
+    """Motivo curto da falha, para o painel dizer a coisa certa."""
+    t = str(e).lower()
+    if "api key not valid" in t or "api_key_invalid" in t or "permission_denied" in t or "api key expired" in t or "leaked" in t:
+        return "chave"
+    if "resposta vazia" in t:
+        return "bloqueio"
+    if "perday" in t or "per day" in t:
+        return "cota-dia"
+    if "429" in t or "resource_exhausted" in t or "quota" in t:
+        return "cota-minuto" if "perminute" in t or "per minute" in t else "cota"
+    if any(k in t for k in ("503", "unavailable", "overloaded", "high demand")):
+        return "lotada"
+    if any(k in t for k in ("timeout", "timed out", "deadline", "504")):
+        return "demora"
+    return "outro"
+
+
 def _json(raw: str) -> dict:
     d = json.loads(re.sub(r"^```(?:json)?|```$", "", raw.strip(), flags=re.M).strip())
     return d if isinstance(d, dict) else {}
@@ -308,12 +326,14 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
         agenda_txt = "\n".join(f"{i}. {_line(x)}" for i, x in enumerate(top, 1))
         must = f"PAUTA OBRIGATÓRIA (todos têm que aparecer no episódio):\n{agenda_txt}\n\n" if top else ""
     busy = int(stats.get("total") or 0) >= s.busy_messages
-    prompt = sw.PROMPT.format(
+    head, tail = sw.PROMPT.format(
         a=s.host_a, b=s.host_b, podcast=s.podcast_name, words=words, size_rule=SIZE_BUSY if busy else SIZE_CALM,
-        depth_rule=DEPTH_BUSY if busy else DEPTH_CALM, transcript=about + must + day, people=people, group=group, greeting=sw.greeting_for(hour),
+        depth_rule=DEPTH_BUSY if busy else DEPTH_CALM, transcript="@@DIA@@", people=people, group=group, greeting=sw.greeting_for(hour),
         top_title=s.top_title, sign_off=s.sign_off, facts=facts, weekly_block=sw.build_weekly(weekly), memory_block=sw.build_memory(memory),
         tone_block=TONE, sfx_rule=sw.sfx_rule(sfx), summary_block=sw.SUMMARY_BLOCK if s.text_summary else "",
-        summary_schema=',"summary":"..."' if s.text_summary else "")
+        summary_schema=',"summary":"..."' if s.text_summary else "").split("@@DIA@@")
+    head += about + must
+    prompt = head + day + tail
     laughs = ("\n\nONDE A GALERA MAIS RIU (conversa original, boa fonte de falas reais):\n" + momentos.material(found[:14])) if found else ""
     past = [*(liked or []), *[r for r in recent or [] if r not in (liked or [])]][:2]
     script, model, why = None, "", ""
@@ -322,6 +342,9 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
         if wait:
             time.sleep(wait)
         try:
+            if why:  # segunda tentativa mais leve: só a pauta, sem o resto do dia (demora menos e gasta menos cota)
+                laughs, day = "", (day if not items else "\n".join(_line(x) for x in items if x in top))
+                prompt = head + day + tail
             draft = script or sw._parse(sw._generate(s, prompt, json_mode=True, temperature=0.95, timeout_s=120), s)
             script = draft
             payload = {"turns": [{"speaker": t.speaker, "style": t.style, "transition": t.transition, "sfx": t.sfx, "text": t.text}
@@ -331,15 +354,15 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
                 a=s.host_a, b=s.host_b, words=words, sfx_rule=sw.sfx_rule(sfx), group=group, people=people, facts=facts, about=about, chosen=must,
                 material=("O DIA INTEIRO:\n" if items else "TRANSCRIÇÃO (consulta):\n") + day + laughs,
                 past=PAST.format(past="\n---\n".join(past)) if past else "", script=json.dumps(payload, ensure_ascii=False),
-                summary_note=' e "summary"' if draft.summary else ""), json_mode=True, temperature=1.0, timeout_s=150, main_only=main_only), s)
+                summary_note=' e "summary"' if draft.summary else ""), json_mode=True, temperature=1.0, timeout_s=240, main_only=main_only), s)
             if len(funny) < max(6, len(draft) // 2) <= len(draft):
                 raise RuntimeError(f"o retoque devolveu só {len(funny)} falas")
             funny.memory, funny.summary = funny.memory or draft.memory, funny.summary or draft.summary
             script, model, why = funny, getattr(sw._used, "model", ""), ""
             break
         except Exception as e:  # noqa: BLE001
-            why = f"{type(e).__name__}: {e}"[:160]
-            log.warning("roteiro de zoeira falhou (%s)", why)
+            why = f"[{_cause(e)}] {type(e).__name__}: {e}"[:260]
+            log.warning("roteiro de zoeira falhou: [%s] %s: %s", _cause(e), type(e).__name__, str(e)[:900])
     if why or script is None:
         raise sw.SemHumor(f"humor falhou, parei antes de gravar: {why}")
     source = transcript if len(transcript) <= 240_000 else day + laughs
@@ -351,5 +374,6 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     script.moments = [{"when": x["when"], "who": x["who"], "text": "\n".join([f"{x['titulo'] or x['tipo'].capitalize()}: {x['contexto']}", *x["falas"]])}
                       for x in sorted(items, key=lambda x: -x["nota"])[:40]] or [{"when": m.when, "who": m.who, "text": m.text} for m in found]
     if model and model != s.text_model:
-        script.warn = "A cota da IA principal acabou ou ela estava lotada: a IA reserva escreveu este, e costuma sair menos engraçado."
+        script.warn = ("A cota da IA principal acabou ou ela estava lotada: a IA reserva escreveu este, e costuma sair menos engraçado."
+                       if "lite" in model else f"Escrito pela segunda IA ({model}), porque a principal não respondeu.")
     return script

@@ -2,7 +2,13 @@
 
 _RULES = [
     (("placar",), ""),  # observação interna do roteiro, não é problema para o dono
-    (("humor falhou",), "A IA principal está sem cota ou lotada agora, e a reserva escreve sem graça. Parei antes de gravar. Tente de novo mais tarde ou amanhã de manhã."),
+    (("humor falhou, parei antes de gravar: [chave]",), "O Google recusou a chave do Gemini. Confira em Ajustes, Sistema, se ela foi colada inteira e está ativa."),
+    (("humor falhou, parei antes de gravar: [cota-dia]",), "A cota grátis do dia acabou nas suas chaves. Chave nova da mesma conta ou do mesmo projeto divide a mesma cota. Volta amanhã de madrugada."),
+    (("humor falhou, parei antes de gravar: [cota",), "O Google disse que a cota grátis acabou agora. Espere uns minutos e tente de novo; se repetir, só amanhã."),
+    (("humor falhou, parei antes de gravar: [lotada]",), "A IA do Google está lotada agora. Não é a sua chave. Tente de novo em 10 ou 15 minutos."),
+    (("humor falhou, parei antes de gravar: [demora]",), "A IA do Google demorou demais para responder. Não é a sua chave. Tente de novo."),
+    (("humor falhou, parei antes de gravar: [bloqueio]",), "O Google barrou o texto (conteúdo pesado demais para a IA dele). Não é a chave nem a cota. Em Escolher histórias, tire a mais pesada e gere de novo."),
+    (("humor falhou",), "A IA respondeu com erro ao escrever as piadas, e não foi a cota. Parei antes de gravar."),
     (("ia reserva escreveu",), "A cota da IA principal acabou ou ela estava lotada. A IA reserva escreveu este, e costuma sair menos engraçado."),
     (("retoque de humor não rodou",), "O retoque de humor não rodou neste episódio. Se ficou sem graça, crie de novo."),
     (("limit: 10 requests per day", "exceeded for model", "usei a reserva"),
