@@ -105,7 +105,8 @@ def run(send):
     eps = client.get("/api/episodes").json()
     _prev[0] = eps[0]["id"] if eps else 0
     _final[0] = ("enviado", "erro") if send else ("gerado", "erro")
-    return client.post(f"/api/groups/{JID}/run?send={'true' if send else 'false'}")
+    ago = time.strftime("%Y-%m-%dT%H:%M", time.gmtime(time.time() - 3 * 3600 - 23 * 3600))
+    return client.post(f"/api/groups/{JID}/run?send={'true' if send else 'false'}&since={ago}")  # escolhido na mão: ignora o último enviado
 
 
 def wait_done(timeout=15):
@@ -1843,3 +1844,20 @@ def test_nome_trocado_no_painel_vale_quando_os_outros_citam():
     assert f("o CRIARTES derrubou, Criartes! a Ana viu, criartesinho") == "o Careca derrubou, Careca! a Ana viu, criartesinho"
     db.list_nicknames = lambda: {}
     assert pipeline._renamed(db, "g", 0)("Criartes") == "Criartes"
+
+
+def test_saiu_no_grupo_zera_a_contagem(monkeypatch):
+    seen = []
+    class Stop(Exception):
+        pass
+    def fill(s, db, evo, g, start):
+        seen.append(start)
+        raise Stop
+    monkeypatch.setattr(pipeline.sync, "backfill", fill)
+    now = int(time.time())
+    ep = main.db.add_episode("g-zera", "G", now - 90000, now - 7200, "manual"); main.db.update_episode(ep, status="enviado", sent=1)
+    g = {"jid": "g-zera", "name": "G"}
+    for trig, start in (("auto", 0), ("manual", 0), ("manual", now - 80000)):
+        with pytest.raises(Stop):
+            pipeline._run(main.S, main.db, None, g, False, trig, True, start)
+    assert seen == [now - 7200, now - 7200, now - 80000]

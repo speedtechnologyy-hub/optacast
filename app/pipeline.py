@@ -300,9 +300,9 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0, picks: list
     jid = g["jid"]
     eff = effective_settings(s, g)
     end = int(time.time())
-    # automático continua de onde o último episódio ENVIADO parou (no máximo 48 h atrás); manual olha as últimas
-    # 24 h. O "só mensagens a partir de" escolhido no painel vence sobre tudo.
-    last = db.last_sent_window_end(jid) if trigger == "auto" else None
+    # saiu no grupo, zerou: sempre começa de onde o último episódio ENVIADO parou (no máximo 48 h atrás). Sem nenhum
+    # enviado, são as últimas 24 h. Só a data escolhida na mão, no painel, passa por cima disso.
+    last = db.last_sent_window_end(jid)
     start = custom_start or (max(last, end - 48 * 3600) if last else end - 24 * 3600)
     _set_stage(jid, "conferindo mensagens")
     sync.backfill(s, db, evo, g, start)  # recupera o que o webhook não entregou (e aprende quem é quem)

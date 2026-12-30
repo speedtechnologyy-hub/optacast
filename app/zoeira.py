@@ -57,7 +57,7 @@ SIZE_CALM = """Episódio de uns 2 a 3 minutos no máximo. Seja enxuto: 3 destaqu
 DEPTH_BUSY = """Em dia movimentado, prefira cobrir cada assunto importante com uma ou duas falas curtas a deixar assuntos de fora; mantenha o humor em cima do que realmente foi dito."""
 DEPTH_CALM = """Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas."""
 
-PAST = """EPISÓDIOS QUE JÁ FORAM AO AR (o grupo riu muito). Use o MESMO formato, ritmo, energia e quantidade de assuntos. As piadas, comparações e apelidos têm que ser novos, e eles não são fonte de fatos de hoje. Exceção: se uma história deles CONTINUOU hoje (a mesma guild apanhou de novo, a mesma treta voltou), pode lembrar em meia frase:
+PAST = """EPISÓDIOS QUE JÁ FORAM AO AR (o grupo riu muito). Use o MESMO formato, ritmo, energia e quantidade de assuntos. As piadas, comparações e apelidos têm que ser novos, e eles não são fonte de fatos de hoje. O que está neles JÁ FOI CONTADO: não repita nem relembre nada disso, nem para dizer "de novo". Fale só do material novo:
 <<<
 {past}
 >>>
@@ -98,7 +98,7 @@ O DIA INTEIRO TEM QUE APARECER:
 - Passe por tudo que mexeu com o grupo, nesta ordem de importância: guerra e treta de guild ou de lado (quem bateu, quem apanhou, placar se tiver, e o que cada lado falou depois), novidade do servidor ou do grupo (o que entrou, o que atrasou, o que quebrou e a reação da galera), treta e zoeira entre pessoas, e as pérolas soltas. Os itens da PAUTA OBRIGATÓRIA entram TODOS: os 4 ou 5 mais fortes viram história (3 ou 4 falas curtas) e os outros vão na rodada relâmpago, um por fala, com nome, o que aconteceu e a zoada em até umas 18 palavras.
 - Todo assunto chega com CONTEXTO: quem, o quê e por causa de quê, em meia frase, para quem não leu o grupo entender. Fala solta, sem dizer de onde veio, sai.
 - "QUEM É QUEM" foi escrito pelo dono do grupo e é verdade: use os cargos, apelidos e rivalidades para zoar certo.
-- Se a mesma história aconteceu ontem e continuou hoje, conte as duas partes juntas ("apanhou ontem e apanhou hoje de novo").
+- Conte só o que está no material de agora. Ele começa logo depois do último episódio que foi ao ar. Nada de "lembra de ontem", "outra vez" ou "de novo" sobre coisa que não está aqui.
 - {a} e {b} são DA TURMA e respeitam o assunto do grupo: se o grupo é de um jogo, eles jogam, sabem o que é guerra, guild e refino, e levam a sério. Proibido diminuir: "joguinho", "monstrinho", "pixel", "bonequinho", "gente desocupada". Zoe quem apanhou, quem chorou e quem falou merda, nunca o jogo.
 
 LIMITES (não negociáveis):
@@ -358,7 +358,7 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     head, tail = sw.PROMPT.format(
         a=s.host_a, b=s.host_b, podcast=s.podcast_name, words=words, size_rule=SIZE_BUSY if busy else SIZE_CALM,
         depth_rule=DEPTH_BUSY if busy else DEPTH_CALM, transcript="@@DIA@@", people=people, group=group, greeting=sw.greeting_for(hour),
-        top_title=s.top_title, sign_off=s.sign_off, facts=facts, weekly_block=sw.build_weekly(weekly), memory_block=sw.build_memory(memory),
+        top_title=s.top_title, sign_off=s.sign_off, facts=facts, weekly_block=sw.build_weekly(weekly), memory_block="",
         tone_block=TONE, sfx_rule=sw.sfx_rule(sfx), summary_block=sw.SUMMARY_BLOCK if s.text_summary else "",
         summary_schema=',"summary":"..."' if s.text_summary else "").split("@@DIA@@")
     head += about + must

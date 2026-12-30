@@ -119,11 +119,10 @@ function epPanel(e,title,extra){return`<div class="panel" style="margin-bottom:1
 
 /* ---------- criar episódio ---------- */
 function create(g,min,after,direct){
-  const first=g.pending>=min?"last":"day",y=new Date();y.setHours(Math.max(0,y.getHours()-6),0,0,0);
+  const first="last",y=new Date();y.setHours(Math.max(0,y.getHours()-6),0,0,0);
   const b=openDlg(direct?"Gerar e enviar ao grupo":"Gerar para ouvir",`<fieldset><legend>Quais mensagens entram?</legend><div class="pick">
     ${opt("last",g.after_last?"Desde o último episódio":"Todas as novas",cap(when(g.since))+" até agora",g.pending)}
-    ${opt("day","Últimas 24 horas","Pode repetir assunto que já saiu",g.day)}
-    ${opt("since","A partir de uma hora que eu escolher","","")}</div></fieldset>
+    ${opt("since","A partir de uma hora que eu escolher",g.after_last?"Antes do último episódio, repete assunto que já saiu":"","")}</div></fieldset>
     <div id="sw" hidden style="margin-top:12px"><input type="datetime-local" id="sd" aria-label="Data e hora de início" value="${iso(y)}" max="${iso(new Date())}"></div>
     <p class="hint" id="cw" role="status"></p>
     <p class="hint">${direct?"Vai para o grupo assim que ficar pronto, sem você ouvir antes.":"Nada vai para o grupo. Quando ficar pronto, você ouve em Episódios e envia de lá se gostar."}</p><div class="btns"><button class="btn" id="cl">${direct?"Gerar e enviar ao grupo":"Gerar para ouvir"}</button></div>`);

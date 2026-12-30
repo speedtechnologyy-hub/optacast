@@ -773,7 +773,8 @@ def save_group(jid: str, body: dict = Body(...)):
 @app.post("/api/groups/{jid}/run", dependencies=[Depends(require_login)])
 def run_group(jid: str, send: bool = False, since: str = "", period: str = ""):
     """period: "last" = desde o último episódio enviado; "day" = últimas 24 h; since = data e hora escolhidas."""
-    start = int(time.time()) - 86400 if period == "day" else 0
+    # "últimas 24 h" também não volta para antes do que já foi ao ar
+    start = max(int(time.time()) - 86400, db.last_sent_window_end(jid) or 0) if period == "day" else 0
     if period == "last":
         last = db.last_sent_window_end(jid)
         start = max(last, int(time.time()) - 48 * 3600) if last else 0
