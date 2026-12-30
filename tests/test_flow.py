@@ -1717,3 +1717,36 @@ def test_roteiro_longo_perde_uma_historia_inteira():
     txt = " ".join(t.text for t in out)
     assert "h2" not in txt and all(f"h{h}" in txt for h in (0, 1, 3, 4)) and out[0].text == "abertura" and out[-1].text == "despedida"
     assert len(zoeira.trim(out, 10)) >= 8  # nunca sobra episódio vazio
+
+
+def test_escolher_historias_pelo_painel(monkeypatch):
+    import dataclasses
+    from app import script_writer as sw, zoeira
+    seen = []
+    def gen(s, p, **k):
+        seen.append(p)
+        if "garimpa material" in p:
+            return json.dumps({"momentos": [{"fala": "vou passar o rodo em voces, so vou no postinho", "nota": 10}]})
+        sw._used.model = s.text_model
+        return json.dumps({"fix": []}) if "Você NÃO é o autor" in p else json.dumps({"turns": [{"speaker": "Caio", "text": f"fala {i}x"} for i in range(8)]})
+    monkeypatch.setattr(sw, "_generate", gen)
+    zo = dataclasses.replace(main.S, tone="zoeira", host_a="Caio", host_b="Bia")
+    st = {"total": 300, "ranking": [("Ana", 295)]}
+    out = sw.write_script(_dia(), zo, "G", st)
+    assert any("gatonet" in m["text"] for m in out.moments)
+    seen.clear()
+    sw.write_script(_dia(), zo, "G", st, picks=["Ana: escolhida a dedo"], wanted=["cancelar aquele teu gatonet", "frase que nunca existiu"])
+    p = seen[0]
+    assert "podcast de zoeira" in p and "escolhida a dedo" in p and "gatonet" in p and "estes 2 momentos" in p and "postinho" not in p
+    # pelo painel
+    d = main.S.data_dir / "episodes" / "pick"; d.mkdir(parents=True, exist_ok=True)
+    (d / "e.mp3").write_bytes(b"x"); (d / "roteiro.json").write_text(json.dumps({"turns": [], "moments": out.moments}))
+    ep = main.db.add_episode(JID, "G", 1000, 2000, "manual"); main.db.update_episode(ep, mp3_path=str(d / "e.mp3"), status="gerado")
+    got = []
+    monkeypatch.setattr(main, "_run_background", lambda *a: got.append(a))
+    assert len(client.get(f"/api/episodes/{ep}/moments").json()) == len(out.moments)
+    assert client.post(f"/api/episodes/{ep}/remake", json={"picks": [999]}).status_code == 400
+    assert client.post(f"/api/episodes/{ep}/remake", json={"picks": [0], "wanted": ["oi", "frase lembrada"]}).status_code == 200
+    time.sleep(0.2)
+    assert got[0][1] is False and got[0][4] == 1000 and got[0][5] == [out.moments[0]] and got[0][6] == ["frase lembrada"]
+    main.db.update_episode(ep, status="erro")

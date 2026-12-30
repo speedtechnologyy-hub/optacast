@@ -97,9 +97,9 @@ AUTO_ATTEMPTS = 3
 _OK = ("enviado", "poucas_mensagens", "ja_rodando", "grupo_desconhecido", "revisar")
 
 
-def _run_background(jid: str, send: bool, trigger: str, force: bool, start: int = 0) -> None:
+def _run_background(jid: str, send: bool, trigger: str, force: bool, start: int = 0, picks=None, wanted=None) -> None:
     try:
-        res = pipeline.run_episode(S, db, evo, jid, send, trigger, force, start)
+        res = pipeline.run_episode(S, db, evo, jid, send, trigger, force, start, picks, wanted)
         log.info("Episódio %s: %s", jid, res)
     except Exception:  # noqa: BLE001
         log.exception("Falha no episódio de %s", jid)
@@ -1077,6 +1077,36 @@ def episode_script(ep_id: int):
     data = json.loads(f.read_text(encoding="utf-8"))
     d = data if isinstance(data, dict) else {}
     return {"turns": d.get("turns", []) if d else data, "humor": d.get("humor"), "warn": explain(d.get("warn") or "")}
+
+
+def _moments(ep_id: int) -> tuple[dict, list[dict]]:
+    e = db.get_episode(ep_id)
+    f = Path(e["mp3_path"]).parent / "roteiro.json" if e and e["mp3_path"] else None
+    if not f or not f.exists():
+        raise HTTPException(404, "Episódio não encontrado")
+    d = json.loads(f.read_text(encoding="utf-8"))
+    return e, (d.get("moments") or []) if isinstance(d, dict) else []
+
+
+@app.get("/api/episodes/{ep_id}/moments", dependencies=[Depends(require_login)])
+def episode_moments(ep_id: int):
+    """Tudo que o garimpo achou no dia, para o dono escolher as histórias."""
+    return _moments(ep_id)[1]
+
+
+@app.post("/api/episodes/{ep_id}/remake", dependencies=[Depends(require_login)])
+def episode_remake(ep_id: int, body: dict):
+    """Novo episódio do mesmo período, só com as histórias escolhidas (e frases que o dono lembrou). Não envia."""
+    e, found = _moments(ep_id)
+    idx = [i for i in body.get("picks") or [] if isinstance(i, int) and 0 <= i < len(found)][:12]
+    wanted = [w.strip()[:200] for w in body.get("wanted") or [] if isinstance(w, str) and len(w.strip()) >= 6][:8]
+    if not idx and not wanted:
+        raise HTTPException(400, "Marque pelo menos uma história.")
+    if pipeline.is_running(e["group_jid"]):
+        raise HTTPException(409, "Já está gerando um episódio deste grupo")
+    threading.Thread(target=_run_background, args=(e["group_jid"], False, "manual", True, e["window_start"], [found[i] for i in idx], wanted),
+                     daemon=True).start()
+    return {"ok": True}
 
 
 @app.post("/api/episodes/{ep_id}/send", dependencies=[Depends(require_login)])

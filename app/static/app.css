@@ -173,3 +173,12 @@ dialog[open]{animation:pop .16s ease-out}@keyframes pop{from{transform:translate
   .line{gap:12px}.rank{grid-template-columns:minmax(0,130px) 1fr 40px}.tabs{gap:22px;margin-inline:-18px;padding-inline:18px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.live i{height:60%}}
+
+/* escolher histórias */
+.moments{display:grid;gap:10px;margin-top:20px}
+.moment{display:grid;grid-template-columns:22px 1fr;gap:14px;padding:16px;border-radius:14px;cursor:pointer;border:1.5px solid var(--line)}
+.moment input{width:20px;height:20px;margin-top:2px;accent-color:var(--a)}
+.moment:has(input:checked){border-color:var(--a)}
+.moment small{display:block;margin-bottom:6px;opacity:.7}
+.moment .ml{display:block;line-height:1.45;overflow-wrap:anywhere}
+.pickbar{position:sticky;bottom:0;padding:14px 0;background:var(--panel);align-items:center}

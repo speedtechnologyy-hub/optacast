@@ -32,6 +32,7 @@ class Script(list):
     summary: str = ""
     warn: str = ""  # aviso que aparece no Histórico (ex.: o retoque de humor não rodou)
     model: str = ""  # qual IA escreveu a versão final
+    moments: list = []  # histórias achadas no dia (para escolher no painel)
     punched: bool = False  # o retoque de humor foi aplicado
 
 
@@ -652,6 +653,7 @@ def write_script(
     memory: list[str] | None = None, weekly: dict | None = None, names: list[str] | None = None,
     sfx: "dict[str, str] | None" = None, recent: list[str] | None = None,
     liked: list[str] | None = None, strict: bool = False,
+    picks: list[str] | None = None, wanted: list[str] | None = None,
 ) -> Script:
     """`strict`: sem o retoque de humor, para com erro em vez de devolver o rascunho (geração manual)."""
     full_transcript = transcript
@@ -661,7 +663,7 @@ def write_script(
     if s.tone == "zoeira":  # modo próprio: garimpo + roteiro + remendo
         from . import zoeira
         return zoeira.write(full_transcript, s, strip_emoji(group_name) or "grupo", stats or {"total": 0, "ranking": []}, names, words,
-                            sfx, recent, liked, weekly, strict)
+                            sfx, recent, liked, weekly, strict, picks, wanted)
     if busy:
         size_rule = ("Dia movimentado: mire em 2 minutos e meio, NUNCA mais de 3 minutos. Passe por TODOS os "
                      "assuntos relevantes do dia, ainda que de forma resumida (tretas, disputas, mudanças de guild/clã, "

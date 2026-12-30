@@ -141,7 +141,8 @@ def format_transcript(rows, tz: str) -> str:
 
 
 def run_episode(s: Settings, db: DB, evo: Evolution, jid: str, send: bool,
-                trigger: str = "manual", force: bool = False, start: int = 0) -> dict:
+                trigger: str = "manual", force: bool = False, start: int = 0,
+                picks: list[dict] | None = None, wanted: list[str] | None = None) -> dict:
     g = db.get_group(jid)
     if not g:
         return {"status": "grupo_desconhecido"}
@@ -152,7 +153,7 @@ def run_episode(s: Settings, db: DB, evo: Evolution, jid: str, send: bool,
             log.warning("[%s] geração anterior travou há mais de %ds; liberando nova tentativa", jid, STALE_AFTER)
         _running[jid] = time.time()
     try:
-        return _run(s, db, evo.for_instance(g.get("account")), g, send, trigger, force, start)
+        return _run(s, db, evo.for_instance(g.get("account")), g, send, trigger, force, start, picks, wanted)
     finally:
         with _running_lock:
             _running.pop(jid, None)
@@ -209,7 +210,8 @@ def sfx_today(past: list[list[dict]], g: dict, data_dir: Path) -> dict[str, str]
     return sounds.for_today(data_dir, {t.get("sfx") for t in past[0] if t.get("sfx")} if past else set())
 
 
-def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0) -> dict:
+def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0, picks: list[dict] | None = None,
+         wanted: list[str] | None = None) -> dict:
     jid = g["jid"]
     eff = effective_settings(s, g)
     end = int(time.time())
@@ -234,6 +236,7 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0) -> dict:
         log.info("%s: só %d mensagens; sem episódio.", g["name"], len(rows))
         return {"status": "poucas_mensagens", "mensagens": len(rows)}
 
+    picks_all = [m for m in picks or [] if m.get("text")]
     ep_id = db.add_episode(jid, g["name"], start, end, trigger)
     db.update_episode(ep_id, messages=len(rows))
     work = None
@@ -249,7 +252,7 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0) -> dict:
             sorted({who for who, _t, _ts in rows}),
             sfx=sfx_today(past, g, s.data_dir), recent=[_brief(p) for p in past[:2]],
             liked=[_brief(p) for p in _past_scripts(db, jid, 2, "liked")],
-            strict=trigger != "auto",
+            strict=trigger != "auto", picks=[p["text"] for p in picks or []], wanted=wanted,
         )
         safe = re.sub(r"[^0-9A-Za-z]+", "_", jid)
         out_dir = s.data_dir / "episodes" / safe / f"{now:%Y%m%d-%H%M%S}"
@@ -259,7 +262,8 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0) -> dict:
             json.dumps(
                 {"turns": [t.__dict__ for t in turns], "memory": getattr(turns, "memory", ""),
                  "summary": getattr(turns, "summary", ""), "humor": bool(getattr(turns, "punched", False)),
-                 "warn": getattr(turns, "warn", ""), "model": getattr(turns, "model", "")},
+                 "warn": getattr(turns, "warn", ""), "model": getattr(turns, "model", ""),
+                 "moments": getattr(turns, "moments", None) or picks_all or []},
                 ensure_ascii=False, indent=2),
             encoding="utf-8")
         _set_stage(jid, "gravando as vozes")

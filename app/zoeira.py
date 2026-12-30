@@ -31,13 +31,15 @@ CONVERSA:
 
 WRITE = """Você escreve o podcast de zoeira de um grupo de WhatsApp de amigos. {a} e {b} são dois amigos desbocados que leram o grupo inteiro e estão contando, chorando de rir, as merdas que a galera falou. Quem ouve É a galera: eles se reconhecem, e a graça é ouvir o próprio nome e a própria frase sendo zoada.
 
-MATERIAL: abaixo estão os momentos mais absurdos do dia, com a conversa original. Escolha os {n} que mais fazem rir, com pessoas variadas. O primeiro tem que ser forte e o último tem que ser o melhor. Não use os fracos só para encher.
+MATERIAL: abaixo estão os momentos mais absurdos do dia, com a conversa original. {choose}
 
 COMO CONTAR CADA MOMENTO (2 a 5 falas):
 1. Uma frase situa: quem e o quê, de um jeito que até quem perdeu a conversa entende.
 2. A fala REAL, com o nome de quem disse. Ela é a estrela: escolha a mais absurda e leia do jeito que foi escrita, com palavrão, sem resumir nem melhorar.
 3. O outro reage àquela frase, como amigo reage: espanto, deboche, pergunta que desmonta ("tu tá me dizendo que..."), xingamento. A reação só pode existir para AQUELA frase. Se serviria para qualquer história, é fraca.
 4. Se render, piora mais uma vez. Depois larga e vai para o próximo. Não explique a piada.
+
+RAJADA, antes da última história: 4 a 6 OUTROS momentos bem curtos, um por fala, {a} e {b} alternando rápido. Cada fala tem o nome, a frase real (ou o mico) e uma patada de meia linha. É para caber muita gente do grupo. Não anuncie que é rajada: emende.
 
 REGRAS DA GRAÇA:
 - Piada dentro do assunto. Não compare com coisa de fora (carnaval, novela, futebol, ONU, telemarketing). Se der para perguntar "o que isso tem a ver?", corte.
@@ -56,10 +58,10 @@ O QUE NÃO PODE:
 FORMATO:
 - Abertura ({a}): UMA fala com o nome do grupo ({group}), já com uma provocação sobre algo que aconteceu hoje.
 - Placar: UMA fala com o total de mensagens e quem mais falou ("{top_title}"), com os números dos DADOS e uma zoada. Nada de ranking completo.
-- Os momentos.
+- As histórias, com a rajada antes da última.
 - Despedida: UMA ou duas falas, voltando na melhor piada do episódio, e avisando que amanhã tem mais {podcast}.
 - Total: perto de {words} palavras, nunca mais de {top_words}. Números por extenso. Sem emoji. Nomes exatamente como em PESSOAS.
-- "transition": true só na primeira fala de cada momento e da despedida. "style": direção curta de interpretação ("rindo", "indignado", "debochado", "cochichando").
+- "transition": true só na primeira fala de cada história, da rajada e da despedida. "style": direção curta de interpretação ("rindo", "indignado", "debochado", "cochichando").
 - "sfx": {sfx_rule} Nas demais falas, "".
 - "memory": 1 a 3 linhas com os assuntos e piadas de hoje.{summary_rule}
 {liked}{recent}{weekly}
@@ -122,7 +124,7 @@ def dig(transcript: str, s) -> list[momentos.Moment]:
         picks = [p for ps in ex.map(one, sw.split_blocks(transcript)) for p in ps]
     laughs, found = momentos.find(transcript), momentos.locate(transcript, picks)
     log.info("garimpo: %d momentos de risada, %d achados pela IA (%d não existiam na conversa)", len(laughs), len(found), len(picks) - len(found))
-    return momentos.merge(laughs, found)
+    return momentos.merge(laughs, found, limit=30)
 
 
 def review(script, source: str, s, facts: str, copied: list[str]):
@@ -177,20 +179,32 @@ def trim(script, limit: int = LIMIT):
 
 
 def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, words: int, sfx, recent: list[str] | None,
-          liked: list[str] | None, weekly: dict | None = None, strict: bool = False):
-    """Roteiro completo de zoeira. `strict` (geração manual): ou a IA principal escreve, ou para com SemHumor."""
+          liked: list[str] | None, weekly: dict | None = None, strict: bool = False,
+          picks: list[str] | None = None, wanted: list[str] | None = None):
+    """Roteiro completo de zoeira. `strict` (geração manual): ou a IA principal escreve, ou para com SemHumor.
+    `picks`: histórias que o dono marcou no painel. `wanted`: pedaços de frase que ele escreveu, procurados na conversa."""
     from . import script_writer as sw
 
     words = min(words, 390)  # alvo de 2min30 a 2min45
     facts = sw.build_facts(stats, s.top_title)
-    if len(transcript) <= SHORT:
-        source, count = transcript, 6
+    asked = momentos.locate(transcript, [{"fala": w, "nota": 10} for w in wanted or []])
+    found: list = []
+    if picks or asked:
+        chosen = list(picks or []) + [m.text for m in asked]
+        source = "\n\n".join(f"### MOMENTO {i}\n{t}" for i, t in enumerate(chosen, 1))
+        choose = (f"O DONO DO GRUPO escolheu a dedo estes {len(chosen)} momentos porque são os que a galera mais vai rir. Use TODOS: os mais "
+                  "fortes viram história e os outros entram na rajada. Se forem poucos, conte melhor cada um e pule a rajada. O último tem que ser o melhor.")
     else:
-        found = dig(transcript, s)
-        source, count = (momentos.material(found), len(found)) if len(found) >= 3 else (transcript[-60_000:], 6)
-    n = "3" if count <= 4 or words < 300 else "5"
+        if len(transcript) <= SHORT:
+            source = transcript
+        else:
+            found = dig(transcript, s)
+            source = momentos.material(found[:20]) if len(found) >= 3 else transcript[-60_000:]
+        n = "3" if words < 300 else "4"
+        choose = (f"Escolha os {n} que mais fazem rir para contar como história, com pessoas variadas, e outros para a rajada. O primeiro tem que "
+                  "ser forte e o último tem que ser o melhor. Não use os fracos só para encher.")
     prompt = WRITE.format(
-        a=s.host_a, b=s.host_b, n=n, group=group, top_title=s.top_title, podcast=s.podcast_name, words=words, top_words=int(words * 1.1),
+        a=s.host_a, b=s.host_b, choose=choose, group=group, top_title=s.top_title, podcast=s.podcast_name, words=words, top_words=int(words * 1.1),
         sfx_rule=sw.sfx_rule(sfx), facts=facts, people=", ".join(names or []) or "(veja o material)", material=source,
         liked=sw.build_liked(liked), recent=sw.build_recent([x for x in recent or [] if x not in (liked or [])]), weekly=sw.build_weekly(weekly),
         summary_rule='\n- "summary": 4 a 6 tópicos curtos do dia, um por linha, começando com "• ".' if s.text_summary else "",
@@ -221,6 +235,7 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     script = sw.limit_sfx(sw.polish(sw.fix_names(script, names or [], transcript)), sfx)
     script.model, script.punched = model, True
     script.warn = ""
+    script.moments = [{"when": m.when, "who": m.who, "text": m.text} for m in found]
     if model and model != s.text_model:
         script.warn = "A cota da IA principal acabou ou ela estava lotada: a IA reserva escreveu este, e costuma sair menos engraçado."
     return script
