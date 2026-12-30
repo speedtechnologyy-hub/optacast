@@ -22,7 +22,7 @@ MAX_TRANSCRIPT = 400_000
 _running: dict[str, float] = {}  # jid -> quando começou
 _stage: dict[str, str] = {}  # jid -> etapa atual (aparece no painel)
 _running_lock = threading.Lock()
-STALE_AFTER = 600  # segundos: depois disso uma geração é considerada travada e libera nova tentativa
+STALE_AFTER = 900  # segundos: depois disso uma geração é considerada travada e libera nova tentativa
 
 
 def is_running(jid: str) -> bool:
@@ -36,6 +36,8 @@ def stage(jid: str) -> str:
 
 def _set_stage(jid: str, text: str) -> None:
     _stage[jid] = text
+    if jid in _running:  # mudou de etapa: está vivo, recomeça a contagem de "travou"
+        _running[jid] = time.time()
     log.info("[%s] etapa: %s", jid, text)
 
 

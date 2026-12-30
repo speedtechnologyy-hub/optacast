@@ -205,6 +205,29 @@ _OVERLOAD = ("503", "unavailable", "overloaded", "high demand", "429", "resource
 _used = threading.local()  # último modelo que respondeu nesta tarefa
 
 
+_slow: dict[str, float] = {}  # modelo -> até quando deixar por último (travou ou está lotado)
+
+
+def _hard_limit(fn, seconds: float):
+    """Limite de tempo de verdade: o do próprio cliente do Google às vezes não corta uma resposta que trava no meio."""
+    box: dict = {}
+
+    def go():
+        try:
+            box["v"] = fn()
+        except Exception as e:  # noqa: BLE001
+            box["e"] = e
+
+    t = threading.Thread(target=go, daemon=True)
+    t.start()
+    t.join(seconds + 2)
+    if t.is_alive():
+        raise TimeoutError(f"timeout: a IA de texto não respondeu em {int(seconds)} s")
+    if "e" in box:
+        raise box["e"]
+    return box["v"]
+
+
 def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: float | None = None,
               timeout_s: int = 100, light: bool = False, main_only: bool = False) -> str:
     """Pede texto ao Gemini. Se o modelo estiver lotado/indisponível (503, 429...), espera um pouco e tenta o
@@ -218,20 +241,30 @@ def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: fl
         response_mime_type="application/json" if json_mode else None,
         temperature=temperature if temperature is not None else (0.7 if json_mode else 0.3),
     )
+    now = time.time()
+    models.sort(key=lambda m: _slow.get(m, 0) > now)  # quem travou há pouco vai para o fim da fila
     clients = [genai.Client(api_key=k, http_options=types.HttpOptions(
         timeout=timeout_s * 1000, retry_options=types.HttpRetryOptions(attempts=1))) for k in gemini_keys(s)]
     last: Exception | None = None
     first_real: Exception | None = None  # o erro do modelo principal (um reserva inexistente não pode escondê-lo)
     # a mesma IA em todas as chaves primeiro; só depois desce para um modelo mais fraco
     order = [(i, model, n, c) for i, model in enumerate(dict.fromkeys(models)) for n, c in enumerate(clients)]
+    skip: set[str] = set()
+    limit = getattr(s, "deadline", 0) or 0
     for i, model, n, client in order:
+        if model in skip:  # não respondeu ou está lotado: a outra chave cairia no mesmo lugar
+            continue
+        left = limit - time.time() if limit else timeout_s
+        if left < 5:
+            raise first_real or last or TimeoutError("timeout: acabou o tempo para a IA responder")
         try:
-            res = client.models.generate_content(model=model, contents=prompt, config=cfg)
+            res = _hard_limit(lambda: client.models.generate_content(model=model, contents=prompt, config=cfg), min(timeout_s, left))
             text = res.text or ""
             if not text.strip():  # o Google barrou ou cortou a resposta: diz o motivo em vez de virar erro de leitura
                 fb, cand = getattr(res, "prompt_feedback", None), (getattr(res, "candidates", None) or [None])[0]
                 raise RuntimeError(f"resposta vazia ({getattr(fb, 'block_reason', None) or getattr(cand, 'finish_reason', None) or 'sem motivo'})")
             _used.model = model
+            _slow.pop(model, None)
             if i:
                 log.warning("Gemini: usei o modelo reserva %s", model)
             return text
@@ -246,7 +279,10 @@ def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: fl
             if not any(k in msg for k in _OVERLOAD):
                 raise  # erro de verdade (chave inválida, pedido ruim): não adianta trocar de modelo
             log.warning("Gemini %s indisponível (%s); tentando o próximo", model, str(e)[:120])
-            time.sleep(3)
+            if any(k in msg for k in ("deadline", "timed out", "timeout", "503", "unavailable", "overloaded", "high demand")):
+                _slow[model] = time.time() + 240
+                skip.add(model)
+            time.sleep(1 if limit else 3)
     raise first_real or last or RuntimeError("sem modelo de texto")
 
 

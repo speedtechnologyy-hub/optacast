@@ -67,6 +67,7 @@ class Settings:
     sign_off: str
     bg_music: bool
     bg_volume: float
+    deadline: float = 0.0  # hora limite (time.time) para a IA de texto responder; 0 = sem limite
 
 
 def get_settings() -> Settings:

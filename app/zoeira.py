@@ -5,6 +5,7 @@
 3. revisão: devolve apenas as falas com problema e uma fala para cada assunto da pauta que ficou de fora."""
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 import re
@@ -15,7 +16,7 @@ from . import momentos
 
 log = logging.getLogger("podcast.zoeira")
 LIMIT = 445  # palavras: na voz natural dá perto de 3 minutos (485 deram 3min15)
-WAITS = (65,)  # segundos antes de tentar a IA principal de novo (o limite por minuto passa sozinho)
+WAITS = (30,)  # segundos antes de tentar a IA principal de novo (o limite por minuto passa sozinho)
 SHORT = 14_000  # dia pequeno: a IA lê a conversa inteira, sem notas
 _items: dict[int, list[dict]] = {}
 
@@ -202,7 +203,7 @@ def review(script, source: str, s, facts: str, must: str = "", about: str = ""):
     try:
         body = "\n".join(f"{i}. {t.speaker}: {t.text}" for i, t in enumerate(script))
         got = _json(sw._generate(s, CHECK.format(facts=facts, material=source, script=body, extra=extra, missing=missing, about=about),
-                                 json_mode=True, temperature=0.6, timeout_s=120))
+                                 json_mode=True, temperature=0.6, timeout_s=80))
         fixes = got.get("fix") or []
         adds = [_line_only(a.get("text")) for a in got.get("add") or [] if isinstance(a, dict)][:8] if must else []
         todo = {int(f["i"]): _line_only(f.get("text")) for f in fixes
@@ -262,7 +263,7 @@ def agenda(transcript: str, s, about: str = "") -> list[dict]:
         when, block = part
         key = hash((when, block, about))
         for attempt in range(2):
-            if key in _items:
+            if key in _items or (s.deadline and s.deadline - time.time() < 10):
                 break
             try:
                 got = _json(sw._generate(s, DIG.format(when=when, block=block, about=about), json_mode=True, temperature=0.3,
@@ -333,7 +334,12 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     long = len(transcript) > SHORT
     found = momentos.find(transcript, limit=30) if long else []
     about = f"QUEM É QUEM (escrito pelo dono do grupo, é verdade):\n{about}\n\n" if about else ""
-    items = agenda(transcript, s, about) if long else []
+    t0 = time.time()
+
+    def until(seconds: float):  # a mesma configuração, com hora para acabar (contada do começo do roteiro)
+        return dataclasses.replace(s, deadline=t0 + seconds)
+
+    items = agenda(transcript, until(150), about) if long else []
     top = _must(items)
     if items:
         shown = sorted(items, key=lambda x: -x["nota"])[:60]
@@ -361,23 +367,24 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     past = [*(liked or []), *[r for r in recent or [] if r not in (liked or [])]][:2]
     script, model, why = None, "", ""
     # no automático, a IA reserva é o último recurso; na mão, sem a principal não grava
-    for main_only, wait in [(True, 0)] + [(True, w) for w in WAITS] + ([] if strict else [(False, 0)]):
-        if wait:
+    # hora para acabar cada tentativa: o episódio nunca passa de uns 9 minutos nesta etapa
+    for main_only, wait, stop in [(True, 0, 330)] + [(True, w, 450) for w in WAITS] + ([] if strict else [(False, 0, 560)]):
+        if wait and "demora" not in why:
             time.sleep(wait)
         try:
             if why:  # segunda tentativa mais leve: só a pauta, sem o resto do dia (demora menos e gasta menos cota)
                 laughs, day = "", (day if not items else "\n".join(_line(x) for x in items if x in top))
                 prompt = head + day + tail
-            draft = script or sw._parse(sw._generate(s, prompt, json_mode=True, temperature=0.95, timeout_s=120), s)
+            draft = script or sw._parse(sw._generate(until(stop - 60), prompt, json_mode=True, temperature=0.95, timeout_s=90), s)
             script = draft
             payload = {"turns": [{"speaker": t.speaker, "style": t.style, "transition": t.transition, "sfx": t.sfx, "text": t.text}
                                  for t in draft], "memory": draft.memory, **({"summary": draft.summary} if draft.summary else {})}
             sw._used.model = ""
-            funny = sw._parse(sw._generate(s, PUNCH.format(
+            funny = sw._parse(sw._generate(until(stop), PUNCH.format(
                 a=s.host_a, b=s.host_b, words=words, sfx_rule=sw.sfx_rule(sfx), group=group, people=people, facts=facts, about=about, chosen=must,
                 material=("O DIA INTEIRO:\n" if items else "TRANSCRIÇÃO (consulta):\n") + day + laughs,
                 past=PAST.format(past="\n---\n".join(past)) if past else "", script=json.dumps(payload, ensure_ascii=False),
-                summary_note=' e "summary"' if draft.summary else ""), json_mode=True, temperature=1.0, timeout_s=240, main_only=main_only), s)
+                summary_note=' e "summary"' if draft.summary else ""), json_mode=True, temperature=1.0, timeout_s=130, main_only=main_only), s)
             if len(funny) < max(6, len(draft) // 2) <= len(draft):
                 raise RuntimeError(f"o retoque devolveu só {len(funny)} falas")
             funny.memory, funny.summary = funny.memory or draft.memory, funny.summary or draft.summary
@@ -391,9 +398,9 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     source = transcript if len(transcript) <= 240_000 else day + laughs
     if not chosen:  # cobra só o que ficou de fora de verdade, olhando além da pauta obrigatória
         agenda_txt = "\n".join(_line(x) for x in left_out(_must(items, 26), script)[:14])
-    script = trim(sw.fix_total(review(script, source, s, facts, agenda_txt, about), stats))
+    script = trim(sw.fix_total(review(script, source, dataclasses.replace(s, deadline=time.time() + 100), facts, agenda_txt, about), stats))
     if sw.count_words(script) > LIMIT + 15:
-        script = sw.fit_length(script, s, words)
+        script = sw.fit_length(script, dataclasses.replace(s, deadline=time.time() + 45), words)
     script = sw.limit_sfx(sw.polish(sw.fix_names(script, names or [], transcript)), sfx)
     script.model, script.punched, script.warn = model, True, ""
     script.moments = [{"when": x["when"], "who": x["who"], "text": "\n".join([f"{x['titulo'] or x['tipo'].capitalize()}: {x['contexto']}", *x["falas"]])}

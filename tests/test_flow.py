@@ -1799,3 +1799,25 @@ def test_editar_e_regravar_sem_ia_de_texto(monkeypatch):
     assert new["id"] != ep and new["status"] == "gerado" and new["messages"] == 9 and not fake.sent
     sc = client.get(f"/api/episodes/{new['id']}/script").json()["turns"]
     assert "dez pessoas" in sc[0]["text"] and sc[1]["text"] == "Fala nova <laugh>" and client.get(f"/api/episodes/{new['id']}/moments").json() == [{"text": "a: b"}]
+
+
+def test_ia_travada_nao_segura_o_episodio(monkeypatch):
+    import dataclasses
+    from types import SimpleNamespace as N
+    from app import script_writer as sw
+    calls = []
+    def gc(model, contents, config):
+        calls.append(model)
+        if model == "trava":
+            time.sleep(6)
+        return N(text="ok")
+    monkeypatch.setattr(sw, "_slow", {})
+    monkeypatch.setattr(sw.genai, "Client", lambda **k: N(models=N(generate_content=gc)))
+    monkeypatch.setattr(sw, "gemini_keys", lambda s: ["a", "b"])
+    s = dataclasses.replace(main.S, text_model="trava", text_fallbacks="boa", deadline=time.time() + 30)
+    t0 = time.time()
+    assert sw._generate(s, "x", timeout_s=1) == "ok" and calls == ["trava", "boa"] and time.time() - t0 < 6  # não insiste na outra chave
+    calls.clear()
+    assert sw._generate(s, "x", timeout_s=1) == "ok" and calls == ["boa"]  # lembra de quem travou
+    with pytest.raises(TimeoutError):
+        sw._generate(dataclasses.replace(s, deadline=time.time() - 1), "x")
