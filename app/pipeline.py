@@ -269,7 +269,7 @@ def make_jornal(eff, g: dict, out_dir: Path, swap=lambda text: text) -> str:
     """Jornal do Dia do episódio, só com o que está no roteiro gravado. Falhar aqui nunca derruba o áudio. Devolve o erro, ou ""."""
     try:
         d = json.loads((out_dir / "roteiro.json").read_text(encoding="utf-8"))
-        page = jornal.escrever([{**t, "text": swap(t["text"])} for t in d["turns"]], dataclasses.replace(eff, deadline=time.time() + 100), g.get("about") or "")
+        page = jornal.escrever([{**t, "text": swap(t["text"])} for t in d["turns"]], dataclasses.replace(eff, deadline=time.time() + 150), g.get("about") or "")
         if not page:
             return "a IA não conseguiu montar as manchetes"
         tz = ZoneInfo(eff.tz)

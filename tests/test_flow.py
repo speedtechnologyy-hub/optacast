@@ -1,6 +1,7 @@
 import pytest
 from types import SimpleNamespace
 import json
+import pytest
 import math
 import os
 import struct
@@ -1908,6 +1909,21 @@ def test_todas_as_cenas_do_jornal_desenham(tmp_path):
         d = {"principal": st[4], "historias": st[:k], "frase": "oi & tchau" if k else "", "autor": "Zé", "curtas": [("Ana", "x")] if k else []}
         f = j.criar(d, "Grupo com nome bem comprido", datetime(2026, 1, 2), {"total": 1200, "ranking": [("Ana", 9)]} if k else {}, tmp_path / "j.jpg", 270)
         assert Image.open(f).width == 270
+
+
+def test_jornal_conserta_resposta_torta_da_ia_e_tenta_de_novo(monkeypatch):
+    from app import jornal as j, script_writer as sw
+    good = json.dumps(_CAPA, ensure_ascii=False)
+    torto = good.replace('", "texto"', '" "texto"', 2)  # faltou vírgula
+    with pytest.raises(ValueError):
+        json.loads(torto)
+    assert j._ler(torto)["principal"]["titulo"] == _CAPA["principal"]["titulo"]
+    calls = []
+    def gen(s, p, **k):
+        calls.append(k["light"])
+        return "não consegui" if len(calls) < 3 else good
+    monkeypatch.setattr(sw, "_generate", gen)
+    assert j.escrever(_FALAS, main.S)["principal"]["titulo"] and calls == [True, True, False]
 
 
 def test_jornal_vai_junto_com_o_audio_e_falha_nao_derruba(monkeypatch):

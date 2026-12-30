@@ -140,10 +140,35 @@ def escrever(turns: list[dict], s, about: str = "") -> dict | None:
     from .. import script_writer as sw
     script = "\n".join(re.sub(r"<[^>]+>\s*", "", t["text"]) for t in turns)
     opts = lambda d: ", ".join(f'"{k}" ({v if isinstance(v, str) else v[-1]})' for k, v in d.items())
-    raw = sw._generate(s, PROMPT.format(script=script, lugares=opts(palco.LUGARES), quem=opts(palco.QUEM), poses=opts(palco.POSES), objetos=opts(palco.OBJETOS),
-                                        about=f"Quem é quem no grupo: {about}" if about else ""), json_mode=True, temperature=0.8, timeout_s=80, light=True)
-    d = json.loads(re.sub(r"^```(?:json)?|```$", "", raw.strip(), flags=re.M).strip())
-    return editar(d if isinstance(d, dict) else {}, script)
+    prompt = PROMPT.format(script=script, lugares=opts(palco.LUGARES), quem=opts(palco.QUEM), poses=opts(palco.POSES), objetos=opts(palco.OBJETOS),
+                           about=f"Quem é quem no grupo: {about}" if about else "")
+    best, err = None, None
+    # a IA leve às vezes erra uma vírgula ou aspas: conserta e, se a página veio pobre, pede de novo (a última vez, à IA principal)
+    for temp, light in ((0.8, True), (0.4, True), (0.6, False)):
+        try:
+            page = editar(_ler(sw._generate(s, prompt, json_mode=True, temperature=temp, timeout_s=60, light=light)), script)
+        except Exception as e:  # noqa: BLE001
+            err = err or e
+            continue
+        if page and (best is None or len(page["historias"]) > len(best["historias"])):
+            best = page
+        if best and len(best["historias"]) >= 3:
+            break
+    if best is None and err:
+        raise err
+    return best
+
+
+def _ler(raw: str) -> dict:
+    raw = re.sub(r"^```(?:json)?|```$", "", raw.strip(), flags=re.M).strip()
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        from json_repair import repair_json
+        d = repair_json(raw, return_objects=True)
+    if isinstance(d, list):
+        d = next((x for x in d if isinstance(x, dict) and x.get("principal")), {})
+    return d if isinstance(d, dict) else {}
 
 
 # ---------------------------------------------------------------- página
