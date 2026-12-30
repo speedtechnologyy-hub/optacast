@@ -21,6 +21,7 @@ log = logging.getLogger("pipeline")
 MAX_TRANSCRIPT = 400_000
 _running: dict[str, float] = {}  # jid -> quando começou
 _stage: dict[str, str] = {}  # jid -> etapa atual (aparece no painel)
+_owner: dict[str, object] = {}  # jid -> quem está gerando agora (uma geração antiga não apaga a marca da nova)
 _running_lock = threading.Lock()
 STALE_AFTER = 900  # segundos: depois disso uma geração é considerada travada e libera nova tentativa
 
@@ -154,12 +155,14 @@ def run_episode(s: Settings, db: DB, evo: Evolution, jid: str, send: bool,
         if jid in _running:
             log.warning("[%s] geração anterior travou há mais de %ds; liberando nova tentativa", jid, STALE_AFTER)
         _running[jid] = time.time()
+        me = _owner[jid] = object()
     try:
         return _run(s, db, evo.for_instance(g.get("account")), g, send, trigger, force, start, picks, wanted)
     finally:
         with _running_lock:
-            _running.pop(jid, None)
-            _stage.pop(jid, None)
+            if _owner.get(jid) is me:
+                _running.pop(jid, None)
+                _stage.pop(jid, None)
 
 
 def _short(rows, db):
@@ -253,6 +256,7 @@ def revoice(s: Settings, db: DB, ep_id: int, turns: list[dict]) -> dict:
         if is_running(jid):
             return {"status": "ja_rodando"}
         _running[jid] = time.time()
+        me = _owner[jid] = object()
     try:
         base = json.loads((Path(old["mp3_path"]).parent / "roteiro.json").read_text(encoding="utf-8"))
         base = base if isinstance(base, dict) else {}
@@ -270,8 +274,9 @@ def revoice(s: Settings, db: DB, ep_id: int, turns: list[dict]) -> dict:
             return {"status": "erro", "erro": str(e)[:300]}
     finally:
         with _running_lock:
-            _running.pop(jid, None)
-            _stage.pop(jid, None)
+            if _owner.get(jid) is me:
+                _running.pop(jid, None)
+                _stage.pop(jid, None)
 
 
 def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0, picks: list[dict] | None = None,

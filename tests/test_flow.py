@@ -1,4 +1,5 @@
 import pytest
+from types import SimpleNamespace
 import json
 import math
 import os
@@ -1821,3 +1822,15 @@ def test_ia_travada_nao_segura_o_episodio(monkeypatch):
     assert sw._generate(s, "x", timeout_s=1) == "ok" and calls == ["boa"]  # lembra de quem travou
     with pytest.raises(TimeoutError):
         sw._generate(dataclasses.replace(s, deadline=time.time() - 1), "x")
+
+
+def test_geracao_antiga_nao_apaga_a_nova(monkeypatch):
+    seen = {}
+    def fake_run(s, db, evo, g, *a, **k):  # no meio da antiga, uma nova assume o grupo
+        pipeline._running["g-dono"] = time.time(); pipeline._owner["g-dono"] = "nova"
+        return {"status": "gerado"}
+    monkeypatch.setattr(pipeline, "_run", fake_run)
+    db = SimpleNamespace(get_group=lambda j: {"jid": j, "account": ""})
+    pipeline.run_episode(main.S, db, SimpleNamespace(for_instance=lambda a: None), "g-dono", False)
+    assert pipeline.is_running("g-dono")
+    pipeline._running.pop("g-dono"); pipeline._owner.pop("g-dono")
