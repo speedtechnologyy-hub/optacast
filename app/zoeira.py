@@ -1,8 +1,8 @@
 """Modo zoeira: a receita do episódio que o grupo aprovou (28/12, 18:00), cobrindo o dia inteiro.
 
-1. notas: a IA leve lê todas as partes do dia (guerra, novidade, treta, zoeira) e o código acha onde a galera riu.
+1. pauta: a IA leve lê o dia parte por parte e lista cada acontecimento; o código confere as falas, acha onde a galera riu e define o que não pode faltar.
 2. roteiro e retoque de humor: os mesmos dois passos e os mesmos textos daquele episódio, com a IA principal.
-3. revisão: devolve apenas as falas com problema. O resto fica como foi escrito."""
+3. revisão: devolve apenas as falas com problema e uma fala para cada assunto da pauta que ficou de fora."""
 from __future__ import annotations
 
 import json
@@ -17,7 +17,7 @@ log = logging.getLogger("podcast.zoeira")
 LIMIT = 445  # palavras: na voz natural dá perto de 3 minutos (485 deram 3min15)
 WAITS = (65,)  # segundos antes de tentar a IA principal de novo (o limite por minuto passa sozinho)
 SHORT = 14_000  # dia pequeno: a IA lê a conversa inteira, sem notas
-_notes: dict[int, str] = {}
+_items: dict[int, list[dict]] = {}
 
 TONE = ("Tom: COMÉDIA de resenha entre amigos, bem engraçado de verdade (não só animado). Para CADA destaque: "
         "conte o fato real em uma frase e DEPOIS faça a piada. Técnicas: comparação absurda e exagerada "
@@ -56,22 +56,23 @@ SIZE_CALM = """Episódio de uns 2 a 3 minutos no máximo. Seja enxuto: 3 destaqu
 DEPTH_BUSY = """Em dia movimentado, prefira cobrir cada assunto importante com uma ou duas falas curtas a deixar assuntos de fora; mantenha o humor em cima do que realmente foi dito."""
 DEPTH_CALM = """Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas."""
 
-PAST = """EPISÓDIOS QUE JÁ FORAM AO AR (o grupo riu muito). Use o MESMO formato, ritmo, energia e quantidade de assuntos. As piadas, comparações e apelidos têm que ser novos, e eles não são fonte de fatos de hoje:
+PAST = """EPISÓDIOS QUE JÁ FORAM AO AR (o grupo riu muito). Use o MESMO formato, ritmo, energia e quantidade de assuntos. As piadas, comparações e apelidos têm que ser novos, e eles não são fonte de fatos de hoje. Exceção: se uma história deles CONTINUOU hoje (a mesma guild apanhou de novo, a mesma treta voltou), pode lembrar em meia frase:
 <<<
 {past}
 >>>
 
 """
 
-NOTES = """Você lê uma parte da conversa de um grupo de WhatsApp e anota TUDO que rendeu, para um podcast de zoeira que cobre o dia inteiro. Não deixe passar nada que a galera comentou.
-Separe assim, e pule o que não houver:
-GUERRA E TRETA DE LADO: quem contra quem, onde, quem ganhou e quem apanhou, placar, desculpas de quem perdeu, provocações de quem ganhou.
-NOVIDADES: o que foi anunciado, lançado, adiado, quebrado ou consertado, por quem, e como a galera reagiu.
-TRETA ENTRE PESSOAS: quem brigou com quem, por quê, o que cada um disse e como acabou.
-ZOEIRA: piada, mico, confissão, safadeza, frase absurda.
-OUTROS: o que mais foi comentado, uma linha cada.
-Em cada item: a hora, quem, o contexto (o que levou àquilo) e de 1 a 3 falas reais copiadas letra por letra com o autor, com palavrão e tudo. Cada acontecimento é um item separado. Não invente e não opine. Use os nomes como estão.
-Linhas "[áudio]" são áudios transcritos e "[imagem: ...]" são fotos. Sem link, telefone ou endereço. No máximo 5000 caracteres.
+DIG = """Você lê uma parte da conversa de um grupo de WhatsApp e lista TUDO que rendeu assunto, para um podcast de zoeira que cobre o dia inteiro. Não deixe passar nada: coisa rápida e aleatória da madrugada vale tanto quanto a treta grande.
+Tipos:
+- "guerra": guerra ou treta de guild ou de lado. Quem contra quem, quem ganhou, quem apanhou, placar, desculpa de quem perdeu, provocação de quem ganhou.
+- "novidade": o que foi anunciado, lançado, adiado, quebrou ou foi consertado, e a reação da galera.
+- "treta": briga entre pessoas, expulsão, saída, traição, cobrança. Quem, por quê, como acabou.
+- "zoeira": piada, mico, confissão, safadeza, frase absurda ou sem noção.
+- "outro": o que mais foi comentado.
+{about}
+Responda SOMENTE com JSON: {{"itens":[{{"hora":"03:12","tipo":"treta","quem":["Nome"],"titulo":"até 8 palavras","contexto":"1 ou 2 frases: quem, o quê, por causa de quê e como acabou","falas":["Nome: fala copiada letra por letra"],"nota":8}}]}}
+De 8 a 20 itens, um por acontecimento, sem juntar dois. "falas": de 1 a 3, com palavrão e tudo. "nota" de 0 a 10: o quanto a galera do grupo ia rir ou se importar. Não invente. Nomes como estão na conversa. Sem link, telefone ou endereço. Ignore conversa sobre o próprio podcast.
 
 PARTE DA CONVERSA ({when}):
 {block}
@@ -92,8 +93,9 @@ COMO FAZER RIR:
 - Use <laugh> em 3 a 5 das melhores piadas, nunca em todas.
 
 O DIA INTEIRO TEM QUE APARECER:
-- Passe por tudo que mexeu com o grupo, nesta ordem de importância: guerra e treta de guild ou de lado (quem bateu, quem apanhou, placar se tiver, e o que cada lado falou depois), novidade do servidor ou do grupo (o que entrou, o que atrasou, o que quebrou e a reação da galera), treta e zoeira entre pessoas, e as pérolas soltas. Se está nas NOTAS e a galera falou bastante, não pode ficar de fora.
+- Passe por tudo que mexeu com o grupo, nesta ordem de importância: guerra e treta de guild ou de lado (quem bateu, quem apanhou, placar se tiver, e o que cada lado falou depois), novidade do servidor ou do grupo (o que entrou, o que atrasou, o que quebrou e a reação da galera), treta e zoeira entre pessoas, e as pérolas soltas. Os itens da PAUTA OBRIGATÓRIA entram TODOS: os 4 ou 5 mais fortes viram história (3 ou 4 falas curtas) e os outros vão na rodada relâmpago, um por fala, com nome, o que aconteceu e a zoada em até umas 18 palavras.
 - Todo assunto chega com CONTEXTO: quem, o quê e por causa de quê, em meia frase, para quem não leu o grupo entender. Fala solta, sem dizer de onde veio, sai.
+- "QUEM É QUEM" foi escrito pelo dono do grupo e é verdade: use os cargos, apelidos e rivalidades para zoar certo.
 - Se a mesma história aconteceu ontem e continuou hoje, conte as duas partes juntas ("apanhou ontem e apanhou hoje de novo").
 - {a} e {b} são DA TURMA e respeitam o assunto do grupo: se o grupo é de um jogo, eles jogam, sabem o que é guerra, guild e refino, e levam a sério. Proibido diminuir: "joguinho", "monstrinho", "pixel", "bonequinho", "gente desocupada". Zoe quem apanhou, quem chorou e quem falou merda, nunca o jogo.
 
@@ -105,7 +107,7 @@ LIMITES (não negociáveis):
 - Nomes exatamente como na lista de PESSOAS. Escreva para ser FALADO (números por extenso, sem emoji nem link).
 - Tamanho: no máximo {words} palavras. Mesmos campos: speaker, style, transition, sfx, text, e "memory"{summary_note}.
 
-{chosen}{past}GRUPO: {group}
+{about}{chosen}{past}GRUPO: {group}
 PESSOAS: {people}
 DADOS: {facts}
 
@@ -125,10 +127,10 @@ CHECK = """Confira o roteiro de um podcast de humor contra a conversa original. 
 - diminui o jogo ou o assunto do grupo ("joguinho", "monstrinho").{extra}
 Palavrão, putaria e zoeira pesada são permitidos.
 Para cada uma, reescreva a fala inteira no mesmo tom, engraçada e verdadeira, encaixando na anterior e na seguinte. Se não tiver conserto, use "text": "" para apagar.
-Responda SOMENTE com JSON: {{"fix":[{{"i":3,"text":"..."}}]}}. Se estiver tudo certo: {{"fix":[]}}
+{missing}Responda SOMENTE com JSON: {{"fix":[{{"i":3,"text":"..."}}],"add":[{{"text":"..."}}]}}. Se estiver tudo certo, listas vazias.
 
 DADOS (verdadeiros): {facts}
-
+{about}
 CONVERSA:
 {material}
 
@@ -142,7 +144,7 @@ def _json(raw: str) -> dict:
     return d if isinstance(d, dict) else {}
 
 
-def review(script, source: str, s, facts: str, copied: list[str]):
+def review(script, source: str, s, facts: str, must: str = "", about: str = ""):
     """Troca só as falas com problema. Se a revisão quiser mexer em metade do roteiro, desconfia e ignora."""
     from . import script_writer as sw
     from .textutil import for_script
@@ -151,12 +153,17 @@ def review(script, source: str, s, facts: str, copied: list[str]):
     extra = ""
     if fake:
         extra += "\n- estas falas citam entre aspas algo que não achei na conversa, confira: " + ", ".join(map(str, fake)) + ";"
-    if copied:
-        extra += "\n- repete expressão que já foi ao ar em outro episódio (troque por outra): " + "; ".join(f'"{c}"' for c in copied) + ";"
+    missing = ""
+    if must:
+        missing = ("Confira também se cada item desta PAUTA foi citado no roteiro. Para cada um que ficou de fora (no máximo 5, os melhores), "
+                   "escreva em \"add\" UMA fala de até 18 palavras para a rodada relâmpago: nome, o que aconteceu e a zoada, no mesmo tom do roteiro, "
+                   "sem inventar.\nPAUTA:\n" + must + "\n\n")
     try:
         body = "\n".join(f"{i}. {t.speaker}: {t.text}" for i, t in enumerate(script))
-        fixes = _json(sw._generate(s, CHECK.format(facts=facts, material=source, script=body, extra=extra), json_mode=True,
-                                   temperature=0.5, timeout_s=100)).get("fix") or []
+        got = _json(sw._generate(s, CHECK.format(facts=facts, material=source, script=body, extra=extra, missing=missing, about=about),
+                                 json_mode=True, temperature=0.6, timeout_s=120))
+        fixes = got.get("fix") or []
+        adds = [str(a.get("text") or "").strip() for a in got.get("add") or [] if isinstance(a, dict)][:5] if must else []
         todo = {int(f["i"]): str(f.get("text") or "").strip() for f in fixes
                 if isinstance(f, dict) and str(f.get("i", "")).isdigit() and int(f["i"]) < len(script)}
     except Exception as e:  # noqa: BLE001
@@ -164,7 +171,7 @@ def review(script, source: str, s, facts: str, copied: list[str]):
         return script
     if len(todo) > max(3, len(script) // 2):
         log.warning("a revisão quis mexer em %d de %d falas; ignorando", len(todo), len(script))
-        return script
+        todo = {}
     for i, text in todo.items():
         if text:
             script[i].text = for_script(text)
@@ -172,7 +179,15 @@ def review(script, source: str, s, facts: str, copied: list[str]):
         if script[i].transition and i + 1 < len(script):
             script[i + 1].transition = True
         del script[i]
-    log.info("revisão: %d falas corrigidas", len(todo))
+    end = next((i for i in range(len(script) - 1, 1, -1) if script[i].transition), len(script) - 1)  # antes da despedida
+    put = 0
+    for text in filter(None, adds):
+        if sw.count_words(script) + len(text.split()) > LIMIT:
+            break
+        who = s.host_b if script[end + put - 1].speaker == s.host_a else s.host_a
+        script.insert(end + put, sw.Turn(who, "debochado", for_script(text)))
+        put += 1
+    log.info("revisão: %d falas corrigidas, %d assuntos que faltavam entraram", len(todo), put)
     return script
 
 
@@ -181,7 +196,7 @@ def _days(transcript: str) -> list[tuple[str, str]]:
     from . import script_writer as sw
 
     out, day, last, stamps = [], 0, -1, []
-    blocks = sw.split_blocks(transcript, 30_000)
+    blocks = sw.split_blocks(transcript, 20_000)
     for b in blocks:
         first = None
         for m in re.finditer(r"(?m)^\[(\d\d):(\d\d)\]", b):
@@ -198,27 +213,57 @@ def _days(transcript: str) -> list[tuple[str, str]]:
     return out
 
 
-def notes(transcript: str, s) -> str:
-    """O dia inteiro em notas, parte por parte (em paralelo, com a IA leve)."""
+def agenda(transcript: str, s, about: str = "") -> list[dict]:
+    """Tudo que aconteceu no dia, item por item, na ordem. Fala que não existe na conversa é descartada aqui."""
     from . import script_writer as sw
 
     def one(part):
         when, block = part
-        key = hash((when, block))
+        key = hash((when, block, about))
         for attempt in range(2):
-            if key in _notes:
+            if key in _items:
                 break
             try:
-                _notes[key] = sw._generate(s, NOTES.format(when=when, block=block), timeout_s=80, light=True).strip()
-                while len(_notes) > 60:
-                    _notes.pop(next(iter(_notes)))
+                got = _json(sw._generate(s, DIG.format(when=when, block=block, about=about), json_mode=True, temperature=0.3,
+                                         timeout_s=90, light=True)).get("itens")
+                _items[key] = [x for x in got or [] if isinstance(x, dict) and str(x.get("contexto") or "").strip()]
+                while len(_items) > 80:
+                    _items.pop(next(iter(_items)))
             except Exception as e:  # noqa: BLE001
-                log.warning("notas: %s falhou (%s)", when, str(e)[:120])
-                time.sleep(2)
-        return f"--- {when} ---\n{_notes.get(key) or block[:5000]}"
+                log.warning("pauta: %s falhou (%s)", when, str(e)[:120])
+                time.sleep(3)
+        return when, block, _items.get(key) or []
 
     with ThreadPoolExecutor(max_workers=4) as ex:
-        return "\n\n".join(ex.map(one, _days(transcript)))
+        parts = list(ex.map(one, _days(transcript)))
+    out = []
+    for when, block, items in parts:
+        flat = momentos._bare(block).lower()
+        first, _, last = when.partition(" até ")
+        for x in items:
+            hour = str(x.get("hora") or "")[:5]
+            day = first.split(" ")[0] if not last or hour >= first[-5:] else last.split(" ")[0]
+            said = [str(f).strip() for f in x.get("falas") or [] if isinstance(f, str)]
+            said = [f for f in said if len(momentos._bare(f.split(": ", 1)[-1])) >= 3 and momentos._bare(f.split(": ", 1)[-1]).lower() in flat][:3]
+            try:
+                note = max(0.0, min(10.0, float(x.get("nota") or 0)))
+            except (TypeError, ValueError):
+                note = 5.0
+            out.append({"when": f"{day} {hour}".strip(), "tipo": str(x.get("tipo") or "outro"), "nota": note, "falas": said,
+                        "who": [str(w) for w in x.get("quem") or [] if isinstance(w, str)][:6],
+                        "titulo": str(x.get("titulo") or "").strip()[:90], "contexto": str(x["contexto"]).strip()[:500]})
+    log.info("pauta: %d acontecimentos no dia", len(out))
+    return out
+
+
+def _line(x: dict) -> str:
+    return f"[{x['when']}] {x['tipo'].upper()} (nota {x['nota']:g}) {x['titulo']}: {x['contexto']}" + "".join(f'\n   > {f}' for f in x["falas"])
+
+
+def _must(items: list[dict], limit: int = 14) -> list[dict]:
+    """O que não pode faltar: guerra e novidade pesam mais, e quem não tem fala real pesa menos."""
+    weight = {"guerra": 2.5, "novidade": 1.0, "treta": 1.0, "zoeira": 0.5}
+    return sorted(items, key=lambda x: -(x["nota"] + weight.get(x["tipo"], -1.5) + (0.5 if x["falas"] else -0.5)))[:limit]
 
 
 def trim(script, limit: int = LIMIT):
@@ -237,7 +282,8 @@ def trim(script, limit: int = LIMIT):
 
 def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, words: int, sfx, recent: list[str] | None,
           liked: list[str] | None, weekly: dict | None = None, strict: bool = False,
-          picks: list[str] | None = None, wanted: list[str] | None = None, hour: int = 19, memory: list[str] | None = None):
+          picks: list[str] | None = None, wanted: list[str] | None = None, hour: int = 19, memory: list[str] | None = None,
+          about: str = ""):
     """Roteiro completo de zoeira. `strict` (geração manual): ou a IA principal faz o humor, ou para com SemHumor.
     `picks`: histórias que o dono marcou no painel. `wanted`: pedaços de frase que ele escreveu, procurados na conversa."""
     from . import script_writer as sw
@@ -245,14 +291,26 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     facts, people = sw.build_facts(stats, s.top_title), ", ".join(names or []) or "(veja a transcrição)"
     long = len(transcript) > SHORT
     found = momentos.find(transcript, limit=30) if long else []
-    day = ("(Abaixo estão NOTAS do dia inteiro, parte por parte, com as falas reais. Os números estão em DADOS.)\n"
-           + notes(transcript, s)) if long else transcript
+    about = f"QUEM É QUEM (escrito pelo dono do grupo, é verdade):\n{about}\n\n" if about else ""
+    items = agenda(transcript, s, about) if long else []
+    top = _must(items)
+    if items:
+        shown = sorted(items, key=lambda x: -x["nota"])[:60]
+        day = ("(Abaixo está TUDO que aconteceu no período, em ordem, com as falas reais. Os números estão em DADOS.)\n"
+               + "\n".join(_line(x) for x in items if x in shown))
+    else:
+        day = transcript[-60_000:]
     chosen = list(picks or []) + [m.text for m in momentos.locate(transcript, [{"fala": w, "nota": 10} for w in wanted or []])]
-    must = ("ESCOLHIDOS PELO DONO DO GRUPO (todos têm que entrar, com contexto):\n" + "\n\n".join(chosen) + "\n\n") if chosen else ""
+    if chosen:
+        agenda_txt = "\n\n".join(chosen)
+        must = "PAUTA OBRIGATÓRIA (escolhida pelo dono do grupo, entra tudo, com contexto):\n" + agenda_txt + "\n\n"
+    else:
+        agenda_txt = "\n".join(f"{i}. {_line(x)}" for i, x in enumerate(top, 1))
+        must = f"PAUTA OBRIGATÓRIA (todos têm que aparecer no episódio):\n{agenda_txt}\n\n" if top else ""
     busy = int(stats.get("total") or 0) >= s.busy_messages
     prompt = sw.PROMPT.format(
         a=s.host_a, b=s.host_b, podcast=s.podcast_name, words=words, size_rule=SIZE_BUSY if busy else SIZE_CALM,
-        depth_rule=DEPTH_BUSY if busy else DEPTH_CALM, transcript=must + day, people=people, group=group, greeting=sw.greeting_for(hour),
+        depth_rule=DEPTH_BUSY if busy else DEPTH_CALM, transcript=about + must + day, people=people, group=group, greeting=sw.greeting_for(hour),
         top_title=s.top_title, sign_off=s.sign_off, facts=facts, weekly_block=sw.build_weekly(weekly), memory_block=sw.build_memory(memory),
         tone_block=TONE, sfx_rule=sw.sfx_rule(sfx), summary_block=sw.SUMMARY_BLOCK if s.text_summary else "",
         summary_schema=',"summary":"..."' if s.text_summary else "")
@@ -270,8 +328,8 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
                                  for t in draft], "memory": draft.memory, **({"summary": draft.summary} if draft.summary else {})}
             sw._used.model = ""
             funny = sw._parse(sw._generate(s, PUNCH.format(
-                a=s.host_a, b=s.host_b, words=words, sfx_rule=sw.sfx_rule(sfx), group=group, people=people, facts=facts, chosen=must,
-                material=("NOTAS DO DIA INTEIRO:\n" if long else "TRANSCRIÇÃO (consulta):\n") + day + laughs,
+                a=s.host_a, b=s.host_b, words=words, sfx_rule=sw.sfx_rule(sfx), group=group, people=people, facts=facts, about=about, chosen=must,
+                material=("O DIA INTEIRO:\n" if items else "TRANSCRIÇÃO (consulta):\n") + day + laughs,
                 past=PAST.format(past="\n---\n".join(past)) if past else "", script=json.dumps(payload, ensure_ascii=False),
                 summary_note=' e "summary"' if draft.summary else ""), json_mode=True, temperature=1.0, timeout_s=150, main_only=main_only), s)
             if len(funny) < max(6, len(draft) // 2) <= len(draft):
@@ -285,12 +343,13 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     if why or script is None:
         raise sw.SemHumor(f"humor falhou, parei antes de gravar: {why}")
     source = transcript if len(transcript) <= 240_000 else day + laughs
-    script = trim(sw.fix_total(review(script, source, s, facts, []), stats))
+    script = trim(sw.fix_total(review(script, source, s, facts, agenda_txt, about), stats))
     if sw.count_words(script) > LIMIT + 15:
         script = sw.fit_length(script, s, words)
     script = sw.limit_sfx(sw.polish(sw.fix_names(script, names or [], transcript)), sfx)
     script.model, script.punched, script.warn = model, True, ""
-    script.moments = [{"when": m.when, "who": m.who, "text": m.text} for m in found]
+    script.moments = [{"when": x["when"], "who": x["who"], "text": "\n".join([f"{x['titulo'] or x['tipo'].capitalize()}: {x['contexto']}", *x["falas"]])}
+                      for x in sorted(items, key=lambda x: -x["nota"])[:40]] or [{"when": m.when, "who": m.who, "text": m.text} for m in found]
     if model and model != s.text_model:
         script.warn = "A cota da IA principal acabou ou ela estava lotada: a IA reserva escreveu este, e costuma sair menos engraçado."
     return script

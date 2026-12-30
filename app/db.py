@@ -11,7 +11,7 @@ from .textutil import phone_digits, phone_variants
 GROUP_COLUMNS = (
     "enabled", "post_hour", "post_minute", "podcast_name", "host_a_name",
     "host_a_voice", "host_b_name", "host_b_voice", "intro_text",
-    "skip_days", "skip_date", "tone", "text_summary", "review", "sfx_mode", "pace", "account", "spoken_name", "pronunciations",
+    "skip_days", "skip_date", "tone", "text_summary", "review", "sfx_mode", "pace", "account", "spoken_name", "pronunciations", "about",
 )
 
 
@@ -89,6 +89,10 @@ class DB:
                 pass
             try:  # episódio que o dono curtiu: vira modelo de estilo dos próximos (só do mesmo grupo)
                 self._c.execute("ALTER TABLE episodes ADD COLUMN liked INTEGER NOT NULL DEFAULT 0")
+            except sqlite3.OperationalError:
+                pass
+            try:  # quem é quem no grupo, escrito pelo dono (só vale para este grupo)
+                self._c.execute("ALTER TABLE groups ADD COLUMN about TEXT NOT NULL DEFAULT ''")
             except sqlite3.OperationalError:
                 pass
             try:  # ritmo da fala: "" = natural, "medio", "rapido"

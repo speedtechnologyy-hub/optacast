@@ -629,7 +629,7 @@ def _view(jid: str, name: str, size, g: dict | None, account: str = "") -> dict:
         "skip_days": [int(x) for x in str(g.get("skip_days") or "").split(",") if x.strip().isdigit()],
         "paused_today": bool(g) and skipped_today({"skip_date": g.get("skip_date", "")}, datetime.now(ZoneInfo(S.tz))),
         "tone": g.get("tone", ""), "text_summary": bool(g.get("text_summary")), "pace": g.get("pace") or "", "sfx_on": g.get("sfx_mode") == "sim", "review": bool(g.get("review")),
-        "spoken_name": g.get("spoken_name", ""), "pronunciations": g.get("pronunciations", ""),
+        "spoken_name": g.get("spoken_name", ""), "pronunciations": g.get("pronunciations", ""), "about": g.get("about") or "",
     }
 
 
@@ -722,6 +722,11 @@ def _clean(body: dict) -> dict:
         if len(v) > 1500:
             raise HTTPException(400, "Lista de pronúncias muito grande")
         out["pronunciations"] = v
+    if "about" in body:
+        v = "\n".join(ln.strip() for ln in str(body["about"]).splitlines() if ln.strip())
+        if len(v) > 2000:
+            raise HTTPException(400, "Texto de quem é quem muito grande (máximo 2000 letras)")
+        out["about"] = v
     if "spoken_name" in body:
         from .script_writer import strip_emoji
         v = strip_emoji(str(body["spoken_name"]).strip())

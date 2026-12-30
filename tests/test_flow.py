@@ -1625,7 +1625,7 @@ def test_revisao_exagerada_e_ignorada(monkeypatch):
     from app import script_writer as sw, zoeira
     monkeypatch.setattr(sw, "_generate", lambda *a, **k: json.dumps({"fix": [{"i": i, "text": "sem graça"} for i in range(8)]}))
     sc = sw.Script([sw.Turn("Caio", "", f"piada {i}") for i in range(8)])
-    assert [t.text for t in zoeira.review(sc, "x", main.S, "", [])] == [f"piada {i}" for i in range(8)]
+    assert [t.text for t in zoeira.review(sc, "x", main.S, "")] == [f"piada {i}" for i in range(8)]
 
 
 def test_um_som_so_por_episodio():
@@ -1656,10 +1656,11 @@ def _gen_zoeira(seen, fail_main=False):
     from app import script_writer as sw
     def gen(s, p, main_only=False, **k):
         seen.append((p, main_only))
-        if "anota TUDO que rendeu" in p:
-            return "GUERRA: os Red bateram nos Blue ontem e hoje"
+        if "lista TUDO que rendeu" in p:
+            return json.dumps({"itens": [{"hora": "09:40", "tipo": "guerra", "quem": ["Igor"], "titulo": "Red x Blue", "contexto": "os Red bateram nos Blue ontem e hoje",
+                                          "falas": ["Igor: seu fdp eu vou cancelar aquele teu gatonet", "Igor: isso é invenção da IA"], "nota": 9}, {"lixo": 1}]}) if "gatonet" in p else "{}"
         if "Você NÃO é o autor" in p:
-            return json.dumps({"fix": [{"i": 3, "text": "fala trocada"}, {"i": 99, "text": "fora"}]})
+            return json.dumps({"fix": [{"i": 3, "text": "fala trocada"}, {"i": 99, "text": "fora"}], "add": [{"text": "o expulso da madrugada voltou"}]})
         humor = "roteirista de HUMOR" in p
         if humor and main_only and fail_main:
             raise RuntimeError("429 quota")
@@ -1677,14 +1678,15 @@ def test_modo_zoeira_e_a_receita_aprovada_com_o_dia_inteiro(monkeypatch):
     monkeypatch.setattr(sw, "_generate", _gen_zoeira(seen))
     zo = dataclasses.replace(main.S, tone="zoeira", host_a="Caio", host_b="Bia")
     out = sw.write_script(_dia(), zo, "G", {"total": 300, "ranking": [("Ana", 295)]}, names=["Ana"], sfx={"rimshot": "corte seco"},
-                          liked=["Caio: episódio aprovado"], strict=True, picks=["Ana: escolhida a dedo"], wanted=["so vou no postinho", "nunca existiu isso"])
+                          liked=["Caio: episódio aprovado"], strict=True, picks=["Ana: escolhida a dedo"], wanted=["so vou no postinho", "nunca existiu isso"], about="Criartes: o careca DEV")
     humor = [(p, m) for p, m in seen if "roteirista de HUMOR" in p]
     assert len(humor) == 1 and humor[0][1] is True
     p = humor[0][0]
-    for x in ("os Red bateram nos Blue", "gatonet", "episódio aprovado", "corte seco", "escolhida a dedo", "postinho", "joguinho", "CONTEXTO", "xingamento contra uma pessoa"):
+    for x in ("os Red bateram nos Blue", "gatonet", "episódio aprovado", "corte seco", "escolhida a dedo", "postinho", "joguinho", "CONTEXTO", "xingamento contra uma pessoa", "Criartes: o careca DEV", "PAUTA OBRIGATÓRIA"):
         assert x in p, x
     assert "COMÉDIA de resenha" in next(q for q, _ in seen if "rascunho" not in q and "COMÉDIA" in q)
     txt = [t.text for t in out]
+    assert "invenção da IA" not in p and "o expulso da madrugada voltou" in txt[-2] and out.moments[0]["text"].startswith("Red x Blue: ")
     assert "fala trocada" in txt and any("piada" in x for x in txt) and out.moments and not out.warn
 
 
@@ -1724,3 +1726,19 @@ def test_escolher_historias_pelo_painel(monkeypatch):
     time.sleep(0.2)
     assert got[0][1] is False and got[0][4] == 1000 and got[0][5] == [found[0]] and got[0][6] == ["frase lembrada"]
     main.db.update_episode(ep, status="erro")
+
+
+def test_quem_e_quem_e_so_do_grupo():
+    from urllib.parse import quote
+    u = "/api/groups/" + quote(JID, safe="")
+    assert client.put(u, json={"about": "Criartes: o careca DEV\n\n Blue: guild que apanha "}).json()["about"] == "Criartes: o careca DEV\nBlue: guild que apanha"
+    assert main.db.get_group(JID)["about"].startswith("Criartes") and not any(g.get("about") for g in main.db.list_groups() if g["jid"] != JID)
+    assert client.put(u, json={"about": "x" * 2001}).status_code == 400
+    assert client.put(u, json={"about": ""}).json()["about"] == ""
+
+
+def test_pauta_poe_guerra_na_frente():
+    from app import zoeira as z
+    mk = lambda tipo, nota: {"when": "hoje 10:00", "tipo": tipo, "nota": nota, "falas": ["a: b"], "titulo": tipo, "contexto": "c", "who": []}
+    got = z._must([mk("outro", 9), mk("zoeira", 8), mk("guerra", 7), mk("treta", 8)], 3)
+    assert [x["tipo"] for x in got] == ["guerra", "treta", "zoeira"]
