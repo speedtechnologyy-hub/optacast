@@ -32,6 +32,7 @@ class Script(list):
     summary: str = ""
     warn: str = ""  # aviso que aparece no Histórico (ex.: o retoque de humor não rodou)
     model: str = ""  # qual IA escreveu a versão final
+    stats: dict = {}  # total e ranking, para o jornal
     moments: list = []  # histórias achadas no dia (para escolher no painel)
     punched: bool = False  # o retoque de humor foi aplicado
 

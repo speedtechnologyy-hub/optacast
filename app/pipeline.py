@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import audio, script_writer, sync, voice, sounds
+from . import audio, script_writer, sync, voice, sounds, jornal
 from .config import DEFAULT_INTRO, Settings
 from .db import DB
 from .script_writer import expand_units
@@ -242,7 +242,7 @@ def _record(s, db, eff, jid: str, ep_id: int, turns, moments, now) -> str:
             {"turns": [t.__dict__ for t in turns], "memory": getattr(turns, "memory", ""),
              "summary": getattr(turns, "summary", ""), "humor": bool(getattr(turns, "punched", False)),
              "warn": getattr(turns, "warn", ""), "model": getattr(turns, "model", ""),
-             "moments": getattr(turns, "moments", None) or moments or []},
+             "moments": getattr(turns, "moments", None) or moments or [], "stats": getattr(turns, "stats", None) or {}},
             ensure_ascii=False, indent=2),
         encoding="utf-8")
     try:
@@ -255,10 +255,32 @@ def _record(s, db, eff, jid: str, ep_id: int, turns, moments, now) -> str:
         note = f"Voz do Gemini falhou, usei a reserva. Motivo: {voice.last_error[0]}" if engine == "edge" else ""
         if getattr(turns, "warn", ""):
             note = (note + " " + turns.warn).strip()
+        g = db.get_group(jid) or {}
+        if g.get("jornal"):
+            _set_stage(jid, "desenhando o jornal")
+            make_jornal(eff, g, out_dir)
         db.update_episode(ep_id, engine=engine, ogg_path=str(ogg), mp3_path=str(mp3), status="gerado", error=note)
         return engine
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+def make_jornal(eff, g: dict, out_dir: Path, swap=lambda text: text) -> str:
+    """Jornal do Dia do episódio, só com o que está no roteiro gravado. Falhar aqui nunca derruba o áudio. Devolve o erro, ou ""."""
+    try:
+        d = json.loads((out_dir / "roteiro.json").read_text(encoding="utf-8"))
+        page = jornal.escrever([{**t, "text": swap(t["text"])} for t in d["turns"]], dataclasses.replace(eff, deadline=time.time() + 100), g.get("about") or "")
+        if not page:
+            return "a IA não conseguiu montar as manchetes"
+        tz = ZoneInfo(eff.tz)
+        when = datetime.fromtimestamp((out_dir / "roteiro.json").stat().st_mtime, tz)
+        jornal.criar(page, g.get("spoken_name") or podcast_title(g), when, {**(d.get("stats") or {}), "ranking": [(swap(n), q) for n, q in (d.get("stats") or {}).get("ranking") or []]},
+                     out_dir / "jornal.tmp")
+        (out_dir / "jornal.tmp").replace(out_dir / "jornal.jpg")
+        return ""
+    except Exception as e:  # noqa: BLE001
+        log.exception("não consegui criar o jornal")
+        return str(e)[:200] or type(e).__name__
 
 
 def revoice(s: Settings, db: DB, ep_id: int, turns: list[dict]) -> dict:
@@ -278,7 +300,7 @@ def revoice(s: Settings, db: DB, ep_id: int, turns: list[dict]) -> dict:
         base = base if isinstance(base, dict) else {}
         script = script_writer.Script([script_writer.Turn(**t) for t in turns])
         script.memory, script.summary, script.model = base.get("memory", ""), base.get("summary", ""), base.get("model", "")
-        script.punched = bool(base.get("humor"))
+        script.punched, script.stats = bool(base.get("humor")), base.get("stats") or {}
         new = db.add_episode(jid, old["group_name"], old["window_start"], old["window_end"], "manual")
         db.update_episode(new, messages=old["messages"])
         try:
@@ -342,6 +364,10 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0, picks: list
         )
         for t in turns:
             t.text = swap(t.text)
+        if not isinstance(turns, script_writer.Script):
+            turns = script_writer.Script(turns)
+        st = compute_stats(rows, tz=s.tz)
+        turns.stats = {"total": st.get("total", 0), "ranking": [list(x) for x in st.get("ranking", [])]}
         engine = _record(s, db, eff, jid, ep_id, turns, picks_all, now)
     except Exception as e:  # noqa: BLE001
         log.exception("Falha ao gerar episódio")
@@ -397,8 +423,14 @@ def _send_episode(s: Settings, db: DB, evo: Evolution, ep_id: int) -> None:
     evo = evo.for_instance(g.get("account"))
     ogg, mp3 = Path(ep["ogg_path"]), Path(ep["mp3_path"])
     text_id = evo.send_text(jid, render_intro(eff, g, ep.get("group_name", "")))
+    page_id = None
+    if g.get("jornal") and (ogg.parent / "jornal.jpg").exists():  # se a imagem falhar, o áudio vai do mesmo jeito
+        try:
+            page_id = evo.send_image(jid, ogg.parent / "jornal.jpg")
+        except Exception:  # noqa: BLE001
+            log.exception("não consegui mandar o jornal em imagem")
     audio_id = evo.send_audio(jid, ogg, mp3)
-    for mid in (text_id, audio_id):
+    for mid in (text_id, page_id, audio_id):
         if mid:
             db.ignore_message(mid, jid)
     db.update_episode(ep_id, status="enviado", sent=1, error="")

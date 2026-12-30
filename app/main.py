@@ -27,7 +27,7 @@ from .config import get_settings
 from .db import DB
 from .evolution import Evolution
 from .human import explain
-from . import keys, sounds
+from . import human, keys, sounds
 from .script_writer import TONES
 from .schedule import is_due, next_run, skipped_today
 from .textutil import phone_digits, strip_emoji
@@ -629,7 +629,7 @@ def _view(jid: str, name: str, size, g: dict | None, account: str = "") -> dict:
         "skip_days": [int(x) for x in str(g.get("skip_days") or "").split(",") if x.strip().isdigit()],
         "paused_today": bool(g) and skipped_today({"skip_date": g.get("skip_date", "")}, datetime.now(ZoneInfo(S.tz))),
         "tone": g.get("tone", ""), "text_summary": bool(g.get("text_summary")), "pace": g.get("pace") or "", "sfx_on": g.get("sfx_mode") == "sim", "review": bool(g.get("review")),
-        "spoken_name": g.get("spoken_name", ""), "pronunciations": g.get("pronunciations", ""), "about": g.get("about") or "",
+        "spoken_name": g.get("spoken_name", ""), "pronunciations": g.get("pronunciations", ""), "about": g.get("about") or "", "jornal": bool(g.get("jornal")),
     }
 
 
@@ -742,6 +742,8 @@ def _clean(body: dict) -> dict:
         out["text_summary"] = 1 if body["text_summary"] else 0
     if "sfx_on" in body:
         out["sfx_mode"] = "sim" if body["sfx_on"] else ""
+    if "jornal" in body:
+        out["jornal"] = 1 if body["jornal"] else 0
     if "review" in body:
         out["review"] = 1 if body["review"] else 0
     if "pause_today" in body:
@@ -1006,6 +1008,7 @@ def _ep_view(e: dict) -> dict:
         "created_at": e["created_at"], "messages": e["messages"], "engine": e["engine"],
         "status": e["status"], "error": explain(e["error"], bool(e["sent"])),
         "start": e["window_start"], "end": e["window_end"], "sent": bool(e["sent"]),
+        "jornal": bool(has_audio and (Path(e["mp3_path"]).parent / "jornal.jpg").exists()),
         "liked": bool(e.get("liked")), "stage": stage_txt, "trigger": e["trigger"], "audio": f"/api/episodes/{e['id']}/audio" if has_audio else None,
         "share_token": e.get("share_token", "") if has_audio else "",
     }
@@ -1112,6 +1115,33 @@ def episode_remake(ep_id: int, body: dict):
         raise HTTPException(409, "Já está gerando um episódio deste grupo")
     threading.Thread(target=_run_background, args=(e["group_jid"], False, "manual", True, e["window_start"], [found[i] for i in idx], wanted),
                      daemon=True).start()
+    return {"ok": True}
+
+
+def _page_file(ep_id: int) -> tuple[dict, Path]:
+    e, _m = _moments(ep_id)
+    return e, Path(e["mp3_path"]).parent / "jornal.jpg"
+
+
+@app.get("/api/episodes/{ep_id}/jornal", dependencies=[Depends(require_login)])
+def episode_page(ep_id: int):
+    f = _page_file(ep_id)[1]
+    if not f.exists():
+        raise HTTPException(404, "Este episódio ainda não tem jornal")
+    return FileResponse(f, media_type="image/jpeg", filename=f"jornal-{ep_id}.jpg", content_disposition_type="inline",
+                        headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/episodes/{ep_id}/jornal", dependencies=[Depends(require_login)])
+def episode_page_make(ep_id: int):
+    """Cria (ou refaz) o jornal de um episódio pronto. Não mexe no áudio e não envia."""
+    e, f = _page_file(ep_id)
+    g = db.get_group(e["group_jid"])
+    if not g:
+        raise HTTPException(404, "Este grupo não está mais ligado")
+    err = pipeline.make_jornal(pipeline.effective_settings(S, g), g, f.parent, pipeline._renamed(db, g["jid"], e["window_start"]))
+    if err:
+        raise HTTPException(502, "Não consegui criar o jornal agora. " + human.explain(err))
     return {"ok": True}
 
 

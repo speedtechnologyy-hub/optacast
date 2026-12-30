@@ -41,6 +41,7 @@ class FakeEvo:
     def connection_state(self): return "open"
     def connect_qr(self): return {"base64": "data:image/png;base64,AAAA", "pairingCode": None}
     def send_text(self, jid, text): self.sent.append(("text", jid, text)); return "T1"
+    def send_image(self, jid, img, caption=""): self.sent.append(("image", jid, img.stat().st_size)); return "I1"
     def send_audio(self, jid, ogg, mp3): self.sent.append(("audio", jid, ogg.stat().st_size)); return "A1"
 
 
@@ -1861,3 +1862,59 @@ def test_saiu_no_grupo_zera_a_contagem(monkeypatch):
         with pytest.raises(Stop):
             pipeline._run(main.S, main.db, None, g, False, trig, True, start)
     assert seen == [now - 7200, now - 7200, now - 80000]
+
+
+_CAPA = {"principal": {"titulo": "Blue apanha da Red de novo", "texto": "O Igor jurou vingança", "cena": "guerra", "venceu": "red"},
+         "historias": [{"titulo": "Careca derruba o servidor", "texto": "O Igor chorou", "cena": "servidor"},
+                       {"titulo": "O Fulano Inventado ganhou um carro", "texto": "", "cena": "festa"},
+                       {"titulo": "Igor chamou geral pro x1", "texto": "", "cena": "servidor"}],
+         "frase": {"texto": "eu vou cancelar o teu gatonet", "autor": "Igor"},
+         "curtas": [{"nome": "Igor", "texto": "sumiu cedo"}, {"nome": "Zezinho", "texto": "não existe"}]}
+_FALAS = [{"speaker": "Caio", "text": "A Blue apanhou da Red e o Igor jurou vingança! <laugh>"}, {"speaker": "Bia", "text": "O Careca derruba o servidor e o Igor chorou"},
+          {"speaker": "Caio", "text": "O Igor mandou: eu vou cancelar o teu gatonet"}]
+
+
+def test_jornal_usa_so_o_que_esta_no_roteiro():
+    from app import jornal as j
+    script = "\n".join(t["text"] for t in _FALAS)
+    d = j.editar(_CAPA, script)
+    assert d["principal"]["cena"] == "guerra" and [x["titulo"] for x in d["historias"]] == ["Careca derruba o servidor", "Igor chamou geral pro x1"]
+    assert d["historias"][1]["cena"] != "servidor" and d["frase"] and d["curtas"] == [("Igor", "sumiu cedo")]
+    assert j.editar({**_CAPA, "frase": {"texto": "frase que ninguém disse jamais aqui", "autor": "Igor"}}, script)["frase"] == ""
+    assert j.editar({}, script) is None
+
+
+def test_todas_as_cenas_do_jornal_desenham(tmp_path):
+    from datetime import datetime
+    from PIL import Image
+    from app import jornal as j
+    ks = list(j.a.CENAS)
+    for i in range(0, len(ks), 4):
+        st = [{"titulo": "Título grande de teste com acentuação & tudo", "texto": "Texto <de> apoio", "cena": k, "venceu": ""} for k in ks[i:i + 4]]
+        for n in range(len(st) + 1):
+            if n in (0, len(st), i // 4):
+                d = {"principal": {**st[0], "cena": "guerra" if n else st[0]["cena"], "venceu": "blue"}, "historias": st[:n], "frase": "oi & tchau" if n else "", "autor": "Zé", "curtas": [("Ana", "x")] if n else []}
+                f = j.criar(d, "Grupo com nome bem comprido", datetime(2026, 1, 2), {"total": 1200, "ranking": [("Ana", 9)]} if n else {}, tmp_path / "j.jpg", 270)
+                assert Image.open(f).width == 270
+
+
+def test_jornal_vai_junto_com_o_audio_e_falha_nao_derruba(monkeypatch):
+    from app import jornal as j, script_writer as sw
+    from urllib.parse import quote
+    monkeypatch.setattr(sw, "_generate", lambda s, p, **k: json.dumps(_CAPA))
+    d = main.S.data_dir / "episodes" / "jor"; d.mkdir(parents=True, exist_ok=True)
+    (d / "e.mp3").write_bytes(b"x"); (d / "e.ogg").write_bytes(b"x")
+    (d / "roteiro.json").write_text(json.dumps({"turns": _FALAS, "stats": {"total": 10, "ranking": [["Igor", 5]]}}))
+    ep = main.db.add_episode(JID, "G", 1000, 2000, "auto"); main.db.update_episode(ep, mp3_path=str(d / "e.mp3"), ogg_path=str(d / "e.ogg"), status="gerado")
+    u = "/api/groups/" + quote(JID, safe="")
+    assert client.put(u, json={"jornal": True}).json()["jornal"] is True
+    assert client.get(f"/api/episodes/{ep}/jornal").status_code == 404
+    assert client.post(f"/api/episodes/{ep}/jornal").status_code == 200
+    assert client.get(f"/api/episodes/{ep}/jornal").headers["content-type"] == "image/jpeg"
+    assert next(e for e in client.get("/api/episodes").json() if e["id"] == ep)["jornal"] is True
+    fake.sent.clear()
+    pipeline._send_episode(main.S, main.db, SimpleNamespace(for_instance=lambda a: fake), ep)
+    assert [x[0] for x in fake.sent if x[0] != "text"] == ["image", "audio"]
+    monkeypatch.setattr(j, "criar", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("quebrou")))
+    assert "quebrou" in pipeline.make_jornal(main.S, main.db.get_group(JID), d)
+    main.db.update_episode(ep, sent=0, status="erro"); client.put(u, json={"jornal": False})

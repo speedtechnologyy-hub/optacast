@@ -184,6 +184,15 @@ class Evolution:
         r.raise_for_status()
         return _msg_id(r)
 
+    def send_image(self, jid: str, img: Path, caption: str = "") -> str | None:
+        r = self.http.post(
+            f"/message/sendMedia/{self.instance}",
+            json={"number": jid, "mediatype": "image", "mimetype": "image/jpeg", "caption": caption,
+                  "media": base64.b64encode(img.read_bytes()).decode(), "fileName": img.name},
+        )
+        r.raise_for_status()
+        return _msg_id(r)
+
     def send_audio(self, jid: str, ogg: Path, mp3: Path) -> str | None:
         """Tenta como mensagem de voz; se a sua versão da API recusar, manda como arquivo mp3."""
         b64 = base64.b64encode(ogg.read_bytes()).decode()

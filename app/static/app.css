@@ -185,3 +185,4 @@ dialog[open]{animation:pop .16s ease-out}@keyframes pop{from{transform:translate
 .eline{padding:14px 0;border-bottom:1px solid var(--line)}
 .ehead{display:flex;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap}
 .ehead .g{flex:1}
+.page{display:block;width:100%;height:auto;border-radius:10px;margin-top:4px}
