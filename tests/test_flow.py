@@ -1704,3 +1704,16 @@ def test_sem_ia_boa_nao_grava_e_automatico_usa_reserva(monkeypatch):
     assert calls == [True, True] and "Parei antes de gravar" in human.explain(str(e.value))
     out = sw.write_script("[10:00] Ana: oi", s, "g")
     assert calls[-1] is False and out.model == "reserva" and "reserva" in out.warn
+
+
+def test_roteiro_longo_perde_uma_historia_inteira():
+    from app import script_writer as sw, zoeira
+    w = "palavra " * 20
+    sc = sw.Script([sw.Turn("Caio", "", "abertura"), sw.Turn("Bia", "", "placar")])
+    for h in range(5):
+        sc += [sw.Turn("Caio", "", f"h{h} {w}", h >= 0), sw.Turn("Bia", "", f"h{h} {w}" + ("" if h == 2 else "<laugh>"))]
+    sc.append(sw.Turn("Caio", "", "despedida", True))
+    out = zoeira.trim(sc, 180)
+    txt = " ".join(t.text for t in out)
+    assert "h2" not in txt and all(f"h{h}" in txt for h in (0, 1, 3, 4)) and out[0].text == "abertura" and out[-1].text == "despedida"
+    assert len(zoeira.trim(out, 10)) >= 8  # nunca sobra episódio vazio

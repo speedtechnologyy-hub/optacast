@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import momentos
 
 log = logging.getLogger("podcast.zoeira")
+LIMIT = 440  # palavras: na voz natural dá perto de 3 minutos (485 deram 3min15)
 WAITS = (65,)  # segundos antes de tentar a IA principal de novo (o limite por minuto passa sozinho)
 SHORT = 14_000  # dia pequeno: a IA lê a conversa inteira, sem garimpo
 _picks: dict[int, list[dict]] = {}
@@ -158,18 +159,36 @@ def review(script, source: str, s, facts: str, copied: list[str]):
     return script
 
 
+def trim(script, limit: int = LIMIT):
+    """Passou do tempo: sai uma história INTEIRA do meio (a que menos fez rir), sem reescrever nenhuma piada.
+    A primeira e a última história, a abertura e a despedida sempre ficam."""
+    from . import script_writer as sw
+
+    while sw.count_words(script) > limit:
+        marks = [i for i, t in enumerate(script) if t.transition and i > 0]
+        blocks = list(zip(marks, marks[1:]))  # a última marca é a despedida
+        middle = blocks[1:-1]
+        if len(blocks) < 4 or not middle:
+            break
+        a, b = min(middle, key=lambda ab: (sum(t.text.count("<laugh>") for t in script[ab[0]:ab[1]]), ab[0] - ab[1]))
+        log.info("roteiro longo: saiu a história das falas %d a %d", a, b - 1)
+        del script[a:b]
+    return script
+
+
 def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, words: int, sfx, recent: list[str] | None,
           liked: list[str] | None, weekly: dict | None = None, strict: bool = False):
     """Roteiro completo de zoeira. `strict` (geração manual): ou a IA principal escreve, ou para com SemHumor."""
     from . import script_writer as sw
 
+    words = min(words, 390)  # alvo de 2min30 a 2min45
     facts = sw.build_facts(stats, s.top_title)
     if len(transcript) <= SHORT:
         source, count = transcript, 6
     else:
         found = dig(transcript, s)
         source, count = (momentos.material(found), len(found)) if len(found) >= 3 else (transcript[-60_000:], 6)
-    n = "3" if count <= 4 or words < 300 else "5 ou 6"
+    n = "3" if count <= 4 or words < 300 else "5"
     prompt = WRITE.format(
         a=s.host_a, b=s.host_b, n=n, group=group, top_title=s.top_title, podcast=s.podcast_name, words=words, top_words=int(words * 1.1),
         sfx_rule=sw.sfx_rule(sfx), facts=facts, people=", ".join(names or []) or "(veja o material)", material=source,
@@ -196,7 +215,9 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     model = getattr(sw._used, "model", "")
     copied = sw.repeated(script, (liked or []) + (recent or []), transcript, f"{group} {s.podcast_name} {s.sign_off} {facts}")
     script = sw.fix_total(review(script, source, s, facts, copied), stats)
-    script = sw.fit_length(script, s, words)
+    script = trim(script)
+    if sw.count_words(script) > LIMIT + 15:  # sem histórias marcadas para tirar: pede para encurtar
+        script = sw.fit_length(script, s, words)
     script = sw.limit_sfx(sw.polish(sw.fix_names(script, names or [], transcript)), sfx)
     script.model, script.punched = model, True
     script.warn = ""
