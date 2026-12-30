@@ -171,6 +171,22 @@ def _short(rows, db):
     return [(names[who], t, ts) for who, t, ts in rows]
 
 
+def _renamed(db: DB, jid: str, since: int):
+    """Troca, no texto, o nome antigo de quem você renomeou no painel (só deste grupo)."""
+    nick, new = db.list_nicknames(), {}
+    people = db.recent_people(jid, since)
+    firsts = [(clean_sender(stored) or "").split(" ")[0] for _p, stored, _n, _e in people]
+    for (pid, _stored, _n, _ex), old in zip(people, firsts):
+        name = nick.get(pid) or nick.get(db.get_person("tel:" + pid) or "", "")
+        # nome curto, número ou repetido no grupo fica de fora: trocaria palavra comum ou a pessoa errada
+        if name and len(old) >= 5 and old.isalpha() and old.lower() not in name.lower() and firsts.count(old) == 1:
+            new[old.lower()] = name
+    if not new:
+        return lambda text: text
+    rx = re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, new)) + r")(?!\w)", re.I)
+    return lambda text: rx.sub(lambda m: new[m[0].lower()], text)
+
+
 def _weekly(s: Settings, db: DB, jid: str, now: datetime, end: int, owner: str = "") -> dict | None:
     if now.weekday() != s.weekly_day:
         return None
@@ -314,6 +330,8 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0, picks: list
         now = datetime.now(ZoneInfo(s.tz))
         _set_stage(jid, "escrevendo o roteiro")
         past = _past_scripts(db, jid)
+        swap = _renamed(db, jid, start)  # "Criartes" virou "Careca" no painel: vale também quando os outros o citam
+        rows = [(who, swap(t), ts) for who, t, ts in rows]
         turns = script_writer.write_script(
             format_transcript(rows, s.tz), eff, g.get("spoken_name") or g["name"], compute_stats(rows, tz=s.tz),
             now.hour, db.recent_memory(jid), _weekly(s, db, jid, now, end, owner),
@@ -322,6 +340,8 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0, picks: list
             liked=[_brief(p) for p in _past_scripts(db, jid, 2, "liked")],
             about=g.get("about") or "", strict=trigger != "auto", picks=[p["text"] for p in picks or []], wanted=wanted,
         )
+        for t in turns:
+            t.text = swap(t.text)
         engine = _record(s, db, eff, jid, ep_id, turns, picks_all, now)
     except Exception as e:  # noqa: BLE001
         log.exception("Falha ao gerar episódio")

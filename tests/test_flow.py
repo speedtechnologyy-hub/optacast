@@ -1834,3 +1834,12 @@ def test_geracao_antiga_nao_apaga_a_nova(monkeypatch):
     pipeline.run_episode(main.S, db, SimpleNamespace(for_instance=lambda a: None), "g-dono", False)
     assert pipeline.is_running("g-dono")
     pipeline._running.pop("g-dono"); pipeline._owner.pop("g-dono")
+
+
+def test_nome_trocado_no_painel_vale_quando_os_outros_citam():
+    db = SimpleNamespace(list_nicknames=lambda: {"1": "Careca", "2": "Zé"}, get_person=lambda p: "",
+                         recent_people=lambda j, s: [("1", "Criartes Gráfica Rápida", 9, ""), ("2", "Ana", 3, ""), ("3", "Bruno", 2, "")])
+    f = pipeline._renamed(db, "g", 0)
+    assert f("o CRIARTES derrubou, Criartes! a Ana viu, criartesinho") == "o Careca derrubou, Careca! a Ana viu, criartesinho"
+    db.list_nicknames = lambda: {}
+    assert pipeline._renamed(db, "g", 0)("Criartes") == "Criartes"
