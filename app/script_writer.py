@@ -23,7 +23,6 @@ class Turn:
     text: str
     transition: bool = False  # começa um assunto novo: toca um efeito sonoro antes
     sfx: str = ""  # efeito de piada que toca DEPOIS desta fala: "rimshot" ou "trombone"
-    song: str = ""  # letra cantada DEPOIS desta fala (pagode da zoeira), um verso por linha
 
 
 class Script(list):
@@ -647,7 +646,7 @@ def write_script(
     memory: list[str] | None = None, weekly: dict | None = None, names: list[str] | None = None,
     sfx: "dict[str, str] | None" = None, recent: list[str] | None = None,
     liked: list[str] | None = None, strict: bool = False,
-    picks: list[str] | None = None, wanted: list[str] | None = None, about: str = "", pagode: bool = False,
+    picks: list[str] | None = None, wanted: list[str] | None = None, about: str = "", pagode: str = "",
 ) -> Script:
     """`strict`: sem o retoque de humor, para com erro em vez de devolver o rascunho (geração manual)."""
     full_transcript = transcript

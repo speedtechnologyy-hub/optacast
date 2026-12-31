@@ -324,28 +324,21 @@ def _line(x: dict) -> str:
     return f"[{x['when']}] {x['tipo'].upper()} (nota {x['nota']:g}) {x['titulo']}: {x['contexto']}" + "".join(f'\n   > {f}' for f in x["falas"])
 
 
-TROPHY = """Você escreve o final de um podcast de humor de um grupo de WhatsApp: o "Troféu Vacilão do Dia"{song_head}.
+TROPHY = """Você escreve o final de um podcast de humor de um grupo de WhatsApp: o "Troféu Vacilão do Dia".
 Leia o roteiro de hoje e escolha UMA pessoa: quem passou a maior vergonha ou fez o maior vacilo. Use SOMENTE o que está no roteiro.
 - "premio": fala de {a}, até 28 palavras: anuncia o Troféu Vacilão do Dia, diz o nome e o motivo, como locutor de premiação sem vergonha na cara. Não repita piada que já está no roteiro.
 - "deixa": fala de {b}, até 12 palavras: {cue}
-{song}Regras: português do Brasil falado, palavrão liberado. Não use orientação sexual, raça, região, religião ou doença como xingamento, nem nada sexual com menor de idade. Não invente fato. Não zoe trabalho, doença ou morte de verdade. Nada de "viciados".
+Regras: português do Brasil falado, palavrão liberado. Não use orientação sexual, raça, região, religião ou doença como xingamento, nem nada sexual com menor de idade. Não invente fato. Não zoe trabalho, doença ou morte de verdade. Nada de "viciados".
 {about}
-Responda SOMENTE com JSON: {{"quem":"","premio":"","deixa":"","versos":["","","",""],"refrao":["",""]}}
+Responda SOMENTE com JSON: {{"quem":"","premio":"","deixa":""}}
 
 ROTEIRO:
 {script}
 """
-SONG = """- "versos": letra de um pagode zoando o vencedor, 4 versos. Cada verso tem de 7 a 10 sílabas e é uma frase que se entende sozinha. O verso 1 rima com o 2 e o 3 rima com o 4, com rima de verdade ("madrugada" com "nada"). Conte o vacilo dele, passo a passo, com o detalhe mais engraçado no verso 4.
-- "refrao": 2 frases de 8 a 12 sílabas que rimam entre si, com o nome dele na primeira, fáceis de o grupo repetir para zoar.
-  Exemplo do jeito (assunto inventado): "Marcou churrasco e sumiu cedo" / "levou a carne e foi sem medo" / "deixou a tropa no portão" / "segurando um pão na mão" // "Ai, Fulano, devolve a picanha" / "que essa vergonha ninguém te ganha".
-  Letra original: não copie nem parodie música que existe. Sem algarismo, sem sigla, sem emoji.
-"""
 
-
-def homenagem(script, s, about: str = "", pagode: bool = False):
-    """Troféu Vacilão do Dia antes da despedida e, se o dono ligou, o pagode dele. Se a IA falhar, o episódio sai sem."""
+def homenagem(script, s, about: str = "", pagode: str = ""):
+    """Troféu Vacilão do Dia antes da despedida. `pagode`: som que toca logo depois. Se a IA falhar, o episódio sai sem."""
     from . import script_writer as sw
-    from .pagode import syllables
     from .textutil import for_script
 
     text = "\n".join(f"{t.speaker}: {t.text}" for t in script)
@@ -353,9 +346,7 @@ def homenagem(script, s, about: str = "", pagode: bool = False):
     end = max(end, len(script) - 2)  # a despedida são as últimas falas
     host = s.host_b if script[end - 1].speaker == s.host_a else s.host_a
     other = s.host_a if host == s.host_b else s.host_b
-    ask = TROPHY.format(a=host, b=other, about=about, script=text, song=SONG if pagode else "",
-                        song_head=" e o pagode em homenagem a ele" if pagode else "",
-                        cue="puxa o pagode em homenagem ao vencedor, tipo chamando a banda." if pagode else "o remate mais engraçado sobre ele.")
+    ask = TROPHY.format(a=host, b=other, about=about, script=text, cue="puxa o pagode em homenagem ao vencedor, tipo chamando a banda." if pagode else "o remate mais engraçado sobre ele.")
     low = text.lower()
     for _ in range(2):
         try:
@@ -364,11 +355,8 @@ def homenagem(script, s, about: str = "", pagode: bool = False):
             prize, cue = _line_only(d.get("premio")), _line_only(d.get("deixa"))
             if not who or who.split()[0].lower() not in low or not 5 <= len(prize.split()) <= 45 or not cue:
                 raise ValueError("troféu fora do combinado")
-            song = [re.sub(r"[^\w\s,'!?-]", "", " ".join(str(x).split())) for x in [*(d.get("versos") or [])[:4], *(d.get("refrao") or [])[:2]]] if pagode else []
-            if pagode and (len(song) != 6 or any(not 4 <= syllables(x) <= 15 or _NO.search(x) or re.search(r"\d", x) for x in song)):
-                raise ValueError("letra fora do combinado")
             script[end:end] = [sw.Turn(host, "locutor de premiação, debochado", for_script(prize), True),
-                               sw.Turn(other, "animada, puxando a música", for_script(cue), False, "", "\n".join(song))]
+                               sw.Turn(other, "animada, puxando a música", for_script(cue), False, pagode)]
             return script
         except Exception as e:  # noqa: BLE001
             log.warning("troféu: %s", str(e)[:140])
@@ -474,7 +462,7 @@ def _hello(script, recent: list[str], group: str):
 def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, words: int, sfx, recent: list[str] | None,
           liked: list[str] | None, weekly: dict | None = None, strict: bool = False,
           picks: list[str] | None = None, wanted: list[str] | None = None, hour: int = 19, memory: list[str] | None = None,
-          about: str = "", pagode: bool = False):
+          about: str = "", pagode: str = ""):
     """Roteiro completo de zoeira. `strict` (geração manual): ou a IA principal faz o humor, ou para com SemHumor.
     `picks`: histórias que o dono marcou no painel. `wanted`: pedaços de frase que ele escreveu, procurados na conversa."""
     from . import script_writer as sw

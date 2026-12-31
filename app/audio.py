@@ -182,7 +182,8 @@ def build_episode(
             pass
     effects.pop("pagode", None)
     if pagode:
-        effects["pagode"] = _read(pagode)
+        x = _read(to_wav(pagode, work / "sfx_pagode.wav"))
+        effects["pagode"] = x * (0.85 / (float(np.abs(x).max()) or 1.0))
     where: list = []
     voice = _assemble_speech(voice_wavs, marks, _read(sfx) if sfx else None, names, effects, where)
     if pagode and not where:  # não achou a pausa certa no meio: a música fecha o episódio

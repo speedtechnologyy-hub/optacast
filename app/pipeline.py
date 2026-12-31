@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import pagode, audio, script_writer, sync, voice, sounds, jornal
+from . import audio, script_writer, sync, voice, sounds, jornal
 from .config import DEFAULT_INTRO, Settings
 from .db import DB
 from .script_writer import expand_units
@@ -248,14 +248,8 @@ def _record(s, db, eff, jid: str, ep_id: int, turns, moments, now) -> str:
     try:
         _set_stage(jid, "gravando as vozes")
         wavs, engine = voice.synthesize(turns, eff, work)
-        song = None
-        sung = next((t for t in turns if getattr(t, "song", "")), None)
-        if sung:
-            _set_stage(jid, "ensaiando o pagode")
-            try:
-                song = pagode.make(voice.sing_lines(sung.song.splitlines()[:6], sung.speaker, eff, work), work / "pagode.wav")
-            except Exception:  # noqa: BLE001  a música é enfeite: sem ela o episódio sai igual
-                log.exception("o pagode não saiu")
+        cue = next((t.sfx for t in turns if sounds.is_pagode(t.sfx)), "")
+        song = sounds.path(s.data_dir, cue) if cue and sounds.path(s.data_dir, cue).exists() else None
         _set_stage(jid, "montando o áudio")
         ogg, mp3 = audio.build_episode(
             wavs, work, [s.data_dir / "assets", s.assets_dir], out_dir / "episodio", s.bg_music, s.bg_volume, song
@@ -367,10 +361,10 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0, picks: list
             sorted({who for who, _t, _ts in rows}),
             sfx=sfx_today(past, g, s.data_dir), recent=[_brief(p) for p in _past_scripts(db, jid, 6, "mp3_path")],  # inclui os testes: o bordão não pode repetir
             liked=[_brief(p) for p in _past_scripts(db, jid, 2, "liked")],
-            pagode=bool(g.get("pagode")), about=g.get("about") or "", strict=trigger != "auto", picks=[p["text"] for p in picks or []], wanted=wanted,
+            pagode=sounds.pagode_today(s.data_dir, {t.get("sfx") for t in past[0]} if past else set()) if g.get("sfx_mode") == "sim" else "", about=g.get("about") or "", strict=trigger != "auto", picks=[p["text"] for p in picks or []], wanted=wanted,
         )
         for t in turns:
-            t.text, t.song = swap(t.text), swap(t.song)
+            t.text = swap(t.text)
         if not isinstance(turns, script_writer.Script):
             turns = script_writer.Script(turns)
         st = compute_stats(rows, tz=s.tz)

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import random
 import re
 import unicodedata
 from pathlib import Path
@@ -56,8 +57,19 @@ def library(data_dir: Path) -> list[dict]:
     return out
 
 
+def is_pagode(name: str) -> bool:
+    """Som cujo nome começa com "Pagode": é o do Troféu Vacilão do Dia, toca só depois dele."""
+    return str(name or "").startswith("x_pagode")
+
+
+def pagode_today(data_dir: Path, last_used: set[str]) -> str:
+    """O pagode de hoje ("" = nenhum enviado). Com mais de um, não repete o de ontem."""
+    ready = [x["name"] for x in library(data_dir) if x["ready"] and is_pagode(x["name"])]
+    return random.choice([n for n in ready if n not in last_used] or ready or [""])
+
+
 def for_today(data_dir: Path, last_used: set[str]) -> dict[str, str]:
     """Sons liberados hoje (nome -> quando toca). O do último episódio descansa."""
-    ready = {x["name"]: x["when"] or x["label"] for x in library(data_dir) if x["ready"]}
+    ready = {x["name"]: x["when"] or x["label"] for x in library(data_dir) if x["ready"] and not is_pagode(x["name"])}
     fresh = {k: v for k, v in ready.items() if k not in last_used}
     return fresh if len(fresh) >= PER_EPISODE else ready

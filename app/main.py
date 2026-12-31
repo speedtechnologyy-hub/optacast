@@ -629,7 +629,7 @@ def _view(jid: str, name: str, size, g: dict | None, account: str = "") -> dict:
         "skip_days": [int(x) for x in str(g.get("skip_days") or "").split(",") if x.strip().isdigit()],
         "paused_today": bool(g) and skipped_today({"skip_date": g.get("skip_date", "")}, datetime.now(ZoneInfo(S.tz))),
         "tone": g.get("tone", ""), "text_summary": bool(g.get("text_summary")), "pace": g.get("pace") or "", "sfx_on": g.get("sfx_mode") == "sim", "review": bool(g.get("review")),
-        "spoken_name": g.get("spoken_name", ""), "pronunciations": g.get("pronunciations", ""), "about": g.get("about") or "", "jornal": bool(g.get("jornal")), "pagode": bool(g.get("pagode")),
+        "spoken_name": g.get("spoken_name", ""), "pronunciations": g.get("pronunciations", ""), "about": g.get("about") or "", "jornal": bool(g.get("jornal")),
     }
 
 
@@ -742,8 +742,6 @@ def _clean(body: dict) -> dict:
         out["text_summary"] = 1 if body["text_summary"] else 0
     if "sfx_on" in body:
         out["sfx_mode"] = "sim" if body["sfx_on"] else ""
-    if "pagode" in body:
-        out["pagode"] = 1 if body["pagode"] else 0
     if "jornal" in body:
         out["jornal"] = 1 if body["jornal"] else 0
     if "review" in body:
@@ -1156,8 +1154,7 @@ def episode_revoice(ep_id: int, body: dict):
     for t in (body.get("turns") or [])[:60]:
         text, who = str(t.get("text") or "").strip()[:700], str(t.get("speaker") or "").strip()[:30]
         if text and who:
-            turns.append(Turn(who, str(t.get("style") or "rindo")[:60], text, bool(t.get("transition")), _sfx_name(t.get("sfx")),
-                              "\n".join(x.strip()[:90] for x in str(t.get("song") or "").splitlines() if x.strip())))
+            turns.append(Turn(who, str(t.get("style") or "rindo")[:60], text, bool(t.get("transition")), _sfx_name(t.get("sfx"))))
     if len(turns) < 2 or len({t.speaker for t in turns}) > 2:
         raise HTTPException(400, "O roteiro precisa ter pelo menos duas falas e no máximo dois apresentadores.")
     if sum(len(t.text) for t in turns) > 6000:
@@ -1280,7 +1277,7 @@ async def sfx_upload(name: str, request: Request):
     src.write_bytes(data)
     try:
         r = subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-vn", "-t", "8", "-ac", "1", "-ar", "24000",
+            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-vn", "-t", "20" if sounds.is_pagode(name) else "8", "-ac", "1", "-ar", "24000",
              "-c:a", "libmp3lame", "-b:a", "96k", str(tmp)], capture_output=True, text=True, timeout=60)
         if r.returncode != 0 or not tmp.exists():
             raise HTTPException(400, "Não consegui ler esse arquivo. Envie um MP3, WAV, M4A ou OGG.")
