@@ -11,6 +11,7 @@ import logging
 import random
 import re
 import time
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 
 from . import momentos
@@ -53,7 +54,7 @@ TONE = ("Tom: COMÉDIA de resenha entre amigos, bem engraçado de verdade (não 
         "Caio: No fim o suporte mandou 'tenta desligar e ligar'. Cinco horas de drama pra isso.\n"
         "Bia: Esse suporte devia ganhar o Oscar de melhor roteiro curto.")
 
-SIZE_BUSY = """Episódio de até 3 minutos, NUNCA mais que isso: 5 destaques contados como história (4 a 6 falas curtas cada) e uma rodada relâmpago de 4 itens, uma fala cada. O que não couber fica de fora: melhor 5 histórias engraçadas que 20 manchetes."""
+SIZE_BUSY = """Episódio de até 3 minutos, NUNCA mais que isso: 4 destaques contados como história (4 a 5 falas curtas cada) e uma rodada de 7 ou 8 PÉROLAS: uma fala por pérola, com a frase real inteira. O resto fica de fora."""
 SIZE_CALM = """Episódio de uns 2 a 3 minutos no máximo. Seja enxuto: 3 destaques no máximo, cada um em poucas falas, e o "restante dos acontecimentos" em no máximo 4 itens bem curtos. Sem enrolação."""
 DEPTH_BUSY = """Conte cada destaque do começo ao fim: a situação, o que piorou, a fala real mais engraçada e como acabou, com os dois reagindo no meio. Assunto que só dá para citar em uma frase vai para a rodada relâmpago ou sai."""
 DEPTH_CALM = """Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas."""
@@ -73,8 +74,9 @@ Tipos:
 - "zoeira": piada, mico, confissão, safadeza, frase absurda ou sem noção.
 - "outro": o que mais foi comentado.
 {about}
-Responda SOMENTE com JSON: {{"itens":[{{"hora":"03:12","tipo":"treta","quem":["Nome"],"titulo":"até 8 palavras","contexto":"1 ou 2 frases: quem, o quê, por causa de quê e como acabou","falas":["Nome: fala copiada letra por letra"],"nota":8}}]}}
-De 8 a 20 itens, um por acontecimento, sem juntar dois. "falas": de 1 a 3, com palavrão e tudo. "nota" de 0 a 10: o quanto a galera do grupo ia rir ou se importar. Não invente. Nomes como estão na conversa. Sem link, telefone ou endereço. Ignore conversa sobre o próprio podcast.
+Responda SOMENTE com JSON: {{"itens":[{{"hora":"03:12","tipo":"treta","quem":["Nome"],"titulo":"até 8 palavras","contexto":"1 ou 2 frases: quem, o quê, por causa de quê e como acabou","falas":["Nome: fala copiada letra por letra"],"nota":8}}],"perolas":[{{"hora":"03:12","fala":"Nome: frase copiada letra por letra","contexto":"o que estavam falando ou a quem respondeu, em meia frase","nota":9}}]}}
+De 8 a 20 itens, um por acontecimento, sem juntar dois.
+"perolas": de 10 a 20 frases soltas que fariam a galera gargalhar lendo de novo, mesmo sem ser assunto nenhum: putaria, duplo sentido, resposta atravessada, ditado inventado, xingamento criativo, confissão, resposta que humilhou. É o mais importante: leia linha por linha. Frase comum, aviso, preço ou reclamação sem graça NÃO é pérola. "falas": de 1 a 3, com palavrão e tudo. "nota" de 0 a 10: o quanto a galera do grupo ia rir ou se importar. Não invente. Nomes como estão na conversa. Sem link, telefone ou endereço. Ignore conversa sobre o próprio podcast.
 
 PARTE DA CONVERSA ({when}):
 {block}
@@ -89,14 +91,14 @@ COMO FAZER RIR:
 - Escreva TODOS os números por extenso (ex.: "trezentas e noventa e oito mensagens", "sessenta"), nunca em algarismos, porque a voz lê o texto. Nunca use "Passando para o restante", "Fechamos por aqui" ou outras frases de locutor.
 - Faça do placar uma zoeira curta, mas MANTENHA o total de mensagens (por extenso) e o nome de quem mais falou, sem recitar lista toda. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
 - A "Frase do dia" vira um momento: um apresentador lê a frase real de forma teatral e o outro reage.
-- Rodada relâmpago do restante: uma frase de fato + meia linha de zoeira por item.
+- Rodada de pérolas: contexto curto + a frase real inteira. Só comente quando a reação for tão boa quanto a frase.
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
 - EFEITO SONORO (campo "sfx"): {sfx_rule} Demais falas: "".
 - TODA história termina numa patada desbocada em cima daquele mesmo assunto.
 - Use <laugh> em 3 a 5 das melhores piadas, nunca em todas.
 
 MENOS ASSUNTO, MAIS HISTÓRIA (vale mais que qualquer outra regra de formato):
-- As HISTÓRIAS da pauta viram cenas de 4 a 6 falas curtas cada, com guerra e treta de guild ou de lado primeiro. Itens da pauta sobre a mesma guerra ou a mesma briga são UMA história só. Depois vem a RODADA RELÂMPAGO: 4 itens, uma fala por item (quem, o que aconteceu e a zoada). NÃO passe disso: cortar assunto é melhor que virar lista.
+- As HISTÓRIAS da pauta viram cenas de 4 a 6 falas curtas cada, com guerra e treta de guild ou de lado primeiro. Itens da pauta sobre a mesma guerra ou a mesma briga são UMA história só. Depois vem a RODADA DE PÉROLAS: 7 ou 8, uma fala por pérola: o contexto em meia frase e a frase real INTEIRA, sem trocar palavra nem amenizar. A frase do dia é a pérola mais absurda de todas. Sobre assunto sério ou notícia sem graça: corta. Zoada boa da galera: nunca corta.
 - Cada história anda assim: (1) a situação, simples, para quem não leu o grupo; (2) o outro pergunta ou duvida, e a coisa piora; (3) a fala real mais absurda, lida igual; (4) os dois piram em cima DAQUELE detalhe, um piorando a piada do outro; (5) remate. Uma fala continua a anterior: quem responde usa algo que o outro acabou de dizer.
 - Isto NÃO é piada, é locutor gritando: adjetivo no lugar da graça ("vergonha histórica", "puro ódio", "surra em alta definição", "coração de cristal", "calma de matador"), xingar no fim sem motivo, e fala que só dá a notícia com exclamação. Piada é uma imagem inesperada tirada do detalhe real.
 - QUEM FAZ RIR É A GALERA: o ponto alto de cada história é a fala real, de preferência o bate e volta (um falou isso, o outro respondeu aquilo). O apresentador prepara em uma frase, solta a fala inteira, com palavrão, e o outro reage curto (até 10 palavras), como amigo rindo na mesa do bar: concorda, duvida, xinga, toma partido ou pergunta a coisa óbvia que todo mundo pensou.
@@ -113,6 +115,7 @@ EXEMPLO DO NÍVEL ESPERADO (história inventada: copie o jeito, nunca o assunto 
 {b}: Duas horas, porra. Esse pão de alho já é dependente dele no imposto de renda. <laugh>
 
 - Todo assunto chega com CONTEXTO: quem, o quê e por causa de quê, em meia frase, para quem não leu o grupo entender. Fala solta, sem dizer de onde veio, sai.
+- NADA DE REPETIR: cada fato, pessoa e piada aparece uma vez só. Contou na história, não volta na rodada nem na despedida.
 - "QUEM É QUEM" foi escrito pelo dono do grupo e é verdade: use os cargos, apelidos e rivalidades para zoar certo.
 - Conte só o que está no material de agora. Ele começa logo depois do último episódio que foi ao ar. Nada de "lembra de ontem", "outra vez" ou "de novo" sobre coisa que não está aqui.
 - {a} e {b} são DA TURMA e respeitam o assunto do grupo: se o grupo é de um jogo, eles jogam, sabem o que é guerra, guild e refino, e levam a sério. Proibido diminuir: "joguinho", "monstrinho", "pixel", "bonequinho", "gente desocupada". Zoe quem apanhou, quem chorou e quem falou merda, nunca o jogo.
@@ -212,16 +215,15 @@ def review(script, source: str, s, facts: str, must: str = "", about: str = ""):
         extra += "\n- estas falas citam entre aspas algo que não achei na conversa, confira: " + ", ".join(map(str, fake)) + ";"
     missing = ""
     if must:
-        room = max(1, min(2, (LIMIT - sw.count_words(script)) // 19))  # poucas: encher de item vira lista
+        room = max(1, min(6, (LIMIT - sw.count_words(script)) // 19))
         missing = (f"FALTOU NO ROTEIRO: a galera vai cobrar os assuntos abaixo. Para os {room} mais engraçados que realmente não foram citados, escreva "
-                   "em \"add\" UMA fala para cada, de até 20 palavras: quem, o que aconteceu e uma patada no final, desbocada, sobre aquele "
-                   "assunto mesmo. Tem que dar para entender sem ter lido o grupo. Sem inventar fato.\n" + must + "\n\n")
+                   "em \"add\" UMA fala para cada, de até 20 palavras: o contexto em meia frase e a frase real INTEIRA de quem falou, com palavrão e tudo. Tem que dar para entender sem ter lido o grupo. Sem inventar fato.\n" + must + "\n\n")
     try:
         body = "\n".join(f"{i}. {t.speaker}: {t.text}" for i, t in enumerate(script))
         got = _json(sw._generate(s, CHECK.format(facts=facts, material=source, script=body, extra=extra, missing=missing, about=about),
                                  json_mode=True, temperature=0.6, timeout_s=80))
         fixes = got.get("fix") or []
-        adds = [_line_only(a.get("text")) for a in got.get("add") or [] if isinstance(a, dict)][:2] if must else []
+        adds = [_line_only(a.get("text")) for a in got.get("add") or [] if isinstance(a, dict)][:6] if must else []
         todo = {int(f["i"]): _line_only(f.get("text")) for f in fixes
                 if isinstance(f, dict) and str(f.get("i", "")).isdigit() and int(f["i"]) < len(script)}
     except Exception as e:  # noqa: BLE001
@@ -283,8 +285,10 @@ def agenda(transcript: str, s, about: str = "") -> list[dict]:
                 break
             try:
                 got = _json(sw._generate(s, DIG.format(when=when, block=block, about=about), json_mode=True, temperature=0.3,
-                                         timeout_s=90, light=True)).get("itens")
-                _items[key] = [x for x in got or [] if isinstance(x, dict) and str(x.get("contexto") or "").strip()]
+                                         timeout_s=90, light=True))
+                gems = [{"hora": x.get("hora"), "tipo": "perola", "quem": [str(x["fala"]).split(":")[0]], "titulo": "", "contexto": str(x.get("contexto") or "solta no meio do papo"),
+                         "falas": [x["fala"]], "nota": x.get("nota")} for x in got.get("perolas") or [] if isinstance(x, dict) and isinstance(x.get("fala"), str)]
+                _items[key] = [x for x in got.get("itens") or [] if isinstance(x, dict) and str(x.get("contexto") or "").strip()] + gems
                 while len(_items) > 80:
                     _items.pop(next(iter(_items)))
             except Exception as e:  # noqa: BLE001
@@ -310,7 +314,8 @@ def agenda(transcript: str, s, about: str = "") -> list[dict]:
             out.append({"when": f"{day} {hour}".strip(), "tipo": str(x.get("tipo") or "outro"), "nota": note, "falas": said,
                         "who": [str(w) for w in x.get("quem") or [] if isinstance(w, str)][:6],
                         "titulo": str(x.get("titulo") or "").strip()[:90], "contexto": str(x["contexto"]).strip()[:500]})
-    log.info("pauta: %d acontecimentos no dia", len(out))
+    out = [x for x in out if x["tipo"] != "perola" or x["falas"]]  # pérola que não existe na conversa sai
+    log.info("pauta: %d acontecimentos e pérolas no dia", len(out))
     return out
 
 
@@ -318,10 +323,48 @@ def _line(x: dict) -> str:
     return f"[{x['when']}] {x['tipo'].upper()} (nota {x['nota']:g}) {x['titulo']}: {x['contexto']}" + "".join(f'\n   > {f}' for f in x["falas"])
 
 
+def _words(t: str) -> list[str]:
+    """Palavras em minúscula e sem acento."""
+    t = "".join(c for c in unicodedata.normalize("NFD", re.sub(r"<[^>]+>", "", t).lower()) if not unicodedata.combining(c))
+    return re.findall(r"\w+", t)
+
+
+_SWEAR = re.compile(r"(?i)\b(pica|pau|piroca|rola|giromba|cu|bunda|raba|porra|caralh\w*|fud\w+|fod\w+|put[ao]\w*|merda|buceta|corn\w+|broch\w+|zona|gozo\w*|mam[ao]\w*|punhet\w*|virgem|virgens|[óo]rf[ãa]o)\b")
+_NO = re.compile(r"(?i)\b(gay|viad\w*|bich\w+|sapat\w+|trave\w+|macac\w+|pret[ao]|negr\w+|autist\w+|retardad\w+|mongol\w*|baian\w+|paraib\w+|censurado)\b")
+
+
+def pearls(items: list[dict], limit: int = 14) -> list[tuple[dict, str]]:
+    """As frases reais mais engraçadas do dia: zoeira com palavrão ou duplo sentido pesa mais. Xingamento preconceituoso fica fora."""
+    out, seen = [], set()
+    for x in items:
+        for f in x["falas"]:
+            said = f.split(": ", 1)[-1].strip()
+            key = momentos._bare(said).lower()
+            if not 8 <= len(said) <= 140 or key in seen or _NO.search(said):
+                continue
+            seen.add(key)
+            score = x["nota"] + {"perola": 3, "zoeira": 2.5, "treta": 1.5}.get(x["tipo"], 0) + (3 if _SWEAR.search(said) else 0) + (1 if 18 <= len(said) <= 90 else 0)
+            out.append((score, x, f))
+    out.sort(key=lambda t: -t[0])
+    many: dict[int, int] = {}
+    keep = []
+    for _s, x, f in out:  # até duas do mesmo acontecimento
+        many[id(x)] = many.get(id(x), 0) + 1
+        if many[id(x)] <= 2:
+            keep.append((x, f))
+    return keep[:limit]
+
+
+def _quoted(fala: str, script) -> bool:
+    """A pérola está no roteiro? (quase inteira: a fala pode ter ganhado acento ou vírgula)"""
+    want = _words(fala.split(": ", 1)[-1])
+    return any(sum(w in have for w in want) >= len(want) * .75 for have in (set(_words(t.text)) for t in script))
+
+
 def _must(items: list[dict], limit: int = 14) -> list[dict]:
     """O que não pode faltar: guerra e novidade pesam mais, e quem não tem fala real pesa menos."""
     weight = {"guerra": 2.5, "novidade": 1.0, "treta": 1.0, "zoeira": 0.5}
-    return sorted(items, key=lambda x: -(x["nota"] + (1.5 if re.search(r"(?i)expuls|k[ic]+k|banid|removid", x["titulo"] + x["contexto"]) else 0) + weight.get(x["tipo"], -1.5) + (0.5 if x["falas"] else -0.5)))[:limit]
+    return sorted([x for x in items if x["tipo"] != "perola"], key=lambda x: -(x["nota"] + (1.5 if re.search(r"(?i)expuls|k[ic]+k|banid|removid", x["titulo"] + x["contexto"]) else 0) + weight.get(x["tipo"], -1.5) + (0.5 if x["falas"] else -0.5)))[:limit]
 
 
 def trim(script, limit: int = LIMIT):
@@ -360,7 +403,7 @@ def _worn(recent: list[str]) -> list[str]:
 
 def _hello(script, recent: list[str], group: str):
     """Garantia no código: a primeira fala cumprimenta o grupo, e não começa igual a um episódio recente nem com o bordão gasto."""
-    start = lambda t: " ".join(momentos._bare(_line_only(re.sub(r"<[^>]+>", "", t))).lower().split()[:2])
+    start = lambda t: " ".join(_words(_line_only(t))[:2])
     used = {start(r.splitlines()[0]) for r in recent if r.strip()}
     text = script[0].text
     first, *rest = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)
@@ -392,7 +435,7 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
         return dataclasses.replace(s, deadline=t0 + seconds)
 
     items = agenda(transcript, until(150), about) if long else []
-    top = _must(items)
+    top, gems = _must(items), pearls(items)
     if items:
         shown = sorted(items, key=lambda x: -x["nota"])[:60]
         day = ("(Abaixo está TUDO que aconteceu no período, em ordem, com as falas reais. Os números estão em DADOS.)\n"
@@ -404,8 +447,9 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
         agenda_txt = "\n\n".join(chosen)
         must = "PAUTA OBRIGATÓRIA (escolhida pelo dono do grupo, entra tudo, com contexto):\n" + agenda_txt + "\n\n"
     else:
-        must = ("PAUTA DO EPISÓDIO\nHISTÓRIAS (conte as 5 que rendem mais risada; guerra entra sempre):\n" + "\n".join(_line(x) for x in top[:7])
-                + "\n\nRODADA RELÂMPAGO (escolha as 4 mais engraçadas):\n" + "\n".join(_line(x) for x in top[7:]) + "\n\n") if top else ""
+        must = ("PAUTA DO EPISÓDIO\nHISTÓRIAS (conte as 4 que rendem mais risada; guerra entra sempre):\n" + "\n".join(_line(x) for x in top[:7])
+                + "\n\nPÉROLAS (as frases reais mais engraçadas; pelo menos 8 delas entram INTEIRAS, nas histórias ou na rodada, começando pelas primeiras):\n"
+                + "\n".join(f"- {f} (contexto: {x['contexto'][:160]})" for x, f in gems) + "\n\n") if top else ""
     worn = _worn(recent or [])
     must += (f"ABERTURA DE HOJE: a primeira fala SEMPRE cumprimenta a galera pelo nome do grupo e diz que está começando o podcast do dia, com palavras novas; ninguém começa a contar história antes disso. Depois, {random.choice(OPENINGS)}. DESPEDIDA DE HOJE: {random.choice(ENDINGS)}. Isto vale mais que a abertura e a despedida "
              "fixas pedidas em outro lugar. Nunca chame a galera de \"viciados\", nem comece com \"Salve\".\n")
@@ -456,7 +500,8 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
         raise sw.SemHumor(f"humor falhou, parei antes de gravar: {why}")
     source = transcript if len(transcript) <= 240_000 else day + laughs
     if not chosen:  # cobra só o que ficou de fora de verdade, olhando além da pauta obrigatória
-        agenda_txt = "\n".join(_line(x) for x in left_out(top[:5], script))
+        gone = [f"PÉROLA {f} (contexto: {x['contexto'][:200]})" for x, f in gems[:10] if not _quoted(f, script)]
+        agenda_txt = "\n".join(gone[:max(0, 8 - (min(10, len(gems)) - len(gone)))] + [_line(x) for x in left_out(top[:3], script)])
     script = trim(sw.fix_total(review(script, source, dataclasses.replace(s, deadline=time.time() + 100), facts, agenda_txt, about), stats))
     if sw.count_words(script) > LIMIT + 15:
         script = sw.fit_length(script, dataclasses.replace(s, deadline=time.time() + 45), words)

@@ -1910,11 +1910,21 @@ def test_todas_as_cenas_do_jornal_desenham(tmp_path):
         assert Image.open(f).width == 270
 
 
+def test_zoeira_perola_da_galera_nao_fica_de_fora():
+    from app import zoeira as z
+    from app.script_writer import Script, Turn
+    mk = lambda t, n, *f: {"tipo": t, "nota": n, "falas": list(f), "titulo": "x", "contexto": "y", "who": [], "when": ""}
+    items = [mk("novidade", 9, "Ana: o servidor volta às oito"), mk("zoeira", 6, "Rui: em chuva de pica tu estende a bunda pra cima"), mk("zoeira", 9, "Leo: seu viado do caralho")]
+    got = [f for _x, f in z.pearls(items)]
+    assert got[0].startswith("Rui") and not any("viado" in f for f in got)
+    assert z._quoted(got[0], Script([Turn("Caio", "", "E o Rui: em chuva de pica, tu estende a bunda pra cima!")])) and not z._quoted(got[0], Script([Turn("Caio", "", "Choveu muito.")]))
+
+
 def test_zoeira_nao_repete_a_saudacao():
     from app import zoeira as z
     from app.script_writer import Script, Turn
     old = ["Caio: Salve, viciados do Grupo! Bora.\nBia: Oi.\nCaio: Momento solene da Frase do Dia.\nBia: Tchau.\nCaio: Até amanhã!", "Caio: Chega mais, cambada do Grupo!\nBia: x\nCaio: y"]
-    for first in ("Salve, viciados do Grupo! Hoje teve guerra.", "Fala, viciados! Hoje teve guerra."):
+    for first in ("Salve, viciados do Grupo! Hoje teve guerra.", "Chega mais, povo do Grupo! Hoje teve guerra.", "Fala, viciados! Hoje teve guerra."):
         sc = z._hello(Script([Turn("Caio", "", first), Turn("Bia", "", "oi")]), old, "Grupo")
         assert "viciad" not in sc[0].text and not sc[0].text.startswith(("Salve", "Chega mais")) and sc[0].text.endswith("Hoje teve guerra.")
     ok = Script([Turn("Caio", "", "Plantão urgente, Grupo!")])
