@@ -22,7 +22,7 @@ PROMPT = """Você é editor de capa de um jornal de humor de um grupo de WhatsAp
 - "historias": as 4 seguintes, uma por acontecimento, sem repetir a principal nem dividir a mesma história em duas. "titulo" de até 44 letras, "texto" de até 80 letras.
 - "texto" traz um detalhe NOVO, que não está no título, em frase completa. Nunca repita o título com outras palavras. Sem outro detalhe no roteiro, deixe vazio.
 - "frase": a melhor frase dita por alguém do grupo no roteiro, copiada igual, de até 80 letras, e "autor". Se não houver, deixe vazio.
-- "curtas": de 3 a 5 outros assuntos que sobraram. "nome" de quem fez e "texto" de até 36 letras, continuando a frase depois do nome.
+- "curtas": de 3 a 5 outros assuntos que sobraram, que se entendam sozinhos e sem mudar o sentido (morrer no jogo é "morreu no jogo", nunca "morreu"). "nome" de quem fez e "texto" de até 36 letras, continuando a frase depois do nome.
 
 CENA: cada história tem um desenho, e quem olha tem que entender o que aconteceu SEM ler o título. Você é o diretor de arte: escolha quem aparece, o que está fazendo e o detalhe que torna aquela história única. Mostre o momento mais engraçado, literalmente.
 - "lugar": {lugares}.
@@ -118,7 +118,8 @@ def editar(d: dict, script: str) -> dict | None:
 
     def true(text: str) -> bool:
         names = [w.lower() for w in re.findall(r"(?<=[\w,;] )[A-ZÀ-Ú][\wÀ-ú]{3,}", text)]
-        return all(w in low for w in names)
+        grave = re.findall(r"morr\w+|morte\w*|faleceu|pres[oa]\b|internad\w+|agredi\w+|estupr\w+", text.lower())  # "mataram ele no jogo" não vira "morreu no hospital"
+        return all(w in low for w in names) and all(w in low for w in grave)
 
     def story(x, nt: int, nx: int) -> dict | None:
         if not isinstance(x, dict):
@@ -213,13 +214,14 @@ def _fit(t: str, font: str, size: int, w: float, lines: int, least: int) -> tupl
     return _bal(t, font, size, w)[:lines], size
 
 
-def _cores(art: str, st: dict) -> str:
-    """Venceu o lado azul: troca as cores dos dois cavaleiros."""
+def _cores(art: str, st: dict, since: int) -> str:
+    """Venceu o lado azul: troca as cores dos dois cavaleiros, também nos degradês criados desde `since`."""
     if re.search(r"blue|azul", st["cena"]["venceu"]):
         for x, y in (("#a3141d", "#2b56c4"), ("#5c0a12", "#132c74"), ("#27050a", "#070f30"), ("#8f121b", "#2145a8"), ("#b3161f", "#2f5fd8"), ("#7c0f17", "#1d3d94"),
                      ("#ff6a4d", "#8fb2ff"), ("#2f4a8f", "#8f2a30"), ("#182650", "#4a1015"), ("#0b1026", "#1c0508"), ("#23418f", "#8f161f"), ("#0a1233", "#2a0508"),
                      ("#5f8dff", "#ff7a5f"), ("#24408c", "#8c1a22"), ("#1c2f6e", "#6e141b"), ("#6f97ff", "#ff8a6f"), ("#141b33", "#2c0d11"), ("#4a6fd6", "#d65a4a"), ("#7fa2ff", "#ff9a7f")):
             art = art.replace(x, y)
+            a.D[since:] = [t.replace(x, y) for t in a.D[since:]]
     return art
 
 
@@ -246,7 +248,8 @@ def _hero(st: dict) -> str:
     h = 1060
     c = st["cena"]
     if c["lugar"] == "batalha" and c["venceu"]:  # guerra com vencedor: a grande cena dos dois cavaleiros
-        return _cores(a.hero(), st)
+        n = len(a.D)
+        return _cores(a.hero(), st, n)
     k = 2.42
     a.D.append(f'<clipPath id="capa"><rect width="{a.W}" height="{h}"/></clipPath>')
     return (f'<g clip-path="url(#capa)"><g transform="translate({(1080 - 520 * k) / 2:.0f} 262) scale({k})">{palco.montar(c, foco=1080 / k)}</g></g>'

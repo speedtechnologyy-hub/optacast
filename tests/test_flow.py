@@ -1915,6 +1915,8 @@ def test_jornal_guerra_vai_para_a_capa_e_acento_volta():
     from app import jornal as j
     d = j.editar({"principal": {"titulo": "Joao vai de fio dental", "cena": {"lugar": "praia"}},
                   "historias": [{"titulo": "Blue apanha feio da Red", "cena": {"lugar": "batalha"}}]}, "O João foi de fio dental. A Blue apanha feio da Red na guerra.")
+    e = j.editar({"principal": {"titulo": "Blue apanha feio"}, "curtas": [{"nome": "Igor", "texto": "morreu no hospital"}, {"nome": "Igor", "texto": "reclamou do plantão"}]}, "Blue apanha feio. Mataram o Igor no deserto em pleno plantão no hospital.")
+    assert e["curtas"] == [("Igor", "reclamou do plantão")]
     assert d["principal"]["titulo"].startswith("Blue") and d["historias"][0]["titulo"] == "João vai de fio dental"
 
 
