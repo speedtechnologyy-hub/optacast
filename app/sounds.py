@@ -62,9 +62,15 @@ def is_pagode(name: str) -> bool:
     return str(name or "").startswith("x_pagode")
 
 
+def is_base(name: str) -> bool:
+    """Som cujo nome começa com "Pagode base": só a banda; os apresentadores cantam a letra do dia por cima."""
+    return str(name or "").startswith("x_pagode_base")
+
+
 def pagode_today(data_dir: Path, last_used: set[str]) -> str:
     """O pagode de hoje ("" = nenhum enviado). Com mais de um, não repete o de ontem."""
     ready = [x["name"] for x in library(data_dir) if x["ready"] and is_pagode(x["name"])]
+    ready = [n for n in ready if is_base(n)] or ready  # com a banda, a letra é nova todo dia
     return random.choice([n for n in ready if n not in last_used] or ready or [""])
 
 

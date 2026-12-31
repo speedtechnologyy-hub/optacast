@@ -23,6 +23,7 @@ class Turn:
     text: str
     transition: bool = False  # começa um assunto novo: toca um efeito sonoro antes
     sfx: str = ""  # efeito de piada que toca DEPOIS desta fala: "rimshot" ou "trombone"
+    song: str = ""  # letra do pagode, cantada DEPOIS desta fala, um verso por linha
 
 
 class Script(list):

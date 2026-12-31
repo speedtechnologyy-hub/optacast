@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import audio, script_writer, sync, voice, sounds, jornal
+from . import audio, pagode, script_writer, sync, voice, sounds, jornal
 from .config import DEFAULT_INTRO, Settings
 from .db import DB
 from .script_writer import expand_units
@@ -248,8 +248,17 @@ def _record(s, db, eff, jid: str, ep_id: int, turns, moments, now) -> str:
     try:
         _set_stage(jid, "gravando as vozes")
         wavs, engine = voice.synthesize(turns, eff, work)
-        cue = next((t.sfx for t in turns if sounds.is_pagode(t.sfx)), "")
-        song = sounds.path(s.data_dir, cue) if cue and sounds.path(s.data_dir, cue).exists() else None
+        song, cue = None, next((t for t in turns if sounds.is_pagode(t.sfx)), None)
+        if cue and sounds.path(s.data_dir, cue.sfx).exists():
+            song = sounds.path(s.data_dir, cue.sfx)
+            if sounds.is_base(cue.sfx):
+                _set_stage(jid, "ensaiando o pagode")
+                try:
+                    other = next((t.speaker for t in turns if t.speaker != cue.speaker), cue.speaker)
+                    song = pagode.make(*voice.sing_lines(cue.song.splitlines()[:6], other, cue.speaker, eff, work), song, work)
+                except Exception:  # noqa: BLE001  a música é enfeite: sem ela o episódio sai igual
+                    log.exception("o pagode não saiu")
+                    song = None
         _set_stage(jid, "montando o áudio")
         ogg, mp3 = audio.build_episode(
             wavs, work, [s.data_dir / "assets", s.assets_dir], out_dir / "episodio", s.bg_music, s.bg_volume, song
@@ -364,7 +373,7 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0, picks: list
             pagode=sounds.pagode_today(s.data_dir, {t.get("sfx") for t in past[0]} if past else set()) if g.get("sfx_mode") == "sim" else "", about=g.get("about") or "", strict=trigger != "auto", picks=[p["text"] for p in picks or []], wanted=wanted,
         )
         for t in turns:
-            t.text = swap(t.text)
+            t.text, t.song = swap(t.text), swap(t.song)
         if not isinstance(turns, script_writer.Script):
             turns = script_writer.Script(turns)
         st = compute_stats(rows, tz=s.tz)

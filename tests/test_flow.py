@@ -2013,3 +2013,32 @@ def test_trofeu_e_pagode_antes_da_despedida(monkeypatch):
     assert z.homenagem(base(), main.S)[3].sfx == ""
     d["quem"] = "Zezinho Inventado"
     assert len(z.homenagem(base(), main.S)) == 4  # vencedor que não está no roteiro: sai sem troféu
+
+
+def test_pagode_base_acha_a_batida_e_canta_no_compasso(tmp_path):
+    import numpy as np
+    from app import pagode as p, jingle
+    R, bpm = 24000, 104
+    per, x, rng = 60 / bpm, np.zeros(R * 14), np.random.default_rng(1)
+    for k in range(int(13 / per * 4)):  # banda de mentira: semicolcheias, com a batida mais forte
+        hit = rng.standard_normal(1500) * np.exp(-np.arange(1500) / 260) * (.6 if k % 4 == 0 else .15)
+        jingle._place(x, hit, .31 + k * per / 4)
+    got, first = p.beat(x)
+    assert abs(60 / got - bpm) < .6 and abs(first - .31) < .05
+    base = jingle._write(tmp_path / "b.wav", x)
+    t = np.arange(int(R * 1.9)) / R
+    fala = [np.sin(2 * np.pi * (130 + 9 * i) * t) * (np.sin(2 * np.pi * 3 * t) ** 2) * .3 for i in range(8)]
+    out = p._read(p.make(fala[:6], fala[6:], base, tmp_path))
+    assert abs(len(out) / R - (first + 9.7 * 4 * got)) < .1 and np.abs(out).max() <= .91
+
+
+def test_trofeu_com_banda_traz_a_letra(monkeypatch):
+    from app import zoeira as z, script_writer as sw, sounds
+    base = lambda: sw.Script([sw.Turn("Caio", "", "Oi, Grupo!"), sw.Turn("Bia", "", "O Rui perdeu a chave no bar."), sw.Turn("Caio", "", "Tchau!", True), sw.Turn("Bia", "", "Até amanhã!")])
+    d = {"quem": "Rui", "premio": "E o Troféu Vacilão do Dia vai para o Rui, que perdeu a chave no bar.", "deixa": "Solta o pagode, maestro!",
+         "versos": ["O Rui saiu pra beber", "e a chave foi se perder", "voltou pra casa a pé", "e ainda culpou o café"], "refrao": ["Ai, Rui, cadê a chave", "que o caso agora é grave"]}
+    monkeypatch.setattr(sw, "_generate", lambda *a, **k: json.dumps(d))
+    s = z.homenagem(base(), main.S, "", "x_pagode_base")
+    assert sounds.is_base(s[3].sfx) and len(s[3].song.splitlines()) == 6
+    d["versos"] = d["versos"][:2]
+    assert len(z.homenagem(base(), main.S, "", "x_pagode_base")) == 4  # letra incompleta não vai ao ar

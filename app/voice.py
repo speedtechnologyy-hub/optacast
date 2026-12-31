@@ -236,6 +236,31 @@ def synthesize(turns: list[Turn], s: Settings, work: Path) -> tuple[list[Path], 
     return _speed_up(s, wavs, work), engine
 
 
+def sing_lines(lines: list[str], singer: str, other: str, s: Settings, work: Path) -> tuple[list, list]:
+    """Voz de cada frase do pagode: os 4 versos e o refrão com quem canta, e o refrão de novo com o outro. Se a voz do
+    Gemini falhar, usa a de reserva."""
+    from . import pagode
+    said = [apply_pronunciations(speakable(x), s.pronunciations).rstrip(".,! ") + "!" for x in lines]
+    said += said[4:6]
+    who = [singer] * len(lines) + [other] * (len(said) - len(lines))
+    style = "cantando pagode numa roda de samba, meio falado e meio cantado, debochado, no balanço, sorrindo, com pausa longa no fim da frase"
+    try:
+        src = work / "canto.raw"
+        src.write_bytes(_gemini_chunk(s, [Turn(w, style, x + " <long pause>") for w, x in zip(who, said)]))
+        parts = pagode.split_lines(pagode._read(to_wav(src, work / "canto.wav")).astype(float), said)
+        if parts:
+            return parts[:len(lines)], parts[len(lines):]
+        log.warning("pagode: não achei a pausa de cada verso; usando a voz de reserva")
+    except Exception as e:  # noqa: BLE001
+        log.warning("pagode: voz do Gemini falhou (%s); usando a de reserva", str(e)[:140])
+    parts = []
+    for i, (w, x) in enumerate(zip(who, said)):
+        mp3 = work / f"canto{i}.mp3"
+        _edge_turn(s, Turn(w, "", x), mp3)
+        parts.append(pagode._read(to_wav(mp3, work / f"canto{i}.wav")).astype(float))
+    return parts[:len(lines)], parts[len(lines):]
+
+
 def _speed_up(s: Settings, wavs: Segments, work: Path) -> Segments:
     """Acelera a fala sem mudar o tom (ffmpeg atempo)."""
     if not 1.01 <= s.voice_speed <= 2.0:
