@@ -253,18 +253,24 @@ def _hero(st: dict) -> str:
             + a.R(0, 0, a.W, 400, a.lin([(0, a.K, 1), (.62, a.K, .82), (1, a.K, 0)])) + a.R(0, 770, a.W, h - 770, a.lin([(0, a.K, 0), (.32, a.K, .9), (1, a.K, 1)])))
 
 
+def nome(grupo: str) -> str:
+    """"Tretas do WOD" vira "Jornal do WOD"; nome sem "do/da" vira "Jornal Nome"."""
+    m = re.search(r"(?i).*\b(d[oae]s?\s+\S.*)$", grupo.strip())
+    return "Jornal " + (m[1] if m else grupo.strip())
+
+
 def desenhar(d: dict, titulo: str, quando: datetime, stats: dict) -> tuple[str, int]:
     """Monta a página. A altura acompanha o que tem para contar."""
     a.D[:] = [a.BLUR]
     W, K, B, G = a.W, a.K, a.BONE, a.GOLD
     top = d["principal"]
     o = _hero(top)
-    o += a.T(44, 58, "JORNAL DO DIA", 40, "Anton", G) + a.T(296, 55, "Tudo que rolou nas últimas 24 horas", 29, "SemiBold", "#fff")
-    o += a.T(W - 44, 55, f"{quando.day} de {MESES[quando.month - 1]} de {quando.year}", 29, "SemiBold", "#fff", "end") + a.R(44, 76, W - 88, 3, B)
-    name, size = titulo.upper(), 60
-    while size < 184 and a.wid(name, "Anton", size + 1) < W - 92:
+    name, size = nome(titulo).upper(), 60
+    while size < 178 and a.wid(name, "Anton", size + 1) < W - 88:
         size += 1
-    o += a.T(W / 2, 92 + size * .98, name, size, "Anton", B, "middle")
+    o += a.T(W / 2, 36 + size * .98, name, size, "Anton", B, "middle")
+    y = 36 + size * .98 + 58
+    o += a.T(46, y, "DAS 24 HORAS", 46, "Anton", G) + a.T(W - 46, y - 2, f"{quando.day} de {MESES[quando.month - 1]} de {quando.year}", 30, "SemiBold", "#fff", "end")
     hl, hs = _fit(top["titulo"], "Anton", 66, W - 88, 1, 50)
     if len(a.wrap(top["titulo"], "Anton", hs, W - 88)) > 1:
         hl, hs = _fit(top["titulo"], "Anton", 58, W - 88, 2, 40)
