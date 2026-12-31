@@ -274,8 +274,7 @@ def make_jornal(eff, g: dict, out_dir: Path, swap=lambda text: text) -> str:
             return "a IA não conseguiu montar as manchetes"
         tz = ZoneInfo(eff.tz)
         when = datetime.fromtimestamp((out_dir / "roteiro.json").stat().st_mtime, tz)
-        jornal.criar(page, g.get("spoken_name") or podcast_title(g), when, {**(d.get("stats") or {}), "ranking": [(swap(n), q) for n, q in (d.get("stats") or {}).get("ranking") or []]},
-                     out_dir / "jornal.tmp")
+        jornal.criar(page, g.get("spoken_name") or podcast_title(g), when, out_dir / "jornal.tmp")
         (out_dir / "jornal.tmp").replace(out_dir / "jornal.jpg")
         return ""
     except Exception as e:  # noqa: BLE001

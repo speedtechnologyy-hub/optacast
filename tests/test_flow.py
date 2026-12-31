@@ -1869,8 +1869,7 @@ _CAPA = {"principal": {"titulo": "Blue apanha da Red de novo", "texto": "O Igor 
          "historias": [{"titulo": "Careca derruba o servidor", "texto": "O Igor chorou", "cena": {"lugar": "servidor", "pessoas": [{"quem": "careca", "pose": "desespero", "fala": "fala que ninguém disse"}], "objeto": "celular", "texto_objeto": "999x", "carimbo": "CAIU"}},
                        {"titulo": "O Fulano Inventado ganhou um carro", "texto": "", "cena": {}},
                        {"titulo": "Igor chamou geral pro x1", "texto": "", "cena": {"lugar": "marte", "pessoas": [{"quem": "ET", "pose": "voar", "fala": "Eu vou cancelar o teu gatonet!"}, "lixo"]}}],
-         "frase": {"texto": "eu vou cancelar o teu gatonet", "autor": "Igor"},
-         "curtas": [{"nome": "Igor", "texto": "sumiu cedo"}, {"nome": "Zezinho", "texto": "não existe"}]}
+         "frase": {"texto": "eu vou cancelar o teu gatonet", "autor": "Igor"}}
 _FALAS = [{"speaker": "Caio", "text": "A Blue apanhou da Red e o Igor jurou vingança! <laugh>"}, {"speaker": "Bia", "text": "O Careca derruba o servidor e o Igor chorou"},
           {"speaker": "Caio", "text": "O Igor mandou: eu vou cancelar o teu gatonet"}]
 
@@ -1883,7 +1882,7 @@ def test_jornal_usa_so_o_que_esta_no_roteiro():
     c, x = d["historias"][0]["cena"], d["historias"][1]["cena"]
     assert c["pessoas"][0]["fala"] == "" and c["texto"] == "" and c["carimbo"] == "CAIU"  # fala e número fora do roteiro saem
     assert x["lugar"] in j.palco.LUGARES and x["pessoas"][0]["quem"] == "pessoa" and x["pessoas"][0]["fala"] == "Eu vou cancelar o teu gatonet!"
-    assert d["frase"] and d["curtas"] == [("Igor", "sumiu cedo")]
+    assert d["frase"]
     assert j.editar({**_CAPA, "frase": {"texto": "frase que ninguém disse jamais aqui", "autor": "Igor"}}, script)["frase"] == ""
     assert j.editar({}, script) is None
     long = "Careca foi kikar um e derrubou o servidor. Marcilio entrou em pânico achando que o jogo foi de base, e o dev mandou criticar a cabeça da giromba dele e mais um monte de coisa que não cabe aqui de jeito nenhum mesmo"
@@ -1906,8 +1905,8 @@ def test_todas_as_cenas_do_jornal_desenham(tmp_path):
             return {"lugar": places[i % len(places)], "pessoas": who, "objeto": objs[i % len(objs)], "texto": "449x", "carimbo": "EXPULSO" if i % 3 == 0 else "", "venceu": "blue" if i % 4 == 0 else ""}
         st = [{"titulo": "Título grande de teste com acentuação & tudo", "texto": "Texto <de> apoio", "cena": scene(n + q)} for q in range(5)]
         k = n % 5
-        d = {"principal": st[4], "historias": st[:k], "frase": "oi & tchau" if k else "", "autor": "Zé", "curtas": [("Ana", "x")] if k else []}
-        f = j.criar(d, "Grupo com nome bem comprido", datetime(2026, 1, 2), {"total": 1200, "ranking": [("Ana", 9)]} if k else {}, tmp_path / "j.jpg", 270)
+        d = {"principal": st[4], "historias": st[:k], "frase": "oi & tchau" if k else "", "autor": "Zé"}
+        f = j.criar(d, "Grupo com nome bem comprido", datetime(2026, 1, 2), tmp_path / "j.jpg", 270)
         assert Image.open(f).width == 270
 
 
@@ -1915,8 +1914,8 @@ def test_jornal_guerra_vai_para_a_capa_e_acento_volta():
     from app import jornal as j
     d = j.editar({"principal": {"titulo": "Joao vai de fio dental", "cena": {"lugar": "praia"}},
                   "historias": [{"titulo": "Blue apanha feio da Red", "cena": {"lugar": "batalha"}}]}, "O João foi de fio dental. A Blue apanha feio da Red na guerra.")
-    e = j.editar({"principal": {"titulo": "Blue apanha feio"}, "curtas": [{"nome": "Igor", "texto": "morreu no hospital"}, {"nome": "Igor", "texto": "reclamou do plantão"}]}, "Blue apanha feio. Mataram o Igor no deserto em pleno plantão no hospital.")
-    assert e["curtas"] == [("Igor", "reclamou do plantão")]
+    e = j.editar({"principal": {"titulo": "Blue apanha feio"}, "historias": [{"titulo": "Igor morreu no hospital"}, {"titulo": "Igor reclamou do plantão"}]}, "Blue apanha feio. Mataram o Igor no deserto em pleno plantão no hospital.")
+    assert [x["titulo"] for x in e["historias"]] == ["Igor reclamou do plantão"]
     assert d["principal"]["titulo"].startswith("Blue") and d["historias"][0]["titulo"] == "João vai de fio dental"
 
 

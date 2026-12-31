@@ -19,10 +19,9 @@ MESES = "janeiro fevereiro março abril maio junho julho agosto setembro outubro
 PROMPT = """Você é editor de capa de um jornal de humor de um grupo de WhatsApp. Abaixo está o roteiro do podcast de hoje. Faça a capa usando SOMENTE o que está nele: não acrescente fato, nome, número ou motivo que não esteja escrito.
 
 - "principal": a história mais forte. Se teve guerra ou treta entre guilds, é ela. "titulo" de até 42 letras, como manchete de jornal popular: direta, com verbo, engraçada. "texto" de até 190 letras, com os detalhes e nomes.
-- "historias": as 4 seguintes, uma por acontecimento, sem repetir a principal nem dividir a mesma história em duas. "titulo" de até 44 letras, "texto" de até 80 letras.
-- "texto" traz um detalhe NOVO, que não está no título, em frase completa. Nunca repita o título com outras palavras. Sem outro detalhe no roteiro, deixe vazio.
+- "historias": as 3 seguintes, uma por acontecimento, sem repetir a principal nem dividir a mesma história em duas. "titulo" de até 44 letras, "texto" de até 80 letras.
+- "texto" traz um detalhe NOVO, que não está no título, em frase completa. Nunca repita o título com outras palavras, nem mude o sentido (morrer no jogo é "morreu no jogo", nunca só "morreu"). Sem outro detalhe no roteiro, deixe vazio.
 - "frase": a melhor frase dita por alguém do grupo no roteiro, copiada igual, de até 80 letras, e "autor". Se não houver, deixe vazio.
-- "curtas": de 3 a 5 outros assuntos que sobraram, que se entendam sozinhos e sem mudar o sentido (morrer no jogo é "morreu no jogo", nunca "morreu"). "nome" de quem fez e "texto" de até 36 letras, continuando a frase depois do nome.
 
 CENA: cada história tem um desenho, e quem olha tem que entender o que aconteceu SEM ler o título. Você é o diretor de arte: escolha quem aparece, o que está fazendo e o detalhe que torna aquela história única. Mostre o momento mais engraçado, literalmente.
 - "lugar": {lugares}.
@@ -40,7 +39,7 @@ Varie lugar e pose entre as cenas.
 
 Regras: português do Brasil, com todos os acentos, sem emoji e sem ponto final nos títulos. Título é manchete com verbo e graça ("Blue apanha até da Red dormindo"), nunca etiqueta ("Cala a boca na call"). Só a primeira letra e os nomes em maiúscula. Palavrão pode, se estiver no roteiro. Não use orientação sexual, raça, região, religião ou doença como xingamento, nem nada sexual com menor de idade. Nada de telefone ou link. Chame as pessoas exatamente como no roteiro.
 {about}
-Responda SOMENTE com JSON: {{"principal":{{"titulo":"","texto":"","cena":{{"lugar":"","pessoas":[{{"nome":"","quem":"","pose":"","roupa":"","fala":""}}],"objeto":"","texto_objeto":"","carimbo":"","venceu":""}}}},"historias":[{{"titulo":"","texto":"","cena":{{}}}}],"frase":{{"texto":"","autor":""}},"curtas":[{{"nome":"","texto":""}}]}}
+Responda SOMENTE com JSON: {{"principal":{{"titulo":"","texto":"","cena":{{"lugar":"","pessoas":[{{"nome":"","quem":"","pose":"","roupa":"","fala":""}}],"objeto":"","texto_objeto":"","carimbo":"","venceu":""}}}},"historias":[{{"titulo":"","texto":"","cena":{{}}}}],"frase":{{"texto":"","autor":""}}}}
 
 ROTEIRO:
 {script}
@@ -151,12 +150,7 @@ def editar(d: dict, script: str) -> dict | None:
     k = _key(quote)
     if len(k) < 3 or len(k & words) < len(k) * .85 or who.split(" ")[0].lower() not in low:
         quote = ""
-    shorts = []
-    for x in d.get("curtas") or []:
-        n, t = (_clean(x.get("nome"), 26), _clean(x.get("texto"), 42)) if isinstance(x, dict) else ("", "")
-        if n and t and n.split(" ")[0].lower() in low and true("x " + t):
-            shorts.append((n, t))
-    return {"principal": top, "historias": rest, "frase": quote, "autor": who, "curtas": shorts[:5]}
+    return {"principal": top, "historias": rest, "frase": quote, "autor": who}
 
 
 def escrever(turns: list[dict], s, about: str = "") -> dict | None:
@@ -226,34 +220,42 @@ def _cores(art: str, st: dict, since: int) -> str:
 
 
 def _scene(i: int, x: float, y: float, w: float, h: float, st: dict) -> str:
-    hl, hs = _fit(st["titulo"], "Anton", 42 if w > 560 else 37, w - 48, 2, 27)
-    sl, ss = _fit(st["texto"], "Medium", 27, w - 48, 2, 22) if st["texto"] else ([], 0)
-    cap = len(hl) * hs * 1.13 + len(sl) * ss * 1.14 + 34
-    k = max(w / 520, (h - cap + 14) / 256)
-    art = f'<g transform="translate({(w - 520 * k) / 2:.1f} 0) scale({k:.3f})">{palco.montar(st["cena"], foco=min(520, w / k))}</g>'
-    a.D.append(f'<clipPath id="q{i}"><rect width="{w}" height="{h}"/></clipPath>')
-    o = f'<g transform="translate({x} {y})"><g clip-path="url(#q{i})">{art}' + a.R(0, h - cap - 62, w, cap + 62, a.lin([(0, a.K, 0), (62 / (cap + 62), a.K, .84), (1, a.K, .97)])) + "</g>"
-    yy = h - cap + hs * .92
+    """Notícia deitada: o desenho de um lado e a manchete grande do outro, alternando."""
+    aw = round(w * .5)
+    tw, right = w - aw - 40, i % 2
+    k = max(aw / 520, h / 262)
+    art = f'<g transform="translate({(aw - 520 * k) / 2:.1f} 0) scale({k:.3f})">{palco.montar(st["cena"], foco=min(520, aw / k))}</g>'
+    a.D.append(f'<clipPath id="q{i}"><rect width="{aw}" height="{h}"/></clipPath>')
+    hl, hs = _fit(st["titulo"], "Anton", 46, tw, 4 if h < 330 else 5, 28)
+    sl, ss = _fit(st["texto"], "Medium", 27, tw, 4 if len(hl) < 3 else 3, 22) if st["texto"] else ([], 0)
+    while sl and len(hl) * hs * 1.14 + len(sl) * ss * 1.16 + 14 > h - 24:  # não coube: a manchete manda
+        sl = [] if len(a.wrap(st["texto"], "Medium", ss, tw)) > len(sl) - 1 else sl[:-1]
+    if sl and len(a.wrap(st["texto"], "Medium", ss, tw)) > len(sl):
+        sl = []
+    ax, tx = (w - aw, 20) if right else (0, aw + 22)
+    o = f'<g transform="translate({x} {y})">{a.R(0, 0, w, h, "#15101a")}<g transform="translate({ax} 0)"><g clip-path="url(#q{i})">{art}</g></g>'
+    yy = (h - len(hl) * hs * 1.14 - (len(sl) * ss * 1.16 + 12 if sl else 0)) / 2 + hs * .96
     for t in hl:
-        o += a.T(24, yy, t, hs)
-        yy += hs * 1.13
-    yy += ss - hs * .92 + 2
+        o += a.T(tx, yy, t, hs)
+        yy += hs * 1.14
+    yy += ss - hs * .96 + 10
     for t in sl:
-        o += a.T(24, yy, t, ss, "Medium", "#d9cebd")
-        yy += ss * 1.14
+        o += a.T(tx, yy, t, ss, "Medium", "#d9cebd")
+        yy += ss * 1.16
     return o + "</g>"
 
 
-def _hero(st: dict) -> str:
-    h = 1060
+def _hero(st: dict, w: int, h: int) -> str:
     c = st["cena"]
+    a.D.append(f'<clipPath id="capa"><rect width="{w}" height="{h}"/></clipPath>')
     if c["lugar"] == "batalha" and c["venceu"]:  # guerra com vencedor: a grande cena dos dois cavaleiros
         n = len(a.D)
-        return _cores(a.hero(), st, n)
-    k = 2.42
-    a.D.append(f'<clipPath id="capa"><rect width="{a.W}" height="{h}"/></clipPath>')
-    return (f'<g clip-path="url(#capa)"><g transform="translate({(1080 - 520 * k) / 2:.0f} 262) scale({k})">{palco.montar(c, foco=1080 / k)}</g></g>'
-            + a.R(0, 0, a.W, 400, a.lin([(0, a.K, 1), (.62, a.K, .82), (1, a.K, 0)])) + a.R(0, 770, a.W, h - 770, a.lin([(0, a.K, 0), (.32, a.K, .9), (1, a.K, 1)])))
+        art = f'<g transform="translate({(w - 1080 * .73) / 2:.0f} {h - 740}) scale(.73)">{_cores(a.hero(), st, n)}</g>'
+    else:
+        k = max(w / 520, 1.9)
+        art = f'<g transform="translate({(w - 520 * k) / 2:.0f} {h - 300 * k - 20:.0f}) scale({k:.3f})">{palco.montar(c, foco=w / k)}</g>'
+    return (f'<g clip-path="url(#capa)">{art}</g>' + a.R(0, 0, w, 300, a.lin([(0, a.K, .96), (.62, a.K, .7), (1, a.K, 0)]))
+            + a.R(0, h - 230, w, 230, a.lin([(0, a.K, 0), (.42, a.K, .88), (1, a.K, 1)])))
 
 
 def nome(grupo: str) -> str:
@@ -262,92 +264,60 @@ def nome(grupo: str) -> str:
     return "Jornal " + (m[1] if m else grupo.strip())
 
 
-def desenhar(d: dict, titulo: str, quando: datetime, stats: dict) -> tuple[str, int]:
-    """Monta a página. A altura acompanha o que tem para contar."""
+LARGURA, ALTURA = 1600, 900  # página deitada, 16 por 9
+
+
+def desenhar(d: dict, titulo: str, quando: datetime) -> str:
+    """Página deitada: a notícia principal à esquerda, até três à direita e a frase do dia embaixo."""
     a.D[:] = [a.BLUR]
-    W, K, B, G = a.W, a.K, a.BONE, a.GOLD
-    top = d["principal"]
-    o = _hero(top)
-    name, size = nome(titulo).upper(), 60
-    while size < 178 and a.wid(name, "Anton", size + 1) < W - 88:
+    W, H, K, B, G = LARGURA, ALTURA, a.K, a.BONE, a.GOLD
+    top, st = d["principal"], d["historias"][:3]
+    w, h = (980 if st else W), (H - 112 if d["frase"] else H)
+    o = _hero(top, w, h)
+    m = w - 80
+    name, size = nome(titulo).upper(), 50
+    while size < 170 and a.wid(name, "Anton", size + 1) < m:
         size += 1
-    o += a.T(W / 2, 36 + size * .98, name, size, "Anton", B, "middle")
-    y = 36 + size * .98 + 58
-    o += a.T(46, y, "DAS 24 HORAS", 46, "Anton", G) + a.T(W - 46, y - 2, f"{quando.day} de {MESES[quando.month - 1]} de {quando.year}", 30, "SemiBold", "#fff", "end")
-    hl, hs = _fit(top["titulo"], "Anton", 66, W - 88, 1, 50)
-    if len(a.wrap(top["titulo"], "Anton", hs, W - 88)) > 1:
-        hl, hs = _fit(top["titulo"], "Anton", 58, W - 88, 2, 40)
-    _s, ss = _fit(top["texto"], "Medium", 31, W - 88, 3, 26)
-    sl = a.wrap(top["texto"], "Medium", ss, W - 88)[:3]
-    while len(sl) > 1 and ss > 27 and a.wid(sl[-1], "Medium", ss) < W * .2:  # uma palavra sozinha na última linha
-        ss -= 1
-        sl = a.wrap(top["texto"], "Medium", ss, W - 88)[:3]
-    y = 1034 - len(sl) * ss * 1.18 - (len(hl) - 1) * hs * 1.1
+    o += a.T(w / 2, 26 + size * .98, name, size, "Anton", B, "middle")
+    y = 26 + size * .98 + 52
+    o += a.T(42, y, "DAS 24 HORAS", 42, "Anton", G) + a.T(w - 42, y - 2, f"{quando.day} de {MESES[quando.month - 1]} de {quando.year}", 30, "SemiBold", "#fff", "end")
+    hl, hs = _fit(top["titulo"], "Anton", 66, m, 1, 48)
+    if len(a.wrap(top["titulo"], "Anton", hs, m)) > 1:
+        hl, hs = _fit(top["titulo"], "Anton", 54, m, 2, 38)
+    sl, ss = _fit(top["texto"], "Medium", 31, m, 2, 25) if top["texto"] else ([], 0)
+    y = h - 18 - len(sl) * ss * 1.18 - (len(hl) - 1) * hs * 1.1
     for t in hl:
-        o += a.T(44, y, t, hs)
+        o += a.T(40, y, t, hs)
         y += hs * 1.1
-    y += ss - hs * 1.1 + 16
+    y += ss - hs * 1.1 + 14
     for t in sl:
-        o += a.T(44, y, t, ss, "Medium", "#e6dccc")
+        o += a.T(40, y, t, ss, "Medium", "#e6dccc")
         y += ss * 1.18
-    # quadros desiguais, alternando o lado do maior
-    y, st = 1066, d["historias"]
-    rows = {0: [], 1: [(1048,)], 2: [(520, 520)], 3: [(1048,), (520, 520)], 4: [(618, 422), (422, 618)]}[len(st)]
-    i = 0
-    for r in rows:
-        x, h = 16, {1: 610, 2: 462 if r[0] != r[-1] else 430}[len(r)]
-        for w in r:
-            o += _scene(i, x, y, w, h, st[i])
-            x += w + 8
-            i += 1
-        y += h + 8
+    for i, x in enumerate(st):
+        ph = (h - 8 * (len(st) - 1)) / len(st)
+        o += _scene(i, w + 8, i * (ph + 8), W - w - 8, ph, x)
     if d["frase"]:
-        ql, qs = _fit(f"“{d['frase']}”", "Anton", 54, W - 150, 3, 34)
-        h = len(ql) * qs * 1.16 + 96
-        o += a.R(16, y, W - 32, h, a.lin([(0, "#a3131b", 1), (1, "#5a080d", 1)], 1, 1)) + a.tex_box(16, y, W - 32, h)
-        yy = y + 30 + qs
+        qy, who = h + 8, d["autor"]
+        ql, qs = _fit(f"“{d['frase']}”", "Anton", 50, W - 120 - a.wid(who, "SemiBold", 34), 2, 32)
+        o += a.R(0, qy, W, H - qy, a.lin([(0, "#a3131b", 1), (1, "#5a080d", 1)], 1, 1)) + a.tex_box(0, qy, W, H - qy)
+        yy = qy + (H - qy - len(ql) * qs * 1.14) / 2 + qs * .95
         for t in ql:
-            o += a.T(W / 2, yy, t, qs, "Anton", "#fff3df", "middle")
-            yy += qs * 1.16
-        o += a.T(W / 2, yy - qs + 36, d["autor"], 30, "SemiBold", G, "middle")
-        y += h + 8
-    rank = [(n, q) for n, q in (stats.get("ranking") or [])[:3]]
-    news = d["curtas"]
-    if rank or news:
-        n = max(len(news), 4 if rank else 0)
-        h = 96 + n * 42
-        o += a.R(0, y, W, h + 40, B)
-        if news:
-            o += a.T(44, y + 58, "Também rolou", 38, "Anton", K)
-            for i, (who, t) in enumerate(news):
-                yy, s = y + 104 + i * 42, 30
-                while a.wid(who + "  " + t, "SemiBold", s) > (580 if rank else W - 100):
-                    s -= 1
-                o += a.T(44, yy, who, s, "SemiBold", a.RED) + a.T(44 + a.wid(who + " ", "SemiBold", s) + 3, yy, t, s, "Medium", K)
-        if rank:
-            x = 676 if news else 44
-            o += (a.R(650, y + 26, 2, h - 40, K) if news else "") + a.T(x, y + 58, "Quem mais falou", 38, "Anton", K)
-            for i, (who, q) in enumerate(rank):
-                yy, s = y + 104 + i * 42, 30
-                while a.wid(who, "SemiBold", s) > 150 and s > 18:
-                    s -= 1
-                o += a.T(x, yy, who, s, "SemiBold", K) + a.R(x + 160, yy - 20, (W - 124 - x - 160) * q / max(1, rank[0][1]), 21, a.RED) + a.T(W - 40, yy, q, 30, "SemiBold", K, "end")
-            o += a.T(x, y + 104 + len(rank) * 42, f"{stats.get('total', 0)} mensagens no total".replace(",", "."), 28, "Medium", K)
-        y += h
-    H = int(y + (0 if rank or news else 8))
+            o += a.T(40, yy, t, qs, "Anton", "#fff3df")
+            yy += qs * 1.14
+        o += a.T(W - 40, (qy + H) / 2 + 12, who, 34, "SemiBold", G, "end")
     a.D.append('<filter id="gr" x="0" y="0" width="1" height="1"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 .92  0 0 0 0 .8  0 0 0 1.4 -.72"/></filter>')
-    return (f'<defs>{"".join(a.D)}</defs>{a.R(0, 0, W, H, K)}{o}<rect width="{W}" height="{H}" filter="url(#gr)" opacity=".17"/>', H)
+    return f'<defs>{"".join(a.D)}</defs>{a.R(0, 0, W, H, K)}{o}<rect width="{W}" height="{H}" filter="url(#gr)" opacity=".17"/>'
 
 
 _lock = __import__("threading").Lock()  # o desenho usa listas compartilhadas: uma página por vez
 
 
-def criar(d: dict, titulo: str, quando: datetime, stats: dict, out: Path, largura: int = 1620) -> Path:
+def criar(d: dict, titulo: str, quando: datetime, out: Path, largura: int = 2400) -> Path:
     import resvg_py
     from PIL import Image
     with _lock:
-        body, H = desenhar(d, titulo, quando, stats)
-    svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="{largura}" height="{H * largura // a.W}" viewBox="0 0 {a.W} {H}">{body}</svg>'
+        body = desenhar(d, titulo, quando)
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" width="{largura}" height="{ALTURA * largura // LARGURA}" viewBox="0 0 {LARGURA} {ALTURA}">{body}</svg>'
     png = bytes(resvg_py.svg_to_bytes(svg_string=svg, font_files=[str(p) for p in a.FONTES.glob("*.ttf")], skip_system_fonts=True))
     Image.open(io.BytesIO(png)).convert("RGB").save(out, "JPEG", quality=90, subsampling=0, optimize=True)
     return out
