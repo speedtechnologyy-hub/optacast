@@ -45,7 +45,7 @@ TONE = ("Tom: COMÉDIA de resenha entre amigos, bem engraçado de verdade (não 
         "meia linha para cada item.\n"
         "- Use <laugh> depois das melhores piadas (3 a 5 vezes no total), nunca em todas.\n"
         "- Evite frases de locutor tipo 'Passando para o restante' ou 'Grupo movimentado hoje'. Fale como "
-        "dois amigos no bar comentando o dia.\n"
+        "quem estava no grupo e viu tudo.\n"
         "EXEMPLO DE RITMO (assunto inventado, só para mostrar o estilo):\n"
         "Caio: Gente, o fulano passou a tarde brigando com a impressora.\n"
         "Bia: Brigando como? Ela revidou?\n"
@@ -59,7 +59,7 @@ SIZE_CALM = """Episódio de uns 2 a 3 minutos no máximo. Seja enxuto: 3 destaqu
 DEPTH_BUSY = """Conte cada destaque do começo ao fim: a situação, o que piorou, a fala real mais engraçada e como acabou, com os dois reagindo no meio. Assunto que só dá para citar em uma frase vai para a rodada relâmpago ou sai."""
 DEPTH_CALM = """Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas."""
 
-PAST = """EPISÓDIOS QUE JÁ FORAM AO AR (o grupo riu muito). Use o mesmo ritmo e energia. As piadas, comparações e apelidos têm que ser novos, e eles não são fonte de fatos de hoje. O que está neles JÁ FOI CONTADO: não repita nem relembre nada disso, nem para dizer "de novo". Fale só do material novo:
+PAST = """EPISÓDIOS QUE JÁ FORAM AO AR (o grupo riu muito). Use o mesmo ritmo e energia, com MENOS conversa entre os apresentadores e mais coisa do grupo. As piadas, comparações e apelidos têm que ser novos, e eles não são fonte de fatos de hoje. O que está neles JÁ FOI CONTADO: não repita nem relembre nada disso, nem para dizer "de novo". Fale só do material novo:
 <<<
 {past}
 >>>
@@ -101,8 +101,9 @@ MENOS ASSUNTO, MAIS HISTÓRIA (vale mais que qualquer outra regra de formato):
 - As HISTÓRIAS da pauta viram cenas de 4 a 6 falas curtas cada, com guerra e treta de guild ou de lado primeiro. Itens da pauta sobre a mesma guerra ou a mesma briga são UMA história só. Depois vem a RODADA DE PÉROLAS: 7 ou 8, uma fala por pérola: o contexto em meia frase e a frase real INTEIRA, sem trocar palavra nem amenizar. A frase do dia é a pérola mais absurda de todas. Sobre assunto sério ou notícia sem graça: corta. Zoada boa da galera: nunca corta.
 - Cada história anda assim: (1) a situação, simples, para quem não leu o grupo; (2) o outro pergunta ou duvida, e a coisa piora; (3) a fala real mais absurda, lida igual; (4) os dois piram em cima DAQUELE detalhe, um piorando a piada do outro; (5) remate. Uma fala continua a anterior: quem responde usa algo que o outro acabou de dizer.
 - Isto NÃO é piada, é locutor gritando: adjetivo no lugar da graça ("vergonha histórica", "puro ódio", "surra em alta definição", "coração de cristal", "calma de matador"), xingar no fim sem motivo, e fala que só dá a notícia com exclamação. Piada é uma imagem inesperada tirada do detalhe real.
-- QUEM FAZ RIR É A GALERA: o ponto alto de cada história é a fala real, de preferência o bate e volta (um falou isso, o outro respondeu aquilo). O apresentador prepara em uma frase, solta a fala inteira, com palavrão, e o outro reage curto (até 10 palavras), como amigo rindo na mesa do bar: concorda, duvida, xinga, toma partido ou pergunta a coisa óbvia que todo mundo pensou.
+- QUEM FAZ RIR É A GALERA: o ponto alto de cada história é a fala real, de preferência o bate e volta (um falou isso, o outro respondeu aquilo). O apresentador prepara em uma frase, solta a fala inteira, com palavrão, e o outro reage curto (até 10 palavras), de preferência já emendando o próximo fato ou a resposta que a pessoa levou no grupo.
 - PROIBIDA a piada forçada, em que o apresentador inventa uma cena ou comparação que não tem nada a ver: "se vier item vencido vai na delegacia do consumidor", "prato congelado de quatro queijos", "comeu até a letra do teclado", "Platão e Sócrates tomariam uma surra", "poesia barroca". No máximo UMA comparação em cada história, curta e que qualquer jogador do grupo entenda na hora. Na dúvida, corte a comparação e use outra fala real.
+- SEM PAPO FURADO: pelo menos duas de cada três falas trazem coisa do grupo (um fato novo ou uma fala real). Fala só de apresentador, sem nada do grupo dentro, no máximo UMA por história, e só se for a piada mais forte dali. Corte as que só enchem: "calma, fulano", "conversa direito com o rapaz", "eu pago o que for", "compra um pastel e leva a conta", "sério?", "não acredito". O tempo que sobrar vira mais um acontecimento ou mais uma pérola do dia.
 - Teste cada fala: um amigo falaria isso rindo no áudio do grupo? Se parece texto de comediante de TV ou de redação, reescreva simples.
 - Pontue como gente fala: ponto e interrogação na maioria. Exclamação em no máximo uma de cada quatro falas.
 
