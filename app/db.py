@@ -288,6 +288,13 @@ class DB:
             )
             self._c.commit()
 
+    def audio_ids(self, group_jid: str, start: int, end: int) -> list[tuple[str, int]]:
+        """(id da mensagem, hora) dos áudios transcritos do período."""
+        with self._lock:
+            return [(r["id"], r["ts"]) for r in self._c.execute(
+                "SELECT id,ts FROM messages WHERE group_jid=? AND ignored=0 AND ts>=? AND ts<? AND text LIKE '[áudio] %' ORDER BY ts",
+                (group_jid, start, end))]
+
     def messages_between(self, group_jid, start, end) -> list[tuple[str, str, int]]:
         with self._lock:
             rows = self._c.execute(

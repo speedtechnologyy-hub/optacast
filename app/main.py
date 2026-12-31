@@ -1154,8 +1154,7 @@ def episode_revoice(ep_id: int, body: dict):
     for t in (body.get("turns") or [])[:60]:
         text, who = str(t.get("text") or "").strip()[:700], str(t.get("speaker") or "").strip()[:30]
         if text and who:
-            turns.append(Turn(who, str(t.get("style") or "rindo")[:60], text, bool(t.get("transition")), _sfx_name(t.get("sfx")),
-                              "\n".join(x.strip()[:90] for x in str(t.get("song") or "").splitlines() if x.strip())))
+            turns.append(Turn(who, str(t.get("style") or "rindo")[:60], text, bool(t.get("transition")), _sfx_name(t.get("sfx"))))
     if len(turns) < 2 or len({t.speaker for t in turns}) > 2:
         raise HTTPException(400, "O roteiro precisa ter pelo menos duas falas e no máximo dois apresentadores.")
     if sum(len(t.text) for t in turns) > 6000:

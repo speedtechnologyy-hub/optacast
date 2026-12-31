@@ -2015,33 +2015,56 @@ def test_trofeu_e_pagode_antes_da_despedida(monkeypatch):
     assert len(z.homenagem(base(), main.S)) == 4  # vencedor que não está no roteiro: sai sem troféu
 
 
-def test_pagode_base_acha_a_batida_e_canta_no_compasso(tmp_path):
+def _tom(seg, f=180, rate=24000, vol=.3):
     import numpy as np
-    from app import pagode as p, jingle
-    R, bpm = 24000, 104
-    per, x, rng = 60 / bpm, np.zeros(R * 14), np.random.default_rng(1)
-    for k in range(int(13 / per * 4)):  # banda de mentira: semicolcheias, com a batida mais forte
-        hit = rng.standard_normal(1500) * np.exp(-np.arange(1500) / 260) * (.6 if k % 4 == 0 else .15)
-        jingle._place(x, hit, .31 + k * per / 4)
-    got, first = p.beat(x)
-    assert abs(60 / got - bpm) < .6 and abs(first - .31) < .05
-    base = jingle._write(tmp_path / "b.wav", x)
-    t = np.arange(int(R * 1.9)) / R
-    fala = [np.sin(2 * np.pi * (130 + 9 * i) * t) * (np.sin(2 * np.pi * 3 * t) ** 2) * .3 for i in range(8)]
-    out = p._read(p.make(fala[:6], fala[6:], base, tmp_path))
-    assert abs(len(out) / R - (first + 9.7 * 4 * got)) < .1 and np.abs(out).max() <= .91
+    return vol * np.sin(2 * np.pi * f * np.arange(int(rate * seg)) / rate)
 
 
-def test_trofeu_com_banda_traz_a_letra(monkeypatch):
-    from app import zoeira as z, script_writer as sw, sounds
-    base = lambda: sw.Script([sw.Turn("Caio", "", "Oi, Grupo!"), sw.Turn("Bia", "", "O Rui perdeu a chave no bar."), sw.Turn("Caio", "", "Tchau!", True), sw.Turn("Bia", "", "Até amanhã!")])
-    d = {"quem": "Rui", "premio": "E o Troféu Vacilão do Dia vai para o Rui, que perdeu a chave no bar.", "deixa": "Solta o pagode, maestro!",
-         "versos": ["O Rui saiu pra beber", "e a chave foi se perder", "voltou pra casa a pé", "e ainda culpou o café"], "refrao": ["Ai, Rui, cadê a chave", "que o caso agora é grave"]}
-    monkeypatch.setattr(sw, "_generate", lambda *a, **k: json.dumps(d))
-    s = z.homenagem(base(), main.S, "", "x_pagode_base")
-    assert sounds.is_base(s[3].sfx) and len(s[3].song.splitlines()) == 6
-    assert z._rhyme("volta pra cama", "ninguém te chama") and z._rhyme("ficou bolado", "olho fechado") and z._rhyme("culpa é da gente", "já tava quente") and not z._rhyme("às quatro horas", "vergonha agora")
-    fim = z._fresh_end(sw.Script([sw.Turn("Caio", "", "Oi"), sw.Turn("Bia", "", "Se o telefone tocar às três da manhã, não atende que é o Nunes!")]), ["a\nE se tocar o telefone às três da manhã, não atende, que é o Nunes!"], "Grupo")
-    assert "Nunes" not in fim[1].text
-    d["versos"] = d["versos"][:2]
-    assert len(z.homenagem(base(), main.S, "", "x_pagode_base")) == 4  # letra incompleta não vai ao ar
+def test_audio_real_e_escolhido_cortado_e_chamado(tmp_path, monkeypatch):
+    import numpy as np
+    from app import reais, media, jingle, zoeira as z, script_writer as sw
+    f = jingle._write(tmp_path / "z.wav", np.concatenate([_tom(3), np.zeros(12000), _tom(3), np.zeros(12000), _tom(3)]))
+    notas = {"m1": 9, "m2": 3, "m3": 8, "m4": 9}
+    ouvidos = []
+    evo = SimpleNamespace(media_base64=lambda mid: (ouvidos.append(mid) or f.read_bytes(), "audio/ogg; codecs=opus"))
+    monkeypatch.setattr(media, "ask_about", lambda s, d, m, p: json.dumps({"nota": notas[ouvidos[-1]], "inicio": 3.4, "fim": 6.4, "fala": "vai tomar no cu" if ouvidos[-1] != "m4" else "seu viado"}))
+    got = reais.clips(main.S, evo, [("m1", "Rui Silva", "porra mano", 1), ("m2", "Ana", "bom dia", 2), ("m3", "Leo", "caralho", 3), ("m4", "Bia", "puta merda", 4)], tmp_path)
+    assert [(c["sfx"], c["who"]) for c in got] == [("audio_1", "Rui Silva"), ("audio_2", "Leo")]  # nota baixa e ofensa preconceituosa ficam fora
+    assert 2.6 < len(reais._read(tmp_path / "audio_1.wav")) / 24000 < 3.8
+    T = sw.Turn
+    sc = sw.Script([T("Caio", "", "Oi"), T("Bia", "", "O Rui surtou, escuta:", sfx="audio_1"), T("Caio", "", "Que isso!"), T("Bia", "", "fim"), T("Caio", "", "Outro assunto", True), T("Bia", "", "Tchau", True), T("Caio", "", "Falou", sfx="audio_9")])
+    z._call_clips(sc, got, main.S)
+    s = sw.limit_sfx(sc, {"rimshot": "x"})
+    assert [t.sfx for t in s if t.sfx.startswith("audio_")] == ["audio_1", "audio_2"] and "Leo" in next(t.text for t in s if t.sfx == "audio_2")
+
+
+def test_banda_entra_no_trofeu_e_audio_real_toca(tmp_path):
+    import numpy as np, wave
+    from app import audio, jingle, voice
+    from app.script_writer import Turn
+    turns = [Turn("Caio", "", "a"), Turn("Bia", "", "escuta", sfx="audio_1"), Turn("Caio", "", "b"), Turn("Bia", "", "troféu", True), Turn("Caio", "", "zoa"), Turn("Bia", "", "solta", sfx="x_pagode_base"), Turn("Caio", "", "tchau", True)]
+    assert voice._stops(turns) == {1: "audio_1", 2: "entra", 5: "banda"}
+    seg = voice.Segments(jingle._write(tmp_path / f"s{i}.wav", _tom(2)) for i in range(4))
+    seg.sfx_names = ["", "audio_1", "entra", "banda"]
+    clip, band = jingle._write(tmp_path / "audio_1.wav", _tom(3, 300, vol=.05)), jingle._write(tmp_path / "b.wav", _tom(40, 90))
+    w = tmp_path / "w"; w.mkdir()
+    audio.build_episode(seg, w, tmp_path / "nada", w / "ep", True, .08, None, band, {"audio_1": clip})
+    x = audio._read(w / "full.wav"); R = 24000
+    lead = 2.8; ini = lead + 2 + .18 + 3 + .12 + 2 + .35  # onde começa a fala do troféu
+    def forca(f, a, b):
+        y = x[int(a * R):int(b * R)]; t = np.arange(len(y)) / R
+        return abs((y * np.exp(-2j * np.pi * f * t)).mean())
+    assert forca(300, lead + 2.5, lead + 5) > .05  # a voz real está no volume dos apresentadores
+    assert forca(90, lead + .5, lead + 5) < .004 < .02 < forca(90, ini + 2.8, ini + 6.5)  # a banda só aparece no troféu, e cheia quando fica sozinha
+    assert forca(90, ini + .5, ini + 1.8) < forca(90, ini + 2.8, ini + 6.5) * .6  # baixinha sob a fala
+
+
+def test_reacao_do_grupo_e_lida_uma_vez(tmp_path, monkeypatch):
+    from app import reais, script_writer as sw
+    n = []
+    monkeypatch.setattr(sw, "_generate", lambda *a, **k: n.append(1) or json.dumps({"riu": ["a piada do Nunes"], "nao_gostou": []}))
+    talk = [("Rui", "kkkk o Nunes"), ("Ana", "ri demais"), ("Leo", "top")]
+    assert reais.reaction(main.S, tmp_path, [], talk[:1], False)["riu"] == [] and not n  # quase ninguém comentou
+    assert reais.reaction(main.S, tmp_path, [], talk, True)["riu"] == ["a piada do Nunes"]
+    reais.reaction(main.S, tmp_path, [], talk, True)
+    assert len(n) == 1

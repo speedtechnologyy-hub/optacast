@@ -3,6 +3,7 @@ import json
 import logging
 import re
 import shutil
+import tempfile
 import threading
 import time
 from collections import Counter
@@ -10,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import audio, pagode, script_writer, sync, voice, sounds, jornal
+from . import audio, reais, script_writer, sync, voice, sounds, jornal
 from .config import DEFAULT_INTRO, Settings
 from .db import DB
 from .script_writer import expand_units
@@ -224,6 +225,37 @@ def _brief(turns: list[dict]) -> str:
     return "\n".join(f"{t.get('speaker', '')}: {t.get('text', '')}" for t in turns)[:6000]
 
 
+def _real_audios(eff, db: DB, evo, jid: str, start: int, end: int, rows, out: Path) -> list[dict]:
+    """Trechos engraçados dos áudios que a galera mandou neste grupo e neste período. Falhar aqui não atrapalha o episódio."""
+    try:
+        ids = {ts: mid for mid, ts in db.audio_ids(jid, start, end)}
+        mine = [(ids[ts], who, text.split("] ", 1)[-1], ts) for who, text, ts in rows if ts in ids and text.startswith("[áudio] ") and "(sem fala)" not in text]
+        if not mine:
+            return []
+        _set_stage(jid, "ouvindo os áudios do grupo")
+        return reais.clips(eff, evo, mine, out)
+    except Exception:  # noqa: BLE001
+        log.exception("áudios do grupo")
+        return []
+
+
+def _heard(eff, db: DB, jid: str) -> str:
+    """O que este grupo comentou nas 3 horas depois de cada um dos últimos episódios enviados."""
+    laugh, bad = [], []
+    for e in [x for x in db.list_episodes(jid, limit=60) if x.get("sent") and x.get("mp3_path")][:3]:
+        folder = Path(e["mp3_path"]).parent
+        try:
+            turns = json.loads((folder / "roteiro.json").read_text(encoding="utf-8")).get("turns") or []
+            since = e["created_at"]
+            talk = [(w, t) for w, t, _ts in db.messages_between(jid, since, since + 3 * 3600)]
+            d = reais.reaction(eff, folder, turns, talk, time.time() > since + 3 * 3600)
+            laugh += d["riu"]
+            bad += d["nao_gostou"]
+        except Exception as ex:  # noqa: BLE001
+            log.warning("reação do grupo: %s", str(ex)[:120])
+    return "\n".join([f"- riram: {x}" for x in laugh[:7]] + [f"- não gostaram: {x}" for x in bad[:5]])
+
+
 def sfx_today(past: list[list[dict]], g: dict, data_dir: Path) -> dict[str, str]:
     """Sem som por padrão. Ligado no painel: um por episódio, sem repetir o do último."""
     if g.get("sfx_mode") != "sim":
@@ -231,12 +263,19 @@ def sfx_today(past: list[list[dict]], g: dict, data_dir: Path) -> dict[str, str]
     return sounds.for_today(data_dir, {t.get("sfx") for t in past[0] if t.get("sfx")} if past else set())
 
 
-def _record(s, db, eff, jid: str, ep_id: int, turns, moments, now) -> str:
+def _record(s, db, eff, jid: str, ep_id: int, turns, moments, now, clips_from: Path | None = None) -> str:
     """Roteiro pronto -> vozes -> áudio. Guarda o roteiro na pasta do episódio e devolve qual voz foi usada."""
     safe = re.sub(r"[^0-9A-Za-z]+", "_", jid)
     out_dir = s.data_dir / "episodes" / safe / f"{now:%Y%m%d-%H%M%S}"
     work = out_dir / "work"
     out_dir.mkdir(parents=True, exist_ok=True)
+    for t in turns:  # áudios reais do grupo, já cortados
+        if t.sfx.startswith("audio_"):
+            src = clips_from / f"{t.sfx}.wav" if clips_from else None
+            if src and src.exists():
+                shutil.copy(src, out_dir / src.name)
+            else:
+                t.sfx = ""
     (out_dir / "roteiro.json").write_text(
         json.dumps(
             {"turns": [t.__dict__ for t in turns], "memory": getattr(turns, "memory", ""),
@@ -248,20 +287,16 @@ def _record(s, db, eff, jid: str, ep_id: int, turns, moments, now) -> str:
     try:
         _set_stage(jid, "gravando as vozes")
         wavs, engine = voice.synthesize(turns, eff, work)
-        song, cue = None, next((t for t in turns if sounds.is_pagode(t.sfx)), None)
-        if cue and sounds.path(s.data_dir, cue.sfx).exists():
-            song = sounds.path(s.data_dir, cue.sfx)
-            if sounds.is_base(cue.sfx):
-                _set_stage(jid, "ensaiando o pagode")
-                try:
-                    other = next((t.speaker for t in turns if t.speaker != cue.speaker), cue.speaker)
-                    song = pagode.make(*voice.sing_lines(cue.song.splitlines()[:6], other, cue.speaker, eff, work), song, work)
-                except Exception:  # noqa: BLE001  a música é enfeite: sem ela o episódio sai igual
-                    log.exception("o pagode não saiu")
-                    song = None
+        cue = next((t.sfx for t in turns if sounds.is_pagode(t.sfx)), "")
+        tune = sounds.path(s.data_dir, cue) if cue and sounds.path(s.data_dir, cue).exists() else None
+        if cue and not tune:
+            for t in turns:
+                t.sfx = "" if t.sfx == cue else t.sfx
+        band = tune if sounds.is_base(cue) else None
         _set_stage(jid, "montando o áudio")
         ogg, mp3 = audio.build_episode(
-            wavs, work, [s.data_dir / "assets", s.assets_dir], out_dir / "episodio", s.bg_music, s.bg_volume, song
+            wavs, work, [s.data_dir / "assets", s.assets_dir], out_dir / "episodio", s.bg_music, s.bg_volume, None if band else tune, band,
+            {t.sfx: out_dir / f"{t.sfx}.wav" for t in turns if t.sfx.startswith("audio_")}
         )
         note = f"Voz do Gemini falhou, usei a reserva. Motivo: {voice.last_error[0]}" if engine == "edge" else ""
         if getattr(turns, "warn", ""):
@@ -314,7 +349,7 @@ def revoice(s: Settings, db: DB, ep_id: int, turns: list[dict]) -> dict:
         new = db.add_episode(jid, old["group_name"], old["window_start"], old["window_end"], "manual")
         db.update_episode(new, messages=old["messages"])
         try:
-            engine = _record(s, db, effective_settings(s, g), jid, new, script, base.get("moments"), datetime.now(ZoneInfo(s.tz)))
+            engine = _record(s, db, effective_settings(s, g), jid, new, script, base.get("moments"), datetime.now(ZoneInfo(s.tz)), Path(old["mp3_path"]).parent)
             return {"status": "gerado", "episodio": new, "voz": engine}
         except Exception as e:  # noqa: BLE001
             log.exception("Falha ao regravar episódio")
@@ -356,12 +391,17 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0, picks: list
     picks_all = [m for m in picks or [] if m.get("text")]
     ep_id = db.add_episode(jid, g["name"], start, end, trigger)
     db.update_episode(ep_id, messages=len(rows))
+    tmp = None
     try:
         if not rows:
             raise RuntimeError("Nenhuma mensagem guardada neste período para este grupo.")
         now = datetime.now(ZoneInfo(s.tz))
         _set_stage(jid, "escrevendo o roteiro")
         past = _past_scripts(db, jid)
+        zoeira = (g.get("tone") or "") == "zoeira"
+        tmp = Path(tempfile.mkdtemp(prefix="audios_"))
+        real = _real_audios(eff, db, evo, jid, start, end, rows, tmp) if zoeira else []
+        heard = _heard(eff, db, jid) if zoeira else ""
         swap = _renamed(db, jid, start)  # "Criartes" virou "Careca" no painel: vale também quando os outros o citam
         rows = [(who, swap(t), ts) for who, t, ts in rows]
         turns = script_writer.write_script(
@@ -370,19 +410,22 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0, picks: list
             sorted({who for who, _t, _ts in rows}),
             sfx=sfx_today(past, g, s.data_dir), recent=[_brief(p) for p in _past_scripts(db, jid, 6, "mp3_path")],  # inclui os testes: o bordão não pode repetir
             liked=[_brief(p) for p in _past_scripts(db, jid, 2, "liked")],
-            pagode=sounds.pagode_today(s.data_dir, {t.get("sfx") for t in past[0]} if past else set()) if g.get("sfx_mode") == "sim" else "", about=g.get("about") or "", strict=trigger != "auto", picks=[p["text"] for p in picks or []], wanted=wanted,
+            pagode=sounds.pagode_today(s.data_dir, {t.get("sfx") for t in past[0]} if past else set()) if g.get("sfx_mode") == "sim" else "", real=real, heard=heard, about=g.get("about") or "", strict=trigger != "auto", picks=[p["text"] for p in picks or []], wanted=wanted,
         )
         for t in turns:
-            t.text, t.song = swap(t.text), swap(t.song)
+            t.text = swap(t.text)
         if not isinstance(turns, script_writer.Script):
             turns = script_writer.Script(turns)
         st = compute_stats(rows, tz=s.tz)
         turns.stats = {"total": st.get("total", 0), "ranking": [list(x) for x in st.get("ranking", [])]}
-        engine = _record(s, db, eff, jid, ep_id, turns, picks_all, now)
+        engine = _record(s, db, eff, jid, ep_id, turns, picks_all, now, tmp)
     except Exception as e:  # noqa: BLE001
         log.exception("Falha ao gerar episódio")
         db.update_episode(ep_id, status="erro", error=str(e)[:300])
         return {"status": "erro", "erro": str(e)[:300]}
+    finally:
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
 
     if not send:
         return {"status": "gerado", "episodio": ep_id, "voz": engine}

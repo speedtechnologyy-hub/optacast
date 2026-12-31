@@ -3,6 +3,7 @@ import wave
 from pathlib import Path
 
 RATE = 24000
+SOLO = 5.0  # segundos da banda sozinha, depois que o vencedor do troféu é chamado
 
 
 def _ffmpeg(*args: str) -> None:
@@ -104,8 +105,13 @@ def _assemble_speech(wavs, marks, sfx, names=None, effects=None, where=None):
     for i, w in enumerate(wavs):
         if i:
             eff = effects.get(names[i]) if (names and effects and i < len(names) and names[i]) else None
-            if eff is not None and names[i] == "pagode" and where is not None:
-                where.append((sum(map(len, out)) + int(RATE * 0.18), len(eff)))
+            if names and i < len(names) and names[i] in ("entra", "banda") and where is not None:
+                hold = int(RATE * (0.35 if names[i] == "entra" else SOLO))  # a banda entra por baixo do troféu; depois toca sozinha
+                where.append((names[i], sum(map(len, out)), hold))
+                out += [np.zeros(hold, dtype="float32"), _read(w)]
+                continue
+            if eff is not None and where is not None and (names[i] == "pagode" or names[i].startswith("audio_")):
+                where.append((names[i], sum(map(len, out)) + int(RATE * 0.18), len(eff)))
             if eff is not None:  # efeito de piada: um respiro, o efeito, e a fala seguinte
                 out += [np.zeros(int(RATE * 0.18), dtype="float32"), eff, np.zeros(int(RATE * 0.12), dtype="float32")]
             elif marks[i] and sfx is not None:
@@ -151,6 +157,8 @@ def build_episode(
     bg_music: bool = True,
     bg_volume: float = 0.08,
     pagode: "Path | None" = None,
+    band: "Path | None" = None,
+    clips: "dict[str, Path] | None" = None,
 ) -> tuple[Path, Path]:
     """Vinheta + conversa + vinheta, com música de fundo contínua que abaixa quando alguém fala.
 
@@ -170,7 +178,7 @@ def build_episode(
     sfx = None
     names = getattr(voice_wavs, "sfx_names", None)
     effects = {}
-    for nm in {n for n in (names or []) if n}:
+    for nm in {n for n in (names or []) if n and n not in ("entra", "banda") and n not in (clips or {})}:
         def _none(_p, nm=nm):  # sem arquivo enviado e sem versão sintética: sem efeito
             raise FileNotFoundError(nm)
 
@@ -184,13 +192,21 @@ def build_episode(
     if pagode:
         x = _read(to_wav(pagode, work / "sfx_pagode.wav"))
         effects["pagode"] = x * (0.85 / (float(np.abs(x).max()) or 1.0))
+    for nm, f in (clips or {}).items():  # voz real de alguém do grupo, no mesmo volume dos apresentadores
+        if f.exists():
+            x, ref = _read(to_wav(f, work / f"{nm}_ok.wav")), np.concatenate([_read(w) for w in voice_wavs])
+            loud = lambda v: float(np.sqrt((v[np.abs(v) > 0.01] ** 2).mean())) if (np.abs(v) > 0.01).any() else 1.0
+            effects[nm] = np.clip(x * min(8.0, 1.05 * loud(ref) / loud(x)), -0.95, 0.95).astype("float32")
     where: list = []
     voice = _assemble_speech(voice_wavs, marks, _read(sfx) if sfx else None, names, effects, where)
-    if pagode and not where:  # não achou a pausa certa no meio: a música fecha o episódio
-        where.append((len(voice) + int(RATE * 0.2), len(effects["pagode"])))
+    if band and not any(n == "banda" for n, _a, _b in where):
+        where.append(("banda", len(voice), int(RATE * SOLO)))
+        voice = np.concatenate([voice, np.zeros(int(RATE * SOLO), dtype="float32")])
+    if pagode and not any(n == "pagode" for n, _a, _b in where):  # não achou a pausa certa no meio: a música fecha o episódio
+        where.append(("pagode", len(voice) + int(RATE * 0.2), len(effects["pagode"])))
         voice = np.concatenate([voice, np.zeros(int(RATE * 0.2), dtype="float32"), effects["pagode"]])
     intro = asset("intro", jingle.make_intro)
-    outro = asset("outro", jingle.make_outro)
+    outro = np.zeros(int(RATE * 1.6), dtype="float32") if band else asset("outro", jingle.make_outro)  # a banda fecha o episódio
 
     lead = int(min(2.8, len(intro) / RATE * 0.7) * RATE)  # onde a voz começa
     out_at = lead + len(voice) - int(0.8 * RATE)  # onde a vinheta final começa
@@ -215,12 +231,24 @@ def build_episode(
         tail = min(total, int(3.0 * RATE))
         fade[-tail:] *= np.linspace(1, 0, tail)
         gain = (0.28 * (1 - duck) + bg_volume * duck) * fade  # alto nas pausas, baixinho na fala
-        for at, n in where:  # o fundo cala enquanto a banda toca
+        tune = min((at for n, at, _l in where if n in ("entra", "banda")), default=None)
+        for nm, at, n in where:  # o fundo cala enquanto toca o pagode ou um áudio de verdade
+            if nm in ("entra", "banda"):
+                at, n = tune, total
             a, b, r = lead + at, lead + at + n, int(0.4 * RATE)
             hush = np.interp(np.arange(total), [a - r, a, b - r, b], [1.0, 0.0, 0.0, 1.0])
             gain = gain * hush
         music += loop * gain
     mix += music
+    if band:
+        at = lead + min(a for n, a, _l in where if n in ("entra", "banda"))
+        x = _read(to_wav(band, work / "banda.wav")).copy()
+        x = x[:total - at] * (0.16 / (float(np.sqrt((x ** 2).mean())) or 1.0))
+        g = 1.0 - 0.8 * duck[at:at + len(x)]  # baixinha sob a fala, cheia quando ninguém fala
+        r, f = int(0.25 * RATE), min(len(x) // 3, int(1.8 * RATE))
+        x[:r] *= np.linspace(0, 1, r)
+        x[-f:] *= np.linspace(1, 0, f)
+        mix[at:at + len(x)] += x * g
     peak = float(np.abs(mix).max())
     if peak > 0.95:
         mix *= 0.95 / peak

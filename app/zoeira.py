@@ -324,41 +324,18 @@ def _line(x: dict) -> str:
     return f"[{x['when']}] {x['tipo'].upper()} (nota {x['nota']:g}) {x['titulo']}: {x['contexto']}" + "".join(f'\n   > {f}' for f in x["falas"])
 
 
-TROPHY = """Você escreve o final de um podcast de humor de um grupo de WhatsApp: o "Troféu Vacilão do Dia"{song_head}.
+TROPHY = """Você escreve o final de um podcast de humor de um grupo de WhatsApp: o "Troféu Vacilão do Dia".
 Leia o roteiro de hoje e escolha UMA pessoa: quem passou a maior vergonha ou fez o maior vacilo. Use SOMENTE o que está no roteiro.
 - "premio": fala de {a}, até 28 palavras: anuncia o Troféu Vacilão do Dia, diz o nome e o motivo, como locutor de premiação sem vergonha na cara. Não repita piada que já está no roteiro.
-- "deixa": fala de {b}, até 12 palavras: {cue}
-{song}Regras: português do Brasil falado, palavrão liberado. Não use orientação sexual, raça, região, religião ou doença como xingamento, nem nada sexual com menor de idade. Não invente fato. Não zoe trabalho, doença ou morte de verdade. Nada de "viciados".
+- "reacao": fala de {b}, até 20 palavras: zoa o vencedor em cima do motivo, com a piada mais forte.
+- "deixa": fala de {a}, até 12 palavras: {cue}
+Regras: português do Brasil falado, palavrão liberado. Não use orientação sexual, raça, região, religião ou doença como xingamento, nem nada sexual com menor de idade. Não invente fato. Não zoe trabalho, doença ou morte de verdade. Nada de "viciados".
 {about}
-Responda SOMENTE com JSON: {{"quem":"","premio":"","deixa":"","versos":["","","",""],"refrao":["",""]}}
+Responda SOMENTE com JSON: {{"quem":"","premio":"","deixa":"","reacao":""}}
 
 ROTEIRO:
 {script}
 """
-
-SONG = """- "versos": letra de um pagode zoando o vencedor, 4 versos. Cada verso tem de 7 a 11 sílabas, com ritmo de quem fala debochado em cima do samba, e é uma frase que se entende sozinha. O verso 1 rima com o 2 e o 3 rima com o 4, com rima de verdade no fim da frase ("madrugada" com "nada", nunca a mesma palavra). Cante UM vacilo só, o do prêmio, sem misturar com outro assunto. Conte o vacilo dele, passo a passo, com o detalhe mais engraçado no verso 4.
-- "refrao": 2 frases de 8 a 12 sílabas que rimam entre si, com o nome dele na primeira, fáceis de o grupo repetir para zoar.
-  Exemplo do jeito (assunto inventado): "Marcou churrasco e sumiu cedo" / "levou a carne e foi sem medo" / "deixou a tropa no portão" / "segurando um pão na mão" // "Ai, Fulano, devolve a picanha" / "que essa vergonha ninguém te ganha".
-  Letra original: não copie nem parodie música que existe. Sem algarismo, sem sigla, sem emoji.
-"""
-
-
-def _rhyme(a: str, b: str) -> bool:
-    """Rima de ouvido: do último som forte até o fim ("cama" com "chama", "bolado" com "fechado"), sem repetir a palavra."""
-    def tail(t: str) -> tuple[str, str]:
-        raw = (re.findall(r"[^\W\d_]+", t.lower()) or [""])[-1]
-        w = re.sub(r"([qg])u(?=[ei])", r"\1", (_words(raw) or [""])[0])
-        strong = bool(re.search(r"([rlz]|[iu]|[áéíóúâêôãõ][oes]?m?s?|[aeo][iu]s?)$", raw))  # tônica no fim: "beber", "portão", "café"
-        return w, (re.findall(r"[aeiou]+[^aeiou]*$" if strong else r"[aeiou]+[^aeiou]+[aeiou]+[^aeiou]*$", w) or [w])[0]
-
-    def last(t: str) -> str:  # "bebida" -> "ida": só o que vem da última vogal forte
-        w, end = tail(t)
-        m = re.search(r"[aeiou]+[^aeiou]+[aeiou]+[^aeiou]*$", end)
-        return m[0] if m else end
-
-    a_word, b_word = tail(a)[0], tail(b)[0]
-    return len(a_word) > 1 and len(b_word) > 1 and a_word != b_word and last(a) == last(b)
-
 
 def _fresh_end(script, recent: list[str], group: str):
     """A despedida não pode ser a de um episódio recente, nem com outras palavras."""
@@ -371,34 +348,55 @@ def _fresh_end(script, recent: list[str], group: str):
     return script
 
 
+def _call_clips(script, real: list[dict], s) -> None:
+    """Cada áudio real toca uma vez, na hora em que é chamado. Se a IA esqueceu, alguém chama antes de um assunto novo."""
+    from . import script_writer as sw
+
+    names, seen = {c["sfx"]: c for c in real}, set()
+    for i, t in enumerate(script):
+        if t.sfx.startswith("audio_"):
+            c = names.get(t.sfx)
+            if not c or t.sfx in seen or i >= len(script) - 1 or c["who"].split()[0].lower() not in " ".join(x.text for x in script[max(0, i - 1):i + 1]).lower():
+                t.sfx = ""
+            else:
+                seen.add(t.sfx)
+    for c in real:
+        if c["sfx"] in seen:
+            continue
+        spots = [i for i, t in enumerate(script) if t.transition and i > 3 and not script[i - 1].sfx]
+        if spots:
+            i = spots[-1] if len(spots) < 3 else spots[len(spots) // 2]
+            who = s.host_b if script[i - 1].speaker == s.host_a else s.host_a
+            script.insert(i, sw.Turn(who, "segurando o riso", f"E escuta só o áudio que {c['who'].split()[0]} mandou no grupo.", False, c["sfx"]))
+
+
 def homenagem(script, s, about: str = "", pagode: str = ""):
     """Troféu Vacilão do Dia antes da despedida. `pagode`: som que toca logo depois. Se a IA falhar, o episódio sai sem."""
     from . import script_writer as sw
-    from .pagode import syllables
     from .sounds import is_base
     from .textutil import for_script
 
-    sing = is_base(pagode)  # só a banda: os dois cantam a letra do dia por cima
+    band = is_base(pagode)  # a banda já entra por baixo do anúncio
     text = "\n".join(f"{t.speaker}: {t.text}" for t in script)
     end = next((i for i in range(len(script) - 1, 1, -1) if script[i].transition), len(script) - 1)
     end = max(end, len(script) - 2)  # a despedida são as últimas falas
     host = s.host_b if script[end - 1].speaker == s.host_a else s.host_a
     other = s.host_a if host == s.host_b else s.host_b
-    ask = TROPHY.format(a=host, b=other, about=about, script=text, song=SONG if sing else "", song_head=" e a letra do pagode em homenagem a ele" if sing else "", cue="puxa o pagode em homenagem ao vencedor, tipo chamando a banda." if pagode else "o remate mais engraçado sobre ele.")
+    ask = TROPHY.format(a=host, b=other, about=about, script=text, cue="chama o pagode em homenagem ao vencedor, falando o nome dele." if pagode else "o remate mais engraçado sobre ele.")
     low = text.lower()
-    for _ in range(4 if sing else 2):  # letra sem rima volta
+    for _ in range(2):
         try:
             d = _json(sw._generate(s, ask, json_mode=True, temperature=1.0, timeout_s=45))
             who = str(d.get("quem") or "").strip()
             prize, cue = _line_only(d.get("premio")), _line_only(d.get("deixa"))
             if not who or who.split()[0].lower() not in low or not 5 <= len(prize.split()) <= 45 or not cue:
                 raise ValueError("troféu fora do combinado")
-            song = [re.sub(r"[^\w\s,'!?-]", "", " ".join(str(x).split())) for x in [*(d.get("versos") or [])[:4], *(d.get("refrao") or [])[:2]]] if sing else []
-            if sing and (len(song) != 6 or any(not 4 <= syllables(x) <= 16 or _NO.search(x) or re.search(r"\d|\b[b-df-hj-np-z]\b", x.lower()) for x in song)
-                         or not all(_rhyme(song[i], song[i + 1]) for i in (0, 2, 4))):
-                raise ValueError("letra fora do combinado")
-            script[end:end] = [sw.Turn(host, "locutor de premiação, debochado", for_script(prize), True),
-                               sw.Turn(other, "animada, puxando a música", for_script(cue), False, pagode, "\n".join(song))]
+            joke = _line_only(d.get("reacao"))
+            add = [sw.Turn(host, "locutor de premiação, debochado, por cima da música" if band else "locutor de premiação, debochado", for_script(prize), True)]
+            if joke:
+                add.append(sw.Turn(other, "gargalhando", for_script(joke)))
+            add.append(sw.Turn(host if joke else other, "animado, chamando a música", for_script(cue), False, pagode))
+            script[end:end] = add
             return script
         except Exception as e:  # noqa: BLE001
             log.warning("troféu: %s", str(e)[:140])
@@ -504,7 +502,7 @@ def _hello(script, recent: list[str], group: str):
 def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, words: int, sfx, recent: list[str] | None,
           liked: list[str] | None, weekly: dict | None = None, strict: bool = False,
           picks: list[str] | None = None, wanted: list[str] | None = None, hour: int = 19, memory: list[str] | None = None,
-          about: str = "", pagode: str = ""):
+          about: str = "", pagode: str = "", real: list[dict] | None = None, heard: str = ""):
     """Roteiro completo de zoeira. `strict` (geração manual): ou a IA principal faz o humor, ou para com SemHumor.
     `picks`: histórias que o dono marcou no painel. `wanted`: pedaços de frase que ele escreveu, procurados na conversa."""
     from . import script_writer as sw
@@ -535,6 +533,12 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
         must = ("PAUTA DO EPISÓDIO\nHISTÓRIAS (conte as 3 que rendem mais risada; guerra entra sempre):\n" + "\n".join(_line(x) for x in top[:7])
                 + "\n\nPÉROLAS (as frases reais mais engraçadas; pelo menos 7 delas entram INTEIRAS, nas histórias ou na rodada, começando pelas primeiras):\n"
                 + "\n".join(f"- {f} (contexto: {x['contexto'][:160]})" for x, f in gems) + "\n\n") if top else ""
+    if real:
+        must += ("ÁUDIO REAL (a voz da própria pessoa toca no episódio, é o que mais faz rir). Para CADA um: uma fala conta a situação e TERMINA chamando o áudio, "
+                 "tipo \"aí o Fulano mandou essa:\", com o nome dele e o campo \"sfx\" igual ao código. NÃO diga nem adiante o que ele fala. A fala seguinte, do outro, reage ao que foi dito.\n"
+                 + "\n".join(f"- {c['sfx']}: {c['who']} diz \"{c['fala']}\"" for c in real) + "\n\n")
+    if heard:
+        must += "O QUE O GRUPO ACHOU DOS ÚLTIMOS EPISÓDIOS (faça mais do tipo de coisa que fez rir e menos do que reclamaram; os assuntos têm que ser novos):\n" + heard + "\n\n"
     worn = _worn(recent or [])
     must += (f"ABERTURA DE HOJE: a primeira fala SEMPRE cumprimenta a galera pelo nome do grupo e diz que está começando o podcast do dia, com palavras novas; ninguém começa a contar história antes disso. Depois, {random.choice(OPENINGS)}. DESPEDIDA DE HOJE: {random.choice(ENDINGS)}. Isto vale mais que a abertura e a despedida "
              "fixas pedidas em outro lugar. Nunca chame a galera de \"viciados\", nem comece com \"Salve\".\n")
@@ -553,7 +557,7 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     prompt = head + day + tail
     laughs = ("\n\nONDE A GALERA MAIS RIU (conversa original, boa fonte de falas reais):\n" + momentos.material(found[:14])) if found else ""
     past = (liked or [])[:2]  # só o que o dono marcou como bom: o último episódio pode ter sido ruim
-    script, model, why = None, "", ""
+    script, model, why, lost = None, "", "", ""
     # no automático, a IA reserva é o último recurso; na mão, sem a principal não grava
     # hora para acabar cada tentativa: o episódio nunca passa de uns 9 minutos nesta etapa
     for main_only, wait, stop in [(True, 0, 330)] + [(True, w, 450) for w in WAITS] + ([] if strict else [(False, 0, 560)]):
@@ -577,6 +581,7 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
                 raise RuntimeError(f"o retoque devolveu só {len(funny)} falas")
             funny.memory, funny.summary = funny.memory or draft.memory, funny.summary or draft.summary
             script, model, why = funny, getattr(sw._used, "model", ""), ""
+            lost = getattr(sw._used, "why", "")
             break
         except Exception as e:  # noqa: BLE001
             why = f"[{_cause(e)}] {type(e).__name__}: {e}"[:260]
@@ -590,6 +595,7 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     script = trim(sw.fix_total(review(script, source, dataclasses.replace(s, deadline=time.time() + 100), facts, agenda_txt, about), stats))
     if sw.count_words(script) > LIMIT + 15:
         script = sw.fit_length(script, dataclasses.replace(s, deadline=time.time() + 45), words)
+    _call_clips(script, real or [], s)
     script = sw.limit_sfx(sw.polish(sw.fix_names(script, names or [], transcript)), sfx)
     script = _fresh_end(_hello(script, recent or [], group), recent or [], group)
     script = homenagem(script, dataclasses.replace(s, deadline=time.time() + 100), about, pagode)
@@ -598,5 +604,5 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
                       for x in sorted(items, key=lambda x: -x["nota"])[:40]] or [{"when": m.when, "who": m.who, "text": m.text} for m in found]
     if model and model != s.text_model:
         script.warn = ("A cota da IA principal acabou ou ela estava lotada: a IA reserva escreveu este, e costuma sair menos engraçado."
-                       if "lite" in model else f"Escrito pela segunda IA ({model}), porque a principal não respondeu.")
+                       if "lite" in model else f"Escrito pela segunda IA ({model}), porque a principal não respondeu. Motivo: {lost or 'desconhecido'}")
     return script

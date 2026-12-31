@@ -47,6 +47,11 @@ def _allow_today(limit: int) -> bool:
 
 
 def understand(s: Settings, kind: str, data: bytes, mime: str) -> str:
+    return " ".join(ask_about(s, data, mime, PROMPTS[kind]).split())[:MAX_TEXT]
+
+
+def ask_about(s: Settings, data: bytes, mime: str, prompt: str) -> str:
+    """Uma pergunta sobre um áudio ou uma imagem, para a IA leve."""
     from google import genai
     from google.genai import types
 
@@ -57,8 +62,8 @@ def understand(s: Settings, kind: str, data: bytes, mime: str) -> str:
         for key in gemini_keys(s):
             try:
                 resp = genai.Client(api_key=key).models.generate_content(
-                    model=model, contents=[types.Part.from_bytes(data=data, mime_type=mime), PROMPTS[kind]])
-                return " ".join((resp.text or "").split())[:MAX_TEXT]
+                    model=model, contents=[types.Part.from_bytes(data=data, mime_type=(mime or "").split(";")[0] or "audio/ogg"), prompt])
+                return resp.text or ""
             except Exception as e:  # noqa: BLE001
                 last = e
     raise last or RuntimeError("sem modelo para mídia")

@@ -23,7 +23,6 @@ class Turn:
     text: str
     transition: bool = False  # começa um assunto novo: toca um efeito sonoro antes
     sfx: str = ""  # efeito de piada que toca DEPOIS desta fala: "rimshot" ou "trombone"
-    song: str = ""  # letra do pagode, cantada DEPOIS desta fala, um verso por linha
 
 
 class Script(list):
@@ -265,7 +264,7 @@ def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: fl
             if not text.strip():  # o Google barrou ou cortou a resposta: diz o motivo em vez de virar erro de leitura
                 fb, cand = getattr(res, "prompt_feedback", None), (getattr(res, "candidates", None) or [None])[0]
                 raise RuntimeError(f"resposta vazia ({getattr(fb, 'block_reason', None) or getattr(cand, 'finish_reason', None) or 'sem motivo'})")
-            _used.model = model
+            _used.model, _used.why = model, str(first_real or "")[:160]
             _slow.pop(model, None)
             if i:
                 log.warning("Gemini: usei o modelo reserva %s", model)
@@ -551,13 +550,15 @@ def limit_sfx(script: "Script", allowed) -> "Script":
     """Garante no código: um efeito só, dos liberados."""
     allowed, used, last = dict(allowed or {}), set(), -9
     for i, t in enumerate(script):
+        if t.sfx.startswith("audio_"):  # voz real de alguém do grupo: não conta como efeito
+            continue
         if t.sfx and (t.sfx not in allowed or t.sfx in used or len(used) >= MAX_SFX or i - last < 3):
             t.sfx = ""
         if t.sfx:
             used.add(t.sfx)
             last = i
     if allowed and not used:  # a IA esqueceu: entra na última risada do miolo
-        mid = [t for t in script[2:-1] if "<laugh>" in t.text]
+        mid = [t for t in script[2:-1] if "<laugh>" in t.text and not t.sfx]
         if mid:
             mid[-1].sfx = next((n for n in ("rimshot", "trombone") if n in allowed), next(iter(allowed)))
     return script
@@ -647,7 +648,7 @@ def write_script(
     memory: list[str] | None = None, weekly: dict | None = None, names: list[str] | None = None,
     sfx: "dict[str, str] | None" = None, recent: list[str] | None = None,
     liked: list[str] | None = None, strict: bool = False,
-    picks: list[str] | None = None, wanted: list[str] | None = None, about: str = "", pagode: str = "",
+    picks: list[str] | None = None, wanted: list[str] | None = None, about: str = "", pagode: str = "", real: list[dict] | None = None, heard: str = "",
 ) -> Script:
     """`strict`: sem o retoque de humor, para com erro em vez de devolver o rascunho (geração manual)."""
     full_transcript = transcript
@@ -657,7 +658,7 @@ def write_script(
     if s.tone == "zoeira":  # modo próprio: garimpo + roteiro + remendo
         from . import zoeira
         return zoeira.write(full_transcript, s, strip_emoji(group_name) or "grupo", stats or {"total": 0, "ranking": []}, names, words,
-                            sfx, recent, liked, weekly, strict, picks, wanted, hour, memory, about, pagode)
+                            sfx, recent, liked, weekly, strict, picks, wanted, hour, memory, about, pagode, real, heard)
     if busy:
         size_rule = ("Dia movimentado: mire em 2 minutos e meio, NUNCA mais de 3 minutos. Passe por TODOS os "
                      "assuntos relevantes do dia, ainda que de forma resumida (tretas, disputas, mudanças de guild/clã, "
