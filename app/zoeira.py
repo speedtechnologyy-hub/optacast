@@ -1,8 +1,8 @@
-"""Modo zoeira: a receita do episódio que o grupo aprovou (28/12, 18:00), cobrindo o dia inteiro.
+"""Modo zoeira: poucas histórias bem contadas (5) e uma rodada relâmpago curta (4), nunca lista de manchetes.
 
 1. pauta: a IA leve lê o dia parte por parte e lista cada acontecimento; o código confere as falas, acha onde a galera riu e define o que não pode faltar.
 2. roteiro e retoque de humor: os mesmos dois passos e os mesmos textos daquele episódio, com a IA principal.
-3. revisão: devolve apenas as falas com problema e uma fala para cada assunto da pauta que ficou de fora."""
+3. revisão: devolve apenas as falas com problema e no máximo 2 falas para história forte que ficou de fora."""
 from __future__ import annotations
 
 import dataclasses
@@ -52,12 +52,12 @@ TONE = ("Tom: COMÉDIA de resenha entre amigos, bem engraçado de verdade (não 
         "Caio: No fim o suporte mandou 'tenta desligar e ligar'. Cinco horas de drama pra isso.\n"
         "Bia: Esse suporte devia ganhar o Oscar de melhor roteiro curto.")
 
-SIZE_BUSY = """Dia movimentado: o episódio pode ter até 3 minutos, NUNCA mais que isso. Passe por TODOS os assuntos relevantes do dia, ainda que de forma resumida (tretas, disputas, mudanças de guild/clã, anúncios, momentos engraçados): até 6 destaques de 2 ou 3 falas curtas e o "restante dos acontecimentos" com até 8 itens de uma frase. Falas curtas e vivas, os dois reagindo um ao outro; corte detalhe, não assunto."""
+SIZE_BUSY = """Episódio de até 3 minutos, NUNCA mais que isso: 5 destaques contados como história (4 a 6 falas curtas cada) e uma rodada relâmpago de 4 itens, uma fala cada. O que não couber fica de fora: melhor 5 histórias engraçadas que 20 manchetes."""
 SIZE_CALM = """Episódio de uns 2 a 3 minutos no máximo. Seja enxuto: 3 destaques no máximo, cada um em poucas falas, e o "restante dos acontecimentos" em no máximo 4 itens bem curtos. Sem enrolação."""
-DEPTH_BUSY = """Em dia movimentado, prefira cobrir cada assunto importante com uma ou duas falas curtas a deixar assuntos de fora; mantenha o humor em cima do que realmente foi dito."""
+DEPTH_BUSY = """Conte cada destaque do começo ao fim: a situação, o que piorou, a fala real mais engraçada e como acabou, com os dois reagindo no meio. Assunto que só dá para citar em uma frase vai para a rodada relâmpago ou sai."""
 DEPTH_CALM = """Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas."""
 
-PAST = """EPISÓDIOS QUE JÁ FORAM AO AR (o grupo riu muito). Use o MESMO formato, ritmo, energia e quantidade de assuntos. As piadas, comparações e apelidos têm que ser novos, e eles não são fonte de fatos de hoje. O que está neles JÁ FOI CONTADO: não repita nem relembre nada disso, nem para dizer "de novo". Fale só do material novo:
+PAST = """EPISÓDIOS QUE JÁ FORAM AO AR (o grupo riu muito). Use o mesmo ritmo e energia. As piadas, comparações e apelidos têm que ser novos, e eles não são fonte de fatos de hoje. O que está neles JÁ FOI CONTADO: não repita nem relembre nada disso, nem para dizer "de novo". Fale só do material novo:
 <<<
 {past}
 >>>
@@ -91,11 +91,23 @@ COMO FAZER RIR:
 - Rodada relâmpago do restante: uma frase de fato + meia linha de zoeira por item.
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
 - EFEITO SONORO (campo "sfx"): {sfx_rule} Demais falas: "".
-- TODA história e todo item da rodada termina numa patada desbocada em cima daquele mesmo assunto. Nenhuma fala só informa e vai embora.
+- TODA história termina numa patada desbocada em cima daquele mesmo assunto.
 - Use <laugh> em 3 a 5 das melhores piadas, nunca em todas.
 
-O DIA INTEIRO TEM QUE APARECER:
-- Passe por tudo que mexeu com o grupo, nesta ordem de importância: guerra e treta de guild ou de lado (quem bateu, quem apanhou, placar se tiver, e o que cada lado falou depois), novidade do servidor ou do grupo (o que entrou, o que atrasou, o que quebrou e a reação da galera), treta e zoeira entre pessoas, e as pérolas soltas. Os itens da PAUTA OBRIGATÓRIA entram TODOS: os 4 ou 5 mais fortes viram história (3 ou 4 falas curtas) e os outros vão na rodada relâmpago, um por fala, com nome, o que aconteceu e a zoada em até umas 18 palavras.
+MENOS ASSUNTO, MAIS HISTÓRIA (vale mais que qualquer outra regra de formato):
+- As HISTÓRIAS da pauta viram cenas de 4 a 6 falas curtas cada, com guerra e treta de guild ou de lado primeiro. Itens da pauta sobre a mesma guerra ou a mesma briga são UMA história só. Depois vem a RODADA RELÂMPAGO: 4 itens, uma fala por item (quem, o que aconteceu e a zoada). NÃO passe disso: cortar assunto é melhor que virar lista.
+- Cada história anda assim: (1) a situação, simples, para quem não leu o grupo; (2) o outro pergunta ou duvida, e a coisa piora; (3) a fala real mais absurda, lida igual; (4) os dois piram em cima DAQUELE detalhe, um piorando a piada do outro; (5) remate. Uma fala continua a anterior: quem responde usa algo que o outro acabou de dizer.
+- Isto NÃO é piada, é locutor gritando: adjetivo no lugar da graça ("vergonha histórica", "puro ódio", "surra em alta definição", "coração de cristal", "calma de matador"), xingar no fim sem motivo, e fala que só dá a notícia com exclamação. Piada é uma imagem inesperada tirada do detalhe real.
+- Pontue como gente fala: ponto e interrogação na maioria. Exclamação em no máximo uma de cada quatro falas.
+
+EXEMPLO DO NÍVEL ESPERADO (história inventada: copie o jeito, nunca o assunto nem as piadas):
+{a}: O Fulano organizou churrasco, cobrou trinta conto de cada um, e na hora sumiu.
+{b}: Sumiu com o dinheiro ou com a carne?
+{a}: Com os dois. Onze da noite ele me manda foto de picanha e escreve: "tropa, deu imprevisto".
+{b}: Imprevisto o caralho, o imprevisto tava ao ponto, com farofa.
+{a}: E o Beltrano respondeu: "fiquei duas horas no portão segurando um pão de alho".
+{b}: Duas horas, porra. Esse pão de alho já é dependente dele no imposto de renda. <laugh>
+
 - Todo assunto chega com CONTEXTO: quem, o quê e por causa de quê, em meia frase, para quem não leu o grupo entender. Fala solta, sem dizer de onde veio, sai.
 - "QUEM É QUEM" foi escrito pelo dono do grupo e é verdade: use os cargos, apelidos e rivalidades para zoar certo.
 - Conte só o que está no material de agora. Ele começa logo depois do último episódio que foi ao ar. Nada de "lembra de ontem", "outra vez" ou "de novo" sobre coisa que não está aqui.
@@ -196,7 +208,7 @@ def review(script, source: str, s, facts: str, must: str = "", about: str = ""):
         extra += "\n- estas falas citam entre aspas algo que não achei na conversa, confira: " + ", ".join(map(str, fake)) + ";"
     missing = ""
     if must:
-        room = max(1, min(8, (LIMIT - sw.count_words(script)) // 19))  # quantas falas ainda cabem no tempo
+        room = max(1, min(2, (LIMIT - sw.count_words(script)) // 19))  # poucas: encher de item vira lista
         missing = (f"FALTOU NO ROTEIRO: a galera vai cobrar os assuntos abaixo. Para os {room} mais engraçados que realmente não foram citados, escreva "
                    "em \"add\" UMA fala para cada, de até 20 palavras: quem, o que aconteceu e uma patada no final, desbocada, sobre aquele "
                    "assunto mesmo. Tem que dar para entender sem ter lido o grupo. Sem inventar fato.\n" + must + "\n\n")
@@ -205,7 +217,7 @@ def review(script, source: str, s, facts: str, must: str = "", about: str = ""):
         got = _json(sw._generate(s, CHECK.format(facts=facts, material=source, script=body, extra=extra, missing=missing, about=about),
                                  json_mode=True, temperature=0.6, timeout_s=80))
         fixes = got.get("fix") or []
-        adds = [_line_only(a.get("text")) for a in got.get("add") or [] if isinstance(a, dict)][:8] if must else []
+        adds = [_line_only(a.get("text")) for a in got.get("add") or [] if isinstance(a, dict)][:2] if must else []
         todo = {int(f["i"]): _line_only(f.get("text")) for f in fixes
                 if isinstance(f, dict) and str(f.get("i", "")).isdigit() and int(f["i"]) < len(script)}
     except Exception as e:  # noqa: BLE001
@@ -352,8 +364,8 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
         agenda_txt = "\n\n".join(chosen)
         must = "PAUTA OBRIGATÓRIA (escolhida pelo dono do grupo, entra tudo, com contexto):\n" + agenda_txt + "\n\n"
     else:
-        agenda_txt = "\n".join(f"{i}. {_line(x)}" for i, x in enumerate(top, 1))
-        must = f"PAUTA OBRIGATÓRIA (todos têm que aparecer no episódio):\n{agenda_txt}\n\n" if top else ""
+        must = ("PAUTA DO EPISÓDIO\nHISTÓRIAS (conte as 5 que rendem mais risada; guerra entra sempre):\n" + "\n".join(_line(x) for x in top[:7])
+                + "\n\nRODADA RELÂMPAGO (escolha as 4 mais engraçadas):\n" + "\n".join(_line(x) for x in top[7:]) + "\n\n") if top else ""
     busy = int(stats.get("total") or 0) >= s.busy_messages
     head, tail = sw.PROMPT.format(
         a=s.host_a, b=s.host_b, podcast=s.podcast_name, words=words, size_rule=SIZE_BUSY if busy else SIZE_CALM,
@@ -364,7 +376,7 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     head += about + must
     prompt = head + day + tail
     laughs = ("\n\nONDE A GALERA MAIS RIU (conversa original, boa fonte de falas reais):\n" + momentos.material(found[:14])) if found else ""
-    past = [*(liked or []), *[r for r in recent or [] if r not in (liked or [])]][:2]
+    past = (liked or [])[:2]  # só o que o dono marcou como bom: o último episódio pode ter sido ruim
     script, model, why = None, "", ""
     # no automático, a IA reserva é o último recurso; na mão, sem a principal não grava
     # hora para acabar cada tentativa: o episódio nunca passa de uns 9 minutos nesta etapa
@@ -397,7 +409,7 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
         raise sw.SemHumor(f"humor falhou, parei antes de gravar: {why}")
     source = transcript if len(transcript) <= 240_000 else day + laughs
     if not chosen:  # cobra só o que ficou de fora de verdade, olhando além da pauta obrigatória
-        agenda_txt = "\n".join(_line(x) for x in left_out(_must(items, 26), script)[:14])
+        agenda_txt = "\n".join(_line(x) for x in left_out(top[:5], script))
     script = trim(sw.fix_total(review(script, source, dataclasses.replace(s, deadline=time.time() + 100), facts, agenda_txt, about), stats))
     if sw.count_words(script) > LIMIT + 15:
         script = sw.fit_length(script, dataclasses.replace(s, deadline=time.time() + 45), words)
