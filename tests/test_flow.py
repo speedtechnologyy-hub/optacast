@@ -2040,5 +2040,8 @@ def test_trofeu_com_banda_traz_a_letra(monkeypatch):
     monkeypatch.setattr(sw, "_generate", lambda *a, **k: json.dumps(d))
     s = z.homenagem(base(), main.S, "", "x_pagode_base")
     assert sounds.is_base(s[3].sfx) and len(s[3].song.splitlines()) == 6
+    assert z._rhyme("volta pra cama", "ninguém te chama") and z._rhyme("ficou bolado", "olho fechado") and z._rhyme("culpa é da gente", "já tava quente") and not z._rhyme("às quatro horas", "vergonha agora")
+    fim = z._fresh_end(sw.Script([sw.Turn("Caio", "", "Oi"), sw.Turn("Bia", "", "Se o telefone tocar às três da manhã, não atende que é o Nunes!")]), ["a\nE se tocar o telefone às três da manhã, não atende, que é o Nunes!"], "Grupo")
+    assert "Nunes" not in fim[1].text
     d["versos"] = d["versos"][:2]
     assert len(z.homenagem(base(), main.S, "", "x_pagode_base")) == 4  # letra incompleta não vai ao ar

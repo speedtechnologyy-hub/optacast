@@ -336,11 +336,39 @@ ROTEIRO:
 {script}
 """
 
-SONG = """- "versos": letra de um pagode zoando o vencedor, 4 versos. Cada verso tem de 7 a 11 sílabas, com ritmo de quem fala debochado em cima do samba, e é uma frase que se entende sozinha. O verso 1 rima com o 2 e o 3 rima com o 4, com rima de verdade ("madrugada" com "nada"). Conte o vacilo dele, passo a passo, com o detalhe mais engraçado no verso 4.
+SONG = """- "versos": letra de um pagode zoando o vencedor, 4 versos. Cada verso tem de 7 a 11 sílabas, com ritmo de quem fala debochado em cima do samba, e é uma frase que se entende sozinha. O verso 1 rima com o 2 e o 3 rima com o 4, com rima de verdade no fim da frase ("madrugada" com "nada", nunca a mesma palavra). Cante UM vacilo só, o do prêmio, sem misturar com outro assunto. Conte o vacilo dele, passo a passo, com o detalhe mais engraçado no verso 4.
 - "refrao": 2 frases de 8 a 12 sílabas que rimam entre si, com o nome dele na primeira, fáceis de o grupo repetir para zoar.
   Exemplo do jeito (assunto inventado): "Marcou churrasco e sumiu cedo" / "levou a carne e foi sem medo" / "deixou a tropa no portão" / "segurando um pão na mão" // "Ai, Fulano, devolve a picanha" / "que essa vergonha ninguém te ganha".
   Letra original: não copie nem parodie música que existe. Sem algarismo, sem sigla, sem emoji.
 """
+
+
+def _rhyme(a: str, b: str) -> bool:
+    """Rima de ouvido: do último som forte até o fim ("cama" com "chama", "bolado" com "fechado"), sem repetir a palavra."""
+    def tail(t: str) -> tuple[str, str]:
+        raw = (re.findall(r"[^\W\d_]+", t.lower()) or [""])[-1]
+        w = re.sub(r"([qg])u(?=[ei])", r"\1", (_words(raw) or [""])[0])
+        strong = bool(re.search(r"([rlz]|[iu]|[áéíóúâêôãõ][oes]?m?s?|[aeo][iu]s?)$", raw))  # tônica no fim: "beber", "portão", "café"
+        return w, (re.findall(r"[aeiou]+[^aeiou]*$" if strong else r"[aeiou]+[^aeiou]+[aeiou]+[^aeiou]*$", w) or [w])[0]
+
+    def last(t: str) -> str:  # "bebida" -> "ida": só o que vem da última vogal forte
+        w, end = tail(t)
+        m = re.search(r"[aeiou]+[^aeiou]+[aeiou]+[^aeiou]*$", end)
+        return m[0] if m else end
+
+    a_word, b_word = tail(a)[0], tail(b)[0]
+    return len(a_word) > 1 and len(b_word) > 1 and a_word != b_word and last(a) == last(b)
+
+
+def _fresh_end(script, recent: list[str], group: str):
+    """A despedida não pode ser a de um episódio recente, nem com outras palavras."""
+    old = [set(_words(x)) for r in recent for x in r.splitlines()[-3:]]
+    for t in script[-2:]:
+        w = set(_words(t.text))
+        if len(w) >= 6 and any(len(w & o) >= .55 * len(w) for o in old):
+            t.text = random.choice(("Amanhã tem mais vergonha alheia. Se comportem, ou não, que eu preciso de assunto!", "Quem escapou hoje, que se cuide: amanhã eu volto!",
+                                    f"Falou, {group}! Continuem fazendo merda, que eu continuo contando!"))
+    return script
 
 
 def homenagem(script, s, about: str = "", pagode: str = ""):
@@ -358,7 +386,7 @@ def homenagem(script, s, about: str = "", pagode: str = ""):
     other = s.host_a if host == s.host_b else s.host_b
     ask = TROPHY.format(a=host, b=other, about=about, script=text, song=SONG if sing else "", song_head=" e a letra do pagode em homenagem a ele" if sing else "", cue="puxa o pagode em homenagem ao vencedor, tipo chamando a banda." if pagode else "o remate mais engraçado sobre ele.")
     low = text.lower()
-    for _ in range(2):
+    for _ in range(4 if sing else 2):  # letra sem rima volta
         try:
             d = _json(sw._generate(s, ask, json_mode=True, temperature=1.0, timeout_s=45))
             who = str(d.get("quem") or "").strip()
@@ -366,7 +394,8 @@ def homenagem(script, s, about: str = "", pagode: str = ""):
             if not who or who.split()[0].lower() not in low or not 5 <= len(prize.split()) <= 45 or not cue:
                 raise ValueError("troféu fora do combinado")
             song = [re.sub(r"[^\w\s,'!?-]", "", " ".join(str(x).split())) for x in [*(d.get("versos") or [])[:4], *(d.get("refrao") or [])[:2]]] if sing else []
-            if sing and (len(song) != 6 or any(not 4 <= syllables(x) <= 16 or _NO.search(x) or re.search(r"\d", x) for x in song)):
+            if sing and (len(song) != 6 or any(not 4 <= syllables(x) <= 16 or _NO.search(x) or re.search(r"\d|\b[b-df-hj-np-z]\b", x.lower()) for x in song)
+                         or not all(_rhyme(song[i], song[i + 1]) for i in (0, 2, 4))):
                 raise ValueError("letra fora do combinado")
             script[end:end] = [sw.Turn(host, "locutor de premiação, debochado", for_script(prize), True),
                                sw.Turn(other, "animada, puxando a música", for_script(cue), False, pagode, "\n".join(song))]
@@ -562,8 +591,8 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     if sw.count_words(script) > LIMIT + 15:
         script = sw.fit_length(script, dataclasses.replace(s, deadline=time.time() + 45), words)
     script = sw.limit_sfx(sw.polish(sw.fix_names(script, names or [], transcript)), sfx)
-    script = _hello(script, recent or [], group)
-    script = homenagem(script, dataclasses.replace(s, deadline=time.time() + 75), about, pagode)
+    script = _fresh_end(_hello(script, recent or [], group), recent or [], group)
+    script = homenagem(script, dataclasses.replace(s, deadline=time.time() + 100), about, pagode)
     script.model, script.punched, script.warn = model, True, ""
     script.moments = [{"when": x["when"], "who": x["who"], "text": "\n".join([f"{x['titulo'] or x['tipo'].capitalize()}: {x['contexto']}", *x["falas"]])}
                       for x in sorted(items, key=lambda x: -x["nota"])[:40]] or [{"when": m.when, "who": m.who, "text": m.text} for m in found]
