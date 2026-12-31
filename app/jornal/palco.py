@@ -279,5 +279,5 @@ def montar(c: dict, w=520, h=300, foco: float = 520) -> str:
     o += draw + talk
     if c['carimbo'] and not (ob and c['objeto'] in ('placa',)): 
         solto = len(ps) == 1 and not ob
-        o += carimbo(c['carimbo'], *((m + gap * .9, 206) if solto else (m, 208) if talk else (m, 40)), menor=len(ps) == 2)
+        o += carimbo(c['carimbo'], *((m + gap * .9, 206) if solto else (m, 208)), menor=len(ps) == 2)
     return o

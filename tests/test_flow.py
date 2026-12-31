@@ -1911,6 +1911,13 @@ def test_todas_as_cenas_do_jornal_desenham(tmp_path):
         assert Image.open(f).width == 270
 
 
+def test_jornal_guerra_vai_para_a_capa_e_acento_volta():
+    from app import jornal as j
+    d = j.editar({"principal": {"titulo": "Joao vai de fio dental", "cena": {"lugar": "praia"}},
+                  "historias": [{"titulo": "Blue apanha feio da Red", "cena": {"lugar": "batalha"}}]}, "O João foi de fio dental. A Blue apanha feio da Red na guerra.")
+    assert d["principal"]["titulo"].startswith("Blue") and d["historias"][0]["titulo"] == "João vai de fio dental"
+
+
 def test_jornal_conserta_resposta_torta_da_ia_e_tenta_de_novo(monkeypatch):
     from app import jornal as j, script_writer as sw
     good = json.dumps(_CAPA, ensure_ascii=False)
@@ -1923,7 +1930,7 @@ def test_jornal_conserta_resposta_torta_da_ia_e_tenta_de_novo(monkeypatch):
         calls.append(k["light"])
         return "não consegui" if len(calls) < 3 else good
     monkeypatch.setattr(sw, "_generate", gen)
-    assert j.escrever(_FALAS, main.S)["principal"]["titulo"] and calls == [True, True, False]
+    assert j.escrever(_FALAS, main.S)["principal"]["titulo"] and calls == [False, True, True]
 
 
 def test_jornal_vai_junto_com_o_audio_e_falha_nao_derruba(monkeypatch):

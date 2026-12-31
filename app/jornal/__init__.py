@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import re
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 
@@ -37,7 +38,7 @@ CENA: cada história tem um desenho, e quem olha tem que entender o que acontece
 Exemplo: "Fulano chutou Beltrano da guild" = lugar castelo; Fulano, guerreiro, chutando; Beltrano, pessoa, voando; carimbo EXPULSO.
 Varie lugar e pose entre as cenas.
 
-Regras: português do Brasil, sem emoji e sem ponto final nos títulos. Só a primeira letra e os nomes em maiúscula. Palavrão pode, se estiver no roteiro. Não use orientação sexual, raça, região, religião ou doença como xingamento, nem nada sexual com menor de idade. Nada de telefone ou link. Chame as pessoas exatamente como no roteiro.
+Regras: português do Brasil, com todos os acentos, sem emoji e sem ponto final nos títulos. Título é manchete com verbo e graça ("Blue apanha até da Red dormindo"), nunca etiqueta ("Cala a boca na call"). Só a primeira letra e os nomes em maiúscula. Palavrão pode, se estiver no roteiro. Não use orientação sexual, raça, região, religião ou doença como xingamento, nem nada sexual com menor de idade. Nada de telefone ou link. Chame as pessoas exatamente como no roteiro.
 {about}
 Responda SOMENTE com JSON: {{"principal":{{"titulo":"","texto":"","cena":{{"lugar":"","pessoas":[{{"nome":"","quem":"","pose":"","roupa":"","fala":""}}],"objeto":"","texto_objeto":"","carimbo":"","venceu":""}}}},"historias":[{{"titulo":"","texto":"","cena":{{}}}}],"frase":{{"texto":"","autor":""}},"curtas":[{{"nome":"","texto":""}}]}}
 
@@ -92,8 +93,27 @@ def _cena(c, script: str, i: int) -> dict:
             "venceu": _clean(c.get("venceu"), 30).lower()}
 
 
+def _acentos(v, script: str):
+    """A IA às vezes come acento ("Joao", "anuncio"): se no roteiro a palavra só aparece acentuada, volta o acento."""
+    bare = lambda w: "".join(c for c in unicodedata.normalize("NFD", w) if not unicodedata.combining(c))
+    seen = {w.lower() for w in re.findall(r"[^\W\d_]{3,}", script)}
+    full = {bare(w): w for w in seen if bare(w) != w and bare(w) not in seen}
+
+    def word(m):
+        w = m[0]
+        ok = full.get(w.lower())
+        return w if not ok else ok.upper() if w.isupper() else ok[0].upper() + ok[1:] if w[0].isupper() else ok
+
+    if isinstance(v, str):
+        return re.sub(r"[^\W\d_]{3,}", word, v)
+    if isinstance(v, list):
+        return [_acentos(x, script) for x in v]
+    return {k: x if k in ("lugar", "quem", "pose", "roupa", "objeto") else _acentos(x, script) for k, x in v.items()} if isinstance(v, dict) else v
+
+
 def editar(d: dict, script: str) -> dict | None:
     """Confere o que a IA devolveu contra o roteiro: nome, número ou frase que não está lá não entra."""
+    d = _acentos(d, script)
     words, low = _key(script), script.lower()
 
     def true(text: str) -> bool:
@@ -116,6 +136,9 @@ def editar(d: dict, script: str) -> dict | None:
         top = rest.pop(0)
     if not top:
         return None
+    war = next((i for i, x in enumerate(rest) if isinstance(x["cena"], dict) and x["cena"].get("lugar") == "batalha"), None)
+    if war is not None and not (isinstance(top["cena"], dict) and top["cena"].get("lugar") == "batalha"):  # guerra é sempre a capa
+        top, rest[war] = rest[war], top
     stamps = 0
     for i, x in enumerate([top, *rest]):
         x["cena"] = _cena(x["cena"], script, i)
@@ -136,15 +159,15 @@ def editar(d: dict, script: str) -> dict | None:
 
 
 def escrever(turns: list[dict], s, about: str = "") -> dict | None:
-    """Manchetes a partir do roteiro gravado (IA leve, não gasta a cota da principal)."""
+    """Manchetes a partir do roteiro gravado (uma chamada da IA principal; a leve fica de reserva)."""
     from .. import script_writer as sw
     script = "\n".join(re.sub(r"<[^>]+>\s*", "", t["text"]) for t in turns)
     opts = lambda d: ", ".join(f'"{k}" ({v if isinstance(v, str) else v[-1]})' for k, v in d.items())
     prompt = PROMPT.format(script=script, lugares=opts(palco.LUGARES), quem=opts(palco.QUEM), poses=opts(palco.POSES), objetos=opts(palco.OBJETOS),
                            about=f"Quem é quem no grupo: {about}" if about else "")
     best, err = None, None
-    # a IA leve às vezes erra uma vírgula ou aspas: conserta e, se a página veio pobre, pede de novo (a última vez, à IA principal)
-    for temp, light in ((0.8, True), (0.4, True), (0.6, False)):
+    # a IA leve às vezes erra uma vírgula ou aspas: conserta e, se a página veio pobre, pede de novo, para a IA leve
+    for temp, light in ((0.8, False), (0.7, True), (0.4, True)):
         try:
             page = editar(_ler(sw._generate(s, prompt, json_mode=True, temperature=temp, timeout_s=60, light=light)), script)
         except Exception as e:  # noqa: BLE001
