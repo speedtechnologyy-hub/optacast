@@ -221,7 +221,7 @@ def _past_scripts(db, jid: str, limit: int = 3, flag: str = "sent") -> list[list
 
 
 def _brief(turns: list[dict]) -> str:
-    return "\n".join(f"{t.get('speaker', '')}: {t.get('text', '')}" for t in turns)[:4000]
+    return "\n".join(f"{t.get('speaker', '')}: {t.get('text', '')}" for t in turns)[:6000]
 
 
 def sfx_today(past: list[list[dict]], g: dict, data_dir: Path) -> dict[str, str]:
@@ -357,7 +357,7 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0, picks: list
             format_transcript(rows, s.tz), eff, g.get("spoken_name") or g["name"], compute_stats(rows, tz=s.tz),
             now.hour, db.recent_memory(jid), _weekly(s, db, jid, now, end, owner),
             sorted({who for who, _t, _ts in rows}),
-            sfx=sfx_today(past, g, s.data_dir), recent=[_brief(p) for p in past[:2]],
+            sfx=sfx_today(past, g, s.data_dir), recent=[_brief(p) for p in _past_scripts(db, jid, 6, "mp3_path")],  # inclui os testes: o bordão não pode repetir
             liked=[_brief(p) for p in _past_scripts(db, jid, 2, "liked")],
             about=g.get("about") or "", strict=trigger != "auto", picks=[p["text"] for p in picks or []], wanted=wanted,
         )

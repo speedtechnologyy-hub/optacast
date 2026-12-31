@@ -1910,6 +1910,18 @@ def test_todas_as_cenas_do_jornal_desenham(tmp_path):
         assert Image.open(f).width == 270
 
 
+def test_zoeira_nao_repete_a_saudacao():
+    from app import zoeira as z
+    from app.script_writer import Script, Turn
+    old = ["Caio: Salve, viciados do Grupo! Bora.\nBia: Oi.\nCaio: Momento solene da Frase do Dia.\nBia: Tchau.\nCaio: Até amanhã!", "Caio: Chega mais, cambada do Grupo!\nBia: x\nCaio: y"]
+    for first in ("Salve, viciados do Grupo! Hoje teve guerra.", "Fala, viciados! Hoje teve guerra."):
+        sc = z._hello(Script([Turn("Caio", "", first), Turn("Bia", "", "oi")]), old, "Grupo")
+        assert "viciad" not in sc[0].text and not sc[0].text.startswith(("Salve", "Chega mais")) and sc[0].text.endswith("Hoje teve guerra.")
+    ok = Script([Turn("Caio", "", "Plantão urgente, Grupo!")])
+    assert z._hello(ok, old, "Grupo")[0].text == "Plantão urgente, Grupo!"
+    assert "Momento solene da Frase do Dia." in z._worn(old) and "Até amanhã!" in z._worn(old)
+
+
 def test_jornal_guerra_vai_para_a_capa_e_acento_volta():
     from app import jornal as j
     d = j.editar({"principal": {"titulo": "Joao vai de fio dental", "cena": {"lugar": "praia"}},

@@ -8,6 +8,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import random
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -31,8 +32,8 @@ TONE = ("Tom: COMÉDIA de resenha entre amigos, bem engraçado de verdade (não 
         "disseram ou fizeram.\n"
         "REGRAS PARA DAR RISADA DE VERDADE:\n"
         "- NÃO leia lista nem recite quem disse o quê. Os dois CONVERSAM: um conta, o outro reage (espanto, "
-        "ironia, grito, 'peraí', 'não acredito'), e a piada vem do que os APRESENTADORES inventam, não de "
-        "repetir a piada de um membro.\n"
+        "ironia, grito, 'peraí', 'não acredito'), e a graça vem das falas REAIS do grupo e da reação dos "
+        "dois a elas, nunca de comparação inventada.\n"
         "- Cada destaque: 4 a 6 falas curtas de ping-pong, com pelo menos 2 piadas próprias. A última fala "
         "do destaque é o remate (a frase mais engraçada).\n"
         "- Crie UMA brincadeira recorrente (running gag) a partir de algo real do dia e volte a ela 2 ou 3 "
@@ -84,7 +85,7 @@ PUNCH = """Você é roteirista de HUMOR de podcast brasileiro de resenha (estilo
 COMO FAZER RIR:
 - Transforme cada destaque em cena: um conta, o outro reage com espanto, deboche ou grito e eles se zoam. Frases curtas, ritmo de stand-up, remate engraçado na última fala do destaque.
 - A piada precisa ser ESPECÍFICA do que aconteceu (use os detalhes reais: nomes, número da porta, apelidos, falas citadas), nunca genérica tipo "foi um dia quente" ou "derreter a tomada". Piada que serviria para qualquer grupo está proibida.
-- Técnicas: exagero absurdo e específico; falsa seriedade (narrar o perrengue como jornal policial, novela ou partida de futebol); dar apelido ao personagem do dia; um apresentador faz de conta que é o advogado, o médico ou o juiz do caso; resposta rápida que piora a piada do outro; uma brincadeira recorrente que volta 2 ou 3 vezes e fecha o episódio (callback).
+- Técnicas (no máximo duas no episódio inteiro, só se saírem naturais): falsa seriedade (narrar o perrengue como jornal policial, novela ou partida de futebol); dar apelido ao personagem do dia; um apresentador faz de conta que é o advogado, o médico ou o juiz do caso; resposta rápida que piora a piada do outro; uma brincadeira recorrente que volta 2 ou 3 vezes e fecha o episódio (callback).
 - Escreva TODOS os números por extenso (ex.: "trezentas e noventa e oito mensagens", "sessenta"), nunca em algarismos, porque a voz lê o texto. Nunca use "Passando para o restante", "Fechamos por aqui" ou outras frases de locutor.
 - Faça do placar uma zoeira curta, mas MANTENHA o total de mensagens (por extenso) e o nome de quem mais falou, sem recitar lista toda. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
 - A "Frase do dia" vira um momento: um apresentador lê a frase real de forma teatral e o outro reage.
@@ -98,6 +99,9 @@ MENOS ASSUNTO, MAIS HISTÓRIA (vale mais que qualquer outra regra de formato):
 - As HISTÓRIAS da pauta viram cenas de 4 a 6 falas curtas cada, com guerra e treta de guild ou de lado primeiro. Itens da pauta sobre a mesma guerra ou a mesma briga são UMA história só. Depois vem a RODADA RELÂMPAGO: 4 itens, uma fala por item (quem, o que aconteceu e a zoada). NÃO passe disso: cortar assunto é melhor que virar lista.
 - Cada história anda assim: (1) a situação, simples, para quem não leu o grupo; (2) o outro pergunta ou duvida, e a coisa piora; (3) a fala real mais absurda, lida igual; (4) os dois piram em cima DAQUELE detalhe, um piorando a piada do outro; (5) remate. Uma fala continua a anterior: quem responde usa algo que o outro acabou de dizer.
 - Isto NÃO é piada, é locutor gritando: adjetivo no lugar da graça ("vergonha histórica", "puro ódio", "surra em alta definição", "coração de cristal", "calma de matador"), xingar no fim sem motivo, e fala que só dá a notícia com exclamação. Piada é uma imagem inesperada tirada do detalhe real.
+- QUEM FAZ RIR É A GALERA: o ponto alto de cada história é a fala real, de preferência o bate e volta (um falou isso, o outro respondeu aquilo). O apresentador prepara em uma frase, solta a fala inteira, com palavrão, e o outro reage curto (até 10 palavras), como amigo rindo na mesa do bar: concorda, duvida, xinga, toma partido ou pergunta a coisa óbvia que todo mundo pensou.
+- PROIBIDA a piada forçada, em que o apresentador inventa uma cena ou comparação que não tem nada a ver: "se vier item vencido vai na delegacia do consumidor", "prato congelado de quatro queijos", "comeu até a letra do teclado", "Platão e Sócrates tomariam uma surra", "poesia barroca". No máximo UMA comparação em cada história, curta e que qualquer jogador do grupo entenda na hora. Na dúvida, corte a comparação e use outra fala real.
+- Teste cada fala: um amigo falaria isso rindo no áudio do grupo? Se parece texto de comediante de TV ou de redação, reescreva simples.
 - Pontue como gente fala: ponto e interrogação na maioria. Exclamação em no máximo uma de cada quatro falas.
 
 EXEMPLO DO NÍVEL ESPERADO (história inventada: copie o jeito, nunca o assunto nem as piadas):
@@ -117,7 +121,7 @@ LIMITES (não negociáveis):
 - FATOS: só reconte o que está na TRANSCRIÇÃO. Os apresentadores podem exagerar na OPINIÃO e na COMPARAÇÃO, mas nunca afirmar que alguém disse ou fez algo que não aparece.
 - LIBERADO, sem amenizar: palavrão, xingamento entre eles, putaria, duplo sentido, zoeira pesada com nome e o que a própria pessoa contou no grupo. As palavras "gay" e "LGBT" valem quando a graça é a situação ou a pessoa brincando consigo mesma. NÃO use orientação sexual, raça, religião ou doença como xingamento contra uma pessoa, nem lendo a fala de outro: use outra fala. "[censurado]" não se lê nem se adivinha. Nada sexual com criança, adolescente ou filho de ninguém.
 - Assunto sobre o próprio podcast ou robô: ignore.
-- Mantenha a mesma estrutura: saudação com o nome do grupo e boas-vindas ao podcast, total de mensagens e ranking dos DADOS (pode ser com graça, mas com os números certos), destaques, rodada relâmpago, fechamento com a despedida de sempre.
+- Mantenha a mesma estrutura: saudação com o nome do grupo e boas-vindas ao podcast, total de mensagens e ranking dos DADOS (pode ser com graça, mas com os números certos), destaques, rodada relâmpago, fechamento NOVO a cada dia (veja FALAS GASTAS).
 - Nomes exatamente como na lista de PESSOAS. Escreva para ser FALADO (números por extenso, sem emoji nem link).
 - Tamanho: no máximo {words} palavras. Mesmos campos: speaker, style, transition, sfx, text, e "memory"{summary_note}.
 
@@ -334,6 +338,43 @@ def trim(script, limit: int = LIMIT):
     return script
 
 
+OPENINGS = ("já começa no meio da fofoca mais quente do dia, como quem não aguentou esperar, e só depois cumprimenta a galera",
+            "como narrador de futebol entrando em campo, com o placar da maior treta do dia",
+            "como plantão de notícia urgente sobre o maior mico do dia",
+            "um dos dois chega indignado com algo que leu no grupo, e o outro é que dá as boas-vindas",
+            "com uma pergunta absurda para quem está ouvindo, tirada de algo que aconteceu hoje",
+            "como leitura de boletim de ocorrência do dia",
+            "como comandante de avião avisando a turbulência que vem aí, com o que rolou hoje",
+            "os dois discutindo quem foi o maior vacilão do dia, e só então lembram de cumprimentar")
+ENDINGS = ("com um conselho idiota tirado de uma história de hoje", "com uma aposta entre os dois sobre quem vai dar vexame amanhã",
+           "com um agradecimento falso a quem mais passou vergonha hoje", "com um dos dois indo embora por causa de algo que rolou hoje",
+           "com um recado para um personagem do dia", "com a brincadeira que voltou no episódio, virada do avesso")
+HELLOS = ("Chega mais, cambada do {g}!", "Senta que lá vem treta, {g}!", "Boa, tropa do {g}!", "Acorda, {g}!", "Abre o olho, povo do {g}!",
+          "Larga esse teclado e escuta, {g}!", "Cheguei, bando de sem futuro do {g}!", "Segura essa, {g}!")
+
+
+def _worn(recent: list[str]) -> list[str]:
+    """Falas de abertura, despedida e virada de quadro dos últimos episódios, que não podem voltar."""
+    out = []
+    for r in recent:
+        lines = [_line_only(x) for x in r.splitlines() if x.strip()]
+        out += lines[:1] + [x for x in lines[1:-2] if re.search(r"(?i)frase do dia|rodada rel[âa]mpago|momento solene", x)] + lines[-2:]
+    return list(dict.fromkeys(x[:160] for x in out))
+
+
+def _hello(script, recent: list[str], group: str):
+    """Garantia no código: se a primeira frase começa igual a um episódio recente (ou com o bordão gasto), troca por outra saudação."""
+    start = lambda t: " ".join(momentos._bare(_line_only(re.sub(r"<[^>]+>", "", t))).lower().split()[:2])
+    firsts = [r.splitlines()[0] for r in recent if r.strip()]
+    text = script[0].text
+    if start(text) not in {start(x) for x in firsts} and not re.search(r"(?i)\bviciad[oa]s\b", text):
+        return script
+    rest = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[1:]
+    free = [h for h in (x.format(g=group) for x in HELLOS) if start(h) not in {start(x) for x in firsts}] or [HELLOS[0].format(g=group)]
+    script[0].text = " ".join([random.choice(free), *rest])
+    return script
+
+
 def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, words: int, sfx, recent: list[str] | None,
           liked: list[str] | None, weekly: dict | None = None, strict: bool = False,
           picks: list[str] | None = None, wanted: list[str] | None = None, hour: int = 19, memory: list[str] | None = None,
@@ -366,6 +407,13 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     else:
         must = ("PAUTA DO EPISÓDIO\nHISTÓRIAS (conte as 5 que rendem mais risada; guerra entra sempre):\n" + "\n".join(_line(x) for x in top[:7])
                 + "\n\nRODADA RELÂMPAGO (escolha as 4 mais engraçadas):\n" + "\n".join(_line(x) for x in top[7:]) + "\n\n") if top else ""
+    worn = _worn(recent or [])
+    must += (f"ABERTURA DE HOJE: {random.choice(OPENINGS)}. DESPEDIDA DE HOJE: {random.choice(ENDINGS)}. Isto vale mais que a abertura e a despedida "
+             "fixas pedidas em outro lugar. Diga o nome do grupo na abertura. Nunca chame a galera de \"viciados\", nem comece com \"Salve\".\n")
+    if worn:
+        must += ("FALAS GASTAS (já usadas, a galera enjoou: não repita estas frases, nem o jeito de abrir, de chamar a frase do dia, de abrir a rodada e de se despedir):\n"
+                 + "\n".join(f"- {x}" for x in worn[:24]) + "\n")
+    must += "\n"
     busy = int(stats.get("total") or 0) >= s.busy_messages
     head, tail = sw.PROMPT.format(
         a=s.host_a, b=s.host_b, podcast=s.podcast_name, words=words, size_rule=SIZE_BUSY if busy else SIZE_CALM,
@@ -414,6 +462,7 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     if sw.count_words(script) > LIMIT + 15:
         script = sw.fit_length(script, dataclasses.replace(s, deadline=time.time() + 45), words)
     script = sw.limit_sfx(sw.polish(sw.fix_names(script, names or [], transcript)), sfx)
+    script = _hello(script, recent or [], group)
     script.model, script.punched, script.warn = model, True, ""
     script.moments = [{"when": x["when"], "who": x["who"], "text": "\n".join([f"{x['titulo'] or x['tipo'].capitalize()}: {x['contexto']}", *x["falas"]])}
                       for x in sorted(items, key=lambda x: -x["nota"])[:40]] or [{"when": m.when, "who": m.who, "text": m.text} for m in found]
