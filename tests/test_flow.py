@@ -1919,6 +1919,8 @@ def test_zoeira_nao_repete_a_saudacao():
         assert "viciad" not in sc[0].text and not sc[0].text.startswith(("Salve", "Chega mais")) and sc[0].text.endswith("Hoje teve guerra.")
     ok = Script([Turn("Caio", "", "Plantão urgente, Grupo!")])
     assert z._hello(ok, old, "Grupo")[0].text == "Plantão urgente, Grupo!"
+    seco = z._hello(Script([Turn("Caio", "", "Pra mim o vacilão foi o Rui.")]), old, "Grupo")[0].text
+    assert "Grupo!" in seco and "Começando o podcast de hoje." in seco and seco.endswith("Pra mim o vacilão foi o Rui.") and not seco.startswith("Chega mais")
     assert "Momento solene da Frase do Dia." in z._worn(old) and "Até amanhã!" in z._worn(old)
 
 

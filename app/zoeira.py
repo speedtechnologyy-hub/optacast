@@ -338,14 +338,10 @@ def trim(script, limit: int = LIMIT):
     return script
 
 
-OPENINGS = ("já começa no meio da fofoca mais quente do dia, como quem não aguentou esperar, e só depois cumprimenta a galera",
-            "como narrador de futebol entrando em campo, com o placar da maior treta do dia",
-            "como plantão de notícia urgente sobre o maior mico do dia",
-            "um dos dois chega indignado com algo que leu no grupo, e o outro é que dá as boas-vindas",
-            "com uma pergunta absurda para quem está ouvindo, tirada de algo que aconteceu hoje",
-            "como leitura de boletim de ocorrência do dia",
-            "como comandante de avião avisando a turbulência que vem aí, com o que rolou hoje",
-            "os dois discutindo quem foi o maior vacilão do dia, e só então lembram de cumprimentar")
+OPENINGS = ("o outro entra com a fofoca mais quente do dia, sem aguentar esperar", "a primeira história entra como narração de futebol, com o placar da maior treta do dia",
+            "a primeira história entra como plantão urgente sobre o maior mico do dia", "o outro chega indignado com algo que leu no grupo hoje",
+            "o outro faz uma pergunta absurda tirada de algo que aconteceu hoje", "o outro lê o maior mico do dia como boletim de ocorrência",
+            "os dois discutem em duas falas quem foi o maior vacilão do dia")
 ENDINGS = ("com um conselho idiota tirado de uma história de hoje", "com uma aposta entre os dois sobre quem vai dar vexame amanhã",
            "com um agradecimento falso a quem mais passou vergonha hoje", "com um dos dois indo embora por causa de algo que rolou hoje",
            "com um recado para um personagem do dia", "com a brincadeira que voltou no episódio, virada do avesso")
@@ -363,15 +359,18 @@ def _worn(recent: list[str]) -> list[str]:
 
 
 def _hello(script, recent: list[str], group: str):
-    """Garantia no código: se a primeira frase começa igual a um episódio recente (ou com o bordão gasto), troca por outra saudação."""
+    """Garantia no código: a primeira fala cumprimenta o grupo, e não começa igual a um episódio recente nem com o bordão gasto."""
     start = lambda t: " ".join(momentos._bare(_line_only(re.sub(r"<[^>]+>", "", t))).lower().split()[:2])
-    firsts = [r.splitlines()[0] for r in recent if r.strip()]
+    used = {start(r.splitlines()[0]) for r in recent if r.strip()}
     text = script[0].text
-    if start(text) not in {start(x) for x in firsts} and not re.search(r"(?i)\bviciad[oa]s\b", text):
+    first, *rest = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)
+    greets = momentos._bare(group).lower() in momentos._bare(text).lower()
+    worn = bool(re.search(r"(?i)\bviciad[oa]s\b", first)) or (greets and start(text) in used)
+    if greets and not worn:
         return script
-    rest = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[1:]
-    free = [h for h in (x.format(g=group) for x in HELLOS) if start(h) not in {start(x) for x in firsts}] or [HELLOS[0].format(g=group)]
-    script[0].text = " ".join([random.choice(free), *rest])
+    hello = random.choice([h for h in (x.format(g=group) for x in HELLOS) if start(h) not in used] or [HELLOS[0].format(g=group)])
+    keep = " ".join(rest) if worn else text  # entrou contando história sem dar oi: a história fica, o oi vem antes
+    script[0].text = " ".join(x for x in (hello, "" if greets else "Começando o podcast de hoje.", keep) if x)
     return script
 
 
@@ -408,8 +407,8 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
         must = ("PAUTA DO EPISÓDIO\nHISTÓRIAS (conte as 5 que rendem mais risada; guerra entra sempre):\n" + "\n".join(_line(x) for x in top[:7])
                 + "\n\nRODADA RELÂMPAGO (escolha as 4 mais engraçadas):\n" + "\n".join(_line(x) for x in top[7:]) + "\n\n") if top else ""
     worn = _worn(recent or [])
-    must += (f"ABERTURA DE HOJE: {random.choice(OPENINGS)}. DESPEDIDA DE HOJE: {random.choice(ENDINGS)}. Isto vale mais que a abertura e a despedida "
-             "fixas pedidas em outro lugar. Diga o nome do grupo na abertura. Nunca chame a galera de \"viciados\", nem comece com \"Salve\".\n")
+    must += (f"ABERTURA DE HOJE: a primeira fala SEMPRE cumprimenta a galera pelo nome do grupo e diz que está começando o podcast do dia, com palavras novas; ninguém começa a contar história antes disso. Depois, {random.choice(OPENINGS)}. DESPEDIDA DE HOJE: {random.choice(ENDINGS)}. Isto vale mais que a abertura e a despedida "
+             "fixas pedidas em outro lugar. Nunca chame a galera de \"viciados\", nem comece com \"Salve\".\n")
     if worn:
         must += ("FALAS GASTAS (já usadas, a galera enjoou: não repita estas frases, nem o jeito de abrir, de chamar a frase do dia, de abrir a rodada e de se despedir):\n"
                  + "\n".join(f"- {x}" for x in worn[:24]) + "\n")
