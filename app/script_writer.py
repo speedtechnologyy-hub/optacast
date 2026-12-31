@@ -23,6 +23,7 @@ class Turn:
     text: str
     transition: bool = False  # começa um assunto novo: toca um efeito sonoro antes
     sfx: str = ""  # efeito de piada que toca DEPOIS desta fala: "rimshot" ou "trombone"
+    song: str = ""  # letra cantada DEPOIS desta fala (pagode da zoeira), um verso por linha
 
 
 class Script(list):
@@ -646,7 +647,7 @@ def write_script(
     memory: list[str] | None = None, weekly: dict | None = None, names: list[str] | None = None,
     sfx: "dict[str, str] | None" = None, recent: list[str] | None = None,
     liked: list[str] | None = None, strict: bool = False,
-    picks: list[str] | None = None, wanted: list[str] | None = None, about: str = "",
+    picks: list[str] | None = None, wanted: list[str] | None = None, about: str = "", pagode: bool = False,
 ) -> Script:
     """`strict`: sem o retoque de humor, para com erro em vez de devolver o rascunho (geração manual)."""
     full_transcript = transcript
@@ -656,7 +657,7 @@ def write_script(
     if s.tone == "zoeira":  # modo próprio: garimpo + roteiro + remendo
         from . import zoeira
         return zoeira.write(full_transcript, s, strip_emoji(group_name) or "grupo", stats or {"total": 0, "ranking": []}, names, words,
-                            sfx, recent, liked, weekly, strict, picks, wanted, hour, memory, about)
+                            sfx, recent, liked, weekly, strict, picks, wanted, hour, memory, about, pagode)
     if busy:
         size_rule = ("Dia movimentado: mire em 2 minutos e meio, NUNCA mais de 3 minutos. Passe por TODOS os "
                      "assuntos relevantes do dia, ainda que de forma resumida (tretas, disputas, mudanças de guild/clã, "

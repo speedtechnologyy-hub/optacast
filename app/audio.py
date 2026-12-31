@@ -95,7 +95,7 @@ def split_at_pauses(wav: Path, fractions: list[float], work: Path, window: float
     return out
 
 
-def _assemble_speech(wavs, marks, sfx, names=None, effects=None):
+def _assemble_speech(wavs, marks, sfx, names=None, effects=None, where=None):
     """Junta os trechos de fala; entre trechos pode entrar um efeito (`names[i]` = efeito antes do trecho i)."""
     import numpy as np
 
@@ -104,6 +104,8 @@ def _assemble_speech(wavs, marks, sfx, names=None, effects=None):
     for i, w in enumerate(wavs):
         if i:
             eff = effects.get(names[i]) if (names and effects and i < len(names) and names[i]) else None
+            if eff is not None and names[i] == "pagode" and where is not None:
+                where.append((sum(map(len, out)) + int(RATE * 0.18), len(eff)))
             if eff is not None:  # efeito de piada: um respiro, o efeito, e a fala seguinte
                 out += [np.zeros(int(RATE * 0.18), dtype="float32"), eff, np.zeros(int(RATE * 0.12), dtype="float32")]
             elif marks[i] and sfx is not None:
@@ -148,6 +150,7 @@ def build_episode(
     out_base: Path,
     bg_music: bool = True,
     bg_volume: float = 0.08,
+    pagode: "Path | None" = None,
 ) -> tuple[Path, Path]:
     """Vinheta + conversa + vinheta, com música de fundo contínua que abaixa quando alguém fala.
 
@@ -177,7 +180,14 @@ def build_episode(
             effects[nm] = eff * (0.85 / pk)  # arquivos enviados vêm em volumes bem diferentes: nivela
         except Exception:  # noqa: BLE001  efeito é enfeite: nunca derruba o episódio
             pass
-    voice = _assemble_speech(voice_wavs, marks, _read(sfx) if sfx else None, names, effects)
+    effects.pop("pagode", None)
+    if pagode:
+        effects["pagode"] = _read(pagode)
+    where: list = []
+    voice = _assemble_speech(voice_wavs, marks, _read(sfx) if sfx else None, names, effects, where)
+    if pagode and not where:  # não achou a pausa certa no meio: a música fecha o episódio
+        where.append((len(voice) + int(RATE * 0.2), len(effects["pagode"])))
+        voice = np.concatenate([voice, np.zeros(int(RATE * 0.2), dtype="float32"), effects["pagode"]])
     intro = asset("intro", jingle.make_intro)
     outro = asset("outro", jingle.make_outro)
 
@@ -204,6 +214,10 @@ def build_episode(
         tail = min(total, int(3.0 * RATE))
         fade[-tail:] *= np.linspace(1, 0, tail)
         gain = (0.28 * (1 - duck) + bg_volume * duck) * fade  # alto nas pausas, baixinho na fala
+        for at, n in where:  # o fundo cala enquanto a banda toca
+            a, b, r = lead + at, lead + at + n, int(0.4 * RATE)
+            hush = np.interp(np.arange(total), [a - r, a, b - r, b], [1.0, 0.0, 0.0, 1.0])
+            gain = gain * hush
         music += loop * gain
     mix += music
     peak = float(np.abs(mix).max())

@@ -172,9 +172,9 @@ def _with_gemini(s: Settings, turns: list[Turn], work: Path) -> Segments:
                     cuts, names, acc = [], [], 0
                     for t in turns:
                         acc += len(t.text)
-                        if t.sfx and acc < total:  # o efeito toca DEPOIS desta fala
+                        if (t.sfx or t.song) and acc < total:  # o efeito toca DEPOIS desta fala
                             cuts.append(acc / max(1, total))
-                            names.append(t.sfx)
+                            names.append("pagode" if t.song else t.sfx)
                     kept: list[int] = []
                     segs = split_at_pauses(wav, cuts, work, kept=kept)
                     wavs.extend(segs)
@@ -205,7 +205,7 @@ def _with_edge(s: Settings, turns: list[Turn], work: Path) -> Segments:
         _edge_turn(s, t, mp3)
         wavs.append(to_wav(mp3, work / f"e{i}.wav"))
         wavs.sfx_before.append(False)
-        wavs.sfx_names.append(turns[i - 1].sfx if i else "")
+        wavs.sfx_names.append(("pagode" if turns[i - 1].song else turns[i - 1].sfx) if i else "")
     return wavs
 
 
@@ -233,6 +233,28 @@ def synthesize(turns: list[Turn], s: Settings, work: Path) -> tuple[list[Path], 
         last_error[0] = f"{type(e).__name__}: {e}"[:260]
         wavs, engine = _with_edge(s, turns, work), "edge"
     return _speed_up(s, wavs, work), engine
+
+
+def sing_lines(lines: list[str], speaker: str, s: Settings, work: Path) -> list:
+    """Voz falada de cada verso do pagode: a do apresentador; se ela falhar, a de reserva, que canta do mesmo jeito."""
+    from . import pagode
+    spoken = [apply_pronunciations(speakable(x), s.pronunciations) for x in lines]
+    try:
+        style = "cantando pagode, animado, voz firme, articulando cada sílaba, vogais longas, com uma pausa longa no fim da frase"
+        src = work / "canto.raw"
+        src.write_bytes(_gemini_chunk(s, [Turn(speaker, style, x.rstrip(".,!") + "! <long pause>") for x in spoken]))
+        parts = pagode.split_lines(pagode.read(to_wav(src, work / "canto.wav")), spoken)
+        if parts:
+            return list(zip(spoken, parts))
+        log.warning("pagode: não achei a pausa de cada verso; usando a voz de reserva")
+    except Exception as e:  # noqa: BLE001
+        log.warning("pagode: voz do Gemini falhou (%s); usando a de reserva", str(e)[:140])
+    out = []
+    for i, x in enumerate(spoken):
+        mp3 = work / f"canto{i}.mp3"
+        _edge_turn(s, Turn(speaker, "", x), mp3)
+        out.append((x, pagode.read(to_wav(mp3, work / f"canto{i}.wav"))))
+    return out
 
 
 def _speed_up(s: Settings, wavs: Segments, work: Path) -> Segments:

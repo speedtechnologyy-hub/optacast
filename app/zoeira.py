@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import momentos
 
 log = logging.getLogger("podcast.zoeira")
-LIMIT = 445  # palavras: na voz natural dá perto de 3 minutos (485 deram 3min15)
+LIMIT = 330  # palavras: na voz natural dá perto de 2 minutos (533 deram 3min18). O troféu e o pagode entram depois
 WAITS = (30,)  # segundos antes de tentar a IA principal de novo (o limite por minuto passa sozinho)
 SHORT = 14_000  # dia pequeno: a IA lê a conversa inteira, sem notas
 _items: dict[int, list[dict]] = {}
@@ -54,7 +54,7 @@ TONE = ("Tom: COMÉDIA de resenha entre amigos, bem engraçado de verdade (não 
         "Caio: No fim o suporte mandou 'tenta desligar e ligar'. Cinco horas de drama pra isso.\n"
         "Bia: Esse suporte devia ganhar o Oscar de melhor roteiro curto.")
 
-SIZE_BUSY = """Episódio de até 3 minutos, NUNCA mais que isso: 4 destaques contados como história (4 a 5 falas curtas cada) e uma rodada de 7 ou 8 PÉROLAS: uma fala por pérola, com a frase real inteira. O resto fica de fora."""
+SIZE_BUSY = """Episódio de uns 2 minutos, NUNCA mais que isso: 3 destaques contados como história (3 a 5 falas curtas cada) e uma rodada de 6 ou 7 PÉROLAS: uma fala por pérola, com a frase real inteira. O resto fica de fora."""
 SIZE_CALM = """Episódio de uns 2 a 3 minutos no máximo. Seja enxuto: 3 destaques no máximo, cada um em poucas falas, e o "restante dos acontecimentos" em no máximo 4 itens bem curtos. Sem enrolação."""
 DEPTH_BUSY = """Conte cada destaque do começo ao fim: a situação, o que piorou, a fala real mais engraçada e como acabou, com os dois reagindo no meio. Assunto que só dá para citar em uma frase vai para a rodada relâmpago ou sai."""
 DEPTH_CALM = """Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas."""
@@ -89,7 +89,7 @@ COMO FAZER RIR:
 - A piada precisa ser ESPECÍFICA do que aconteceu (use os detalhes reais: nomes, número da porta, apelidos, falas citadas), nunca genérica tipo "foi um dia quente" ou "derreter a tomada". Piada que serviria para qualquer grupo está proibida.
 - Técnicas (no máximo duas no episódio inteiro, só se saírem naturais): falsa seriedade (narrar o perrengue como jornal policial, novela ou partida de futebol); dar apelido ao personagem do dia; um apresentador faz de conta que é o advogado, o médico ou o juiz do caso; resposta rápida que piora a piada do outro; uma brincadeira recorrente que volta 2 ou 3 vezes e fecha o episódio (callback).
 - Escreva TODOS os números por extenso (ex.: "trezentas e noventa e oito mensagens", "sessenta"), nunca em algarismos, porque a voz lê o texto. Nunca use "Passando para o restante", "Fechamos por aqui" ou outras frases de locutor.
-- Faça do placar uma zoeira curta, mas MANTENHA o total de mensagens (por extenso) e o nome de quem mais falou, sem recitar lista toda. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
+- COMECE PELA MELHOR HISTÓRIA: depois do oi, a primeira coisa que se ouve é a história mais engraçada do dia, nunca número. O placar vem só DEPOIS dela, em UMA fala de até 20 palavras: total de mensagens (por extenso) e quem mais falou, sem lista. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
 - A "Frase do dia" vira um momento: um apresentador lê a frase real de forma teatral e o outro reage.
 - Rodada de pérolas: contexto curto + a frase real inteira. Só comente quando a reação for tão boa quanto a frase.
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
@@ -98,7 +98,7 @@ COMO FAZER RIR:
 - Use <laugh> em 3 a 5 das melhores piadas, nunca em todas.
 
 MENOS ASSUNTO, MAIS HISTÓRIA (vale mais que qualquer outra regra de formato):
-- As HISTÓRIAS da pauta viram cenas de 4 a 6 falas curtas cada, com guerra e treta de guild ou de lado primeiro. Itens da pauta sobre a mesma guerra ou a mesma briga são UMA história só. Depois vem a RODADA DE PÉROLAS: 7 ou 8, uma fala por pérola: o contexto em meia frase e a frase real INTEIRA, sem trocar palavra nem amenizar. A frase do dia é a pérola mais absurda de todas. Sobre assunto sério ou notícia sem graça: corta. Zoada boa da galera: nunca corta.
+- As HISTÓRIAS da pauta viram cenas de 4 a 6 falas curtas cada, a mais engraçada primeiro, e a guerra do dia sempre entre elas. Itens da pauta sobre a mesma guerra ou a mesma briga são UMA história só. Depois vem a RODADA DE PÉROLAS: 6 ou 7, uma fala por pérola: o contexto em meia frase e a frase real INTEIRA, sem trocar palavra nem amenizar. A frase do dia é a pérola mais absurda de todas. Sobre assunto sério ou notícia sem graça: corta. Zoada boa da galera: nunca corta.
 - Cada história anda assim: (1) a situação, simples, para quem não leu o grupo; (2) o outro pergunta ou duvida, e a coisa piora; (3) a fala real mais absurda, lida igual; (4) os dois piram em cima DAQUELE detalhe, um piorando a piada do outro; (5) remate. Uma fala continua a anterior: quem responde usa algo que o outro acabou de dizer.
 - Isto NÃO é piada, é locutor gritando: adjetivo no lugar da graça ("vergonha histórica", "puro ódio", "surra em alta definição", "coração de cristal", "calma de matador"), xingar no fim sem motivo, e fala que só dá a notícia com exclamação. Piada é uma imagem inesperada tirada do detalhe real.
 - QUEM FAZ RIR É A GALERA: o ponto alto de cada história é a fala real, de preferência o bate e volta (um falou isso, o outro respondeu aquilo). O apresentador prepara em uma frase, solta a fala inteira, com palavrão, e o outro reage curto (até 10 palavras), de preferência já emendando o próximo fato ou a resposta que a pessoa levou no grupo.
@@ -125,7 +125,7 @@ LIMITES (não negociáveis):
 - FATOS: só reconte o que está na TRANSCRIÇÃO. Os apresentadores podem exagerar na OPINIÃO e na COMPARAÇÃO, mas nunca afirmar que alguém disse ou fez algo que não aparece.
 - LIBERADO, sem amenizar: palavrão, xingamento entre eles, putaria, duplo sentido, zoeira pesada com nome e o que a própria pessoa contou no grupo. As palavras "gay" e "LGBT" valem quando a graça é a situação ou a pessoa brincando consigo mesma. NÃO use orientação sexual, raça, religião ou doença como xingamento contra uma pessoa, nem lendo a fala de outro: use outra fala. "[censurado]" não se lê nem se adivinha. Nada sexual com criança, adolescente ou filho de ninguém.
 - Assunto sobre o próprio podcast ou robô: ignore.
-- Mantenha a mesma estrutura: saudação com o nome do grupo e boas-vindas ao podcast, total de mensagens e ranking dos DADOS (pode ser com graça, mas com os números certos), destaques, rodada relâmpago, fechamento NOVO a cada dia (veja FALAS GASTAS).
+- Mantenha a mesma estrutura: oi curto com o nome do grupo, a melhor história, o placar em uma fala, as outras histórias, rodada de pérolas, fechamento NOVO a cada dia (veja FALAS GASTAS).
 - Nomes exatamente como na lista de PESSOAS. Escreva para ser FALADO (números por extenso, sem emoji nem link).
 - Tamanho: no máximo {words} palavras. Mesmos campos: speaker, style, transition, sfx, text, e "memory"{summary_note}.
 
@@ -324,6 +324,59 @@ def _line(x: dict) -> str:
     return f"[{x['when']}] {x['tipo'].upper()} (nota {x['nota']:g}) {x['titulo']}: {x['contexto']}" + "".join(f'\n   > {f}' for f in x["falas"])
 
 
+TROPHY = """Você escreve o final de um podcast de humor de um grupo de WhatsApp: o "Troféu Vacilão do Dia"{song_head}.
+Leia o roteiro de hoje e escolha UMA pessoa: quem passou a maior vergonha ou fez o maior vacilo. Use SOMENTE o que está no roteiro.
+- "premio": fala de {a}, até 28 palavras: anuncia o Troféu Vacilão do Dia, diz o nome e o motivo, como locutor de premiação sem vergonha na cara. Não repita piada que já está no roteiro.
+- "deixa": fala de {b}, até 12 palavras: {cue}
+{song}Regras: português do Brasil falado, palavrão liberado. Não use orientação sexual, raça, região, religião ou doença como xingamento, nem nada sexual com menor de idade. Não invente fato. Não zoe trabalho, doença ou morte de verdade. Nada de "viciados".
+{about}
+Responda SOMENTE com JSON: {{"quem":"","premio":"","deixa":"","versos":["","","",""],"refrao":["",""]}}
+
+ROTEIRO:
+{script}
+"""
+SONG = """- "versos": letra de um pagode zoando o vencedor, 4 versos. Cada verso tem de 7 a 10 sílabas e é uma frase que se entende sozinha. O verso 1 rima com o 2 e o 3 rima com o 4, com rima de verdade ("madrugada" com "nada"). Conte o vacilo dele, passo a passo, com o detalhe mais engraçado no verso 4.
+- "refrao": 2 frases de 8 a 12 sílabas que rimam entre si, com o nome dele na primeira, fáceis de o grupo repetir para zoar.
+  Exemplo do jeito (assunto inventado): "Marcou churrasco e sumiu cedo" / "levou a carne e foi sem medo" / "deixou a tropa no portão" / "segurando um pão na mão" // "Ai, Fulano, devolve a picanha" / "que essa vergonha ninguém te ganha".
+  Letra original: não copie nem parodie música que existe. Sem algarismo, sem sigla, sem emoji.
+"""
+
+
+def homenagem(script, s, about: str = "", pagode: bool = False):
+    """Troféu Vacilão do Dia antes da despedida e, se o dono ligou, o pagode dele. Se a IA falhar, o episódio sai sem."""
+    from . import script_writer as sw
+    from .pagode import syllables
+    from .textutil import for_script
+
+    text = "\n".join(f"{t.speaker}: {t.text}" for t in script)
+    end = next((i for i in range(len(script) - 1, 1, -1) if script[i].transition), len(script) - 1)
+    end = max(end, len(script) - 2)  # a despedida são as últimas falas
+    host = s.host_b if script[end - 1].speaker == s.host_a else s.host_a
+    other = s.host_a if host == s.host_b else s.host_b
+    ask = TROPHY.format(a=host, b=other, about=about, script=text, song=SONG if pagode else "",
+                        song_head=" e o pagode em homenagem a ele" if pagode else "",
+                        cue="puxa o pagode em homenagem ao vencedor, tipo chamando a banda." if pagode else "o remate mais engraçado sobre ele.")
+    low = text.lower()
+    for _ in range(2):
+        try:
+            d = _json(sw._generate(s, ask, json_mode=True, temperature=1.0, timeout_s=45))
+            who = str(d.get("quem") or "").strip()
+            prize, cue = _line_only(d.get("premio")), _line_only(d.get("deixa"))
+            if not who or who.split()[0].lower() not in low or not 5 <= len(prize.split()) <= 45 or not cue:
+                raise ValueError("troféu fora do combinado")
+            song = [re.sub(r"[^\w\s,'!?-]", "", " ".join(str(x).split())) for x in [*(d.get("versos") or [])[:4], *(d.get("refrao") or [])[:2]]] if pagode else []
+            if pagode and (len(song) != 6 or any(not 4 <= syllables(x) <= 15 or _NO.search(x) or re.search(r"\d", x) for x in song)):
+                raise ValueError("letra fora do combinado")
+            script[end:end] = [sw.Turn(host, "locutor de premiação, debochado", for_script(prize), True),
+                               sw.Turn(other, "animada, puxando a música", for_script(cue), False, "", "\n".join(song))]
+            return script
+        except Exception as e:  # noqa: BLE001
+            log.warning("troféu: %s", str(e)[:140])
+            if s.deadline and s.deadline - time.time() < 12:
+                break
+    return script
+
+
 def _words(t: str) -> list[str]:
     """Palavras em minúscula e sem acento."""
     t = "".join(c for c in unicodedata.normalize("NFD", re.sub(r"<[^>]+>", "", t).lower()) if not unicodedata.combining(c))
@@ -421,11 +474,12 @@ def _hello(script, recent: list[str], group: str):
 def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, words: int, sfx, recent: list[str] | None,
           liked: list[str] | None, weekly: dict | None = None, strict: bool = False,
           picks: list[str] | None = None, wanted: list[str] | None = None, hour: int = 19, memory: list[str] | None = None,
-          about: str = ""):
+          about: str = "", pagode: bool = False):
     """Roteiro completo de zoeira. `strict` (geração manual): ou a IA principal faz o humor, ou para com SemHumor.
     `picks`: histórias que o dono marcou no painel. `wanted`: pedaços de frase que ele escreveu, procurados na conversa."""
     from . import script_writer as sw
 
+    words = min(words, LIMIT - 10)
     facts, people = sw.build_facts(stats, s.top_title), ", ".join(names or []) or "(veja a transcrição)"
     long = len(transcript) > SHORT
     found = momentos.find(transcript, limit=30) if long else []
@@ -448,8 +502,8 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
         agenda_txt = "\n\n".join(chosen)
         must = "PAUTA OBRIGATÓRIA (escolhida pelo dono do grupo, entra tudo, com contexto):\n" + agenda_txt + "\n\n"
     else:
-        must = ("PAUTA DO EPISÓDIO\nHISTÓRIAS (conte as 4 que rendem mais risada; guerra entra sempre):\n" + "\n".join(_line(x) for x in top[:7])
-                + "\n\nPÉROLAS (as frases reais mais engraçadas; pelo menos 8 delas entram INTEIRAS, nas histórias ou na rodada, começando pelas primeiras):\n"
+        must = ("PAUTA DO EPISÓDIO\nHISTÓRIAS (conte as 3 que rendem mais risada; guerra entra sempre):\n" + "\n".join(_line(x) for x in top[:7])
+                + "\n\nPÉROLAS (as frases reais mais engraçadas; pelo menos 7 delas entram INTEIRAS, nas histórias ou na rodada, começando pelas primeiras):\n"
                 + "\n".join(f"- {f} (contexto: {x['contexto'][:160]})" for x, f in gems) + "\n\n") if top else ""
     worn = _worn(recent or [])
     must += (f"ABERTURA DE HOJE: a primeira fala SEMPRE cumprimenta a galera pelo nome do grupo e diz que está começando o podcast do dia, com palavras novas; ninguém começa a contar história antes disso. Depois, {random.choice(OPENINGS)}. DESPEDIDA DE HOJE: {random.choice(ENDINGS)}. Isto vale mais que a abertura e a despedida "
@@ -502,12 +556,13 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     source = transcript if len(transcript) <= 240_000 else day + laughs
     if not chosen:  # cobra só o que ficou de fora de verdade, olhando além da pauta obrigatória
         gone = [f"PÉROLA {f} (contexto: {x['contexto'][:200]})" for x, f in gems[:10] if not _quoted(f, script)]
-        agenda_txt = "\n".join(gone[:max(0, 8 - (min(10, len(gems)) - len(gone)))] + [_line(x) for x in left_out(top[:3], script)])
+        agenda_txt = "\n".join(gone[:max(0, 7 - (min(10, len(gems)) - len(gone)))] + [_line(x) for x in left_out(top[:3], script)])
     script = trim(sw.fix_total(review(script, source, dataclasses.replace(s, deadline=time.time() + 100), facts, agenda_txt, about), stats))
     if sw.count_words(script) > LIMIT + 15:
         script = sw.fit_length(script, dataclasses.replace(s, deadline=time.time() + 45), words)
     script = sw.limit_sfx(sw.polish(sw.fix_names(script, names or [], transcript)), sfx)
     script = _hello(script, recent or [], group)
+    script = homenagem(script, dataclasses.replace(s, deadline=time.time() + 75), about, pagode)
     script.model, script.punched, script.warn = model, True, ""
     script.moments = [{"when": x["when"], "who": x["who"], "text": "\n".join([f"{x['titulo'] or x['tipo'].capitalize()}: {x['contexto']}", *x["falas"]])}
                       for x in sorted(items, key=lambda x: -x["nota"])[:40]] or [{"when": m.when, "who": m.who, "text": m.text} for m in found]

@@ -1978,3 +1978,53 @@ def test_jornal_vai_junto_com_o_audio_e_falha_nao_derruba(monkeypatch):
     monkeypatch.setattr(j, "criar", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("quebrou")))
     assert "quebrou" in pipeline.make_jornal(main.S, main.db.get_group(JID), d)
     main.db.update_episode(ep, sent=0, status="erro"); client.put(u, json={"jornal": False})
+
+
+def _fala_falsa(syl: int, f0: float = 125.0):
+    """Voz de mentira: um "a" por sílaba, com harmônicos."""
+    import numpy as np
+    out = []
+    for k in range(syl):
+        n = int(24000 * .17); t = np.arange(n) / 24000
+        f = f0 * (1 + .05 * np.sin(k))
+        out.append(sum(np.sin(2 * np.pi * f * h * t) / h for h in range(1, 9)) * np.hanning(n) * .2)
+    return np.concatenate(out)
+
+
+def test_pagode_canta_na_nota_e_entra_no_episodio(tmp_path):
+    import numpy as np, wave
+    from app import audio, pagode as p
+    from app.voice import Segments
+    linhas = ["Marcou churrasco e sumiu cedo", "levou a carne e foi sem medo", "deixou a tropa no portão", "segurando um pão na mão", "Ai Fulano devolve a picanha", "que essa vergonha ninguém te ganha"]
+    falas = [_fala_falsa(p.syllables(x)) for x in linhas]
+    junto = np.concatenate([np.concatenate([v, np.zeros(12000)]) for v in falas])
+    partes = p.split_lines(junto, linhas)
+    assert len(partes) == 6 and p.split_lines(falas[0], linhas) is None  # sem as pausas, não adivinha
+    ton = p.tonic_for(partes)
+    y = p.sing(partes[5], linhas[5], p.CHORUS[1], ton)
+    f = p._pitch(y, 240)
+    fim = f[int(len(f) * .8):-6]; fim = fim[fim > 0]
+    assert abs(12 * np.log2(np.median(fim) / ton)) < .6  # o refrão termina na tônica
+    song = p.make(list(zip(linhas, partes)), tmp_path / "pg.wav")
+    seg = Segments()
+    for i in range(2):
+        w = tmp_path / f"v{i}.wav"; p._write(w, np.tile(falas[i], 3)); seg.append(w)
+    size = lambda f: wave.open(str(f)).getnframes() / 24000
+    for names in (["", "pagode"], ["", ""]):  # na pausa certa; sem a pausa, fecha o episódio
+        seg.sfx_names = names
+        w = tmp_path / ("w" + names[1]); w.mkdir()
+        audio.build_episode(seg, w, tmp_path / "nada", w / "ep", True, .08, song)
+        assert size(w / "full.wav") > size(song) + size(seg[0]) + size(seg[1])
+
+
+def test_trofeu_e_pagode_antes_da_despedida(monkeypatch):
+    from app import zoeira as z, script_writer as sw
+    base = lambda: sw.Script([sw.Turn("Caio", "", "Oi, Grupo!"), sw.Turn("Bia", "", "O Rui perdeu a chave no bar."), sw.Turn("Caio", "", "Tchau!", True), sw.Turn("Bia", "", "Até amanhã!")])
+    d = {"quem": "Rui", "premio": "E o Troféu Vacilão do Dia vai para o Rui, que perdeu a chave no bar.", "deixa": "Solta o pagode, maestro!",
+         "versos": ["O Rui saiu pra beber", "e a chave foi se perder", "voltou pra casa a pé", "sem carro e sem mulher"], "refrao": ["Ai, Rui, cadê a chave", "que o caso agora é grave"]}
+    monkeypatch.setattr(sw, "_generate", lambda *a, **k: json.dumps(d))
+    s = z.homenagem(base(), main.S, "", True)
+    assert [t.text for t in s][-2:] == ["Tchau!", "Até amanhã!"] and "Troféu" in s[2].text and len(s[3].song.splitlines()) == 6
+    assert z.homenagem(base(), main.S, "", False)[3].song == ""
+    d["quem"] = "Zezinho Inventado"
+    assert len(z.homenagem(base(), main.S, "", True)) == 4  # vencedor que não está no roteiro: sai sem troféu
