@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import audio, reais, script_writer, sync, voice, sounds, jornal
+from . import audio, canto, reais, script_writer, sync, voice, sounds, jornal
 from .config import DEFAULT_INTRO, Settings
 from .db import DB
 from .script_writer import expand_units
@@ -281,7 +281,7 @@ def _record(s, db, eff, jid: str, ep_id: int, turns, moments, now, clips_from: P
             {"turns": [t.__dict__ for t in turns], "memory": getattr(turns, "memory", ""),
              "summary": getattr(turns, "summary", ""), "humor": bool(getattr(turns, "punched", False)),
              "warn": getattr(turns, "warn", ""), "model": getattr(turns, "model", ""),
-             "moments": getattr(turns, "moments", None) or moments or [], "stats": getattr(turns, "stats", None) or {}},
+             "song": getattr(turns, "song", None) or {}, "moments": getattr(turns, "moments", None) or moments or [], "stats": getattr(turns, "stats", None) or {}},
             ensure_ascii=False, indent=2),
         encoding="utf-8")
     try:
@@ -293,12 +293,18 @@ def _record(s, db, eff, jid: str, ep_id: int, turns, moments, now, clips_from: P
             for t in turns:
                 t.sfx = "" if t.sfx == cue else t.sfx
         band = tune if sounds.is_base(cue) else None
+        sung = None
+        if band and getattr(turns, "song", None) and engine == "gemini":
+            _set_stage(jid, "cantando o pagode")
+            sung = canto.make(turns.song, eff, band, work, work / "canto.wav")
         _set_stage(jid, "montando o áudio")
         ogg, mp3 = audio.build_episode(
             wavs, work, [s.data_dir / "assets", s.assets_dir], out_dir / "episodio", s.bg_music, s.bg_volume, None if band else tune, band,
-            {t.sfx: out_dir / f"{t.sfx}.wav" for t in turns if t.sfx.startswith("audio_")}
+            {t.sfx: out_dir / f"{t.sfx}.wav" for t in turns if t.sfx.startswith("audio_")}, sung
         )
         note = f"Voz do Gemini falhou, usei a reserva. Motivo: {voice.last_error[0]}" if engine == "edge" else ""
+        if band and engine == "gemini" and not sung:
+            note = (note + " O pagode não saiu cantado neste: tocou só a batida.").strip()
         if getattr(turns, "warn", ""):
             note = (note + " " + turns.warn).strip()
         g = db.get_group(jid) or {}
@@ -345,7 +351,7 @@ def revoice(s: Settings, db: DB, ep_id: int, turns: list[dict]) -> dict:
         base = base if isinstance(base, dict) else {}
         script = script_writer.Script([script_writer.Turn(**t) for t in turns])
         script.memory, script.summary, script.model = base.get("memory", ""), base.get("summary", ""), base.get("model", "")
-        script.punched, script.stats = bool(base.get("humor")), base.get("stats") or {}
+        script.punched, script.stats, script.song = bool(base.get("humor")), base.get("stats") or {}, base.get("song") or {}
         new = db.add_episode(jid, old["group_name"], old["window_start"], old["window_end"], "manual")
         db.update_episode(new, messages=old["messages"])
         try:
@@ -410,10 +416,12 @@ def _run(s, db, evo, g, send, trigger, force, custom_start: int = 0, picks: list
             sorted({who for who, _t, _ts in rows}),
             sfx=sfx_today(past, g, s.data_dir), recent=[_brief(p) for p in _past_scripts(db, jid, 6, "mp3_path")],  # inclui os testes: o bordão não pode repetir
             liked=[_brief(p) for p in _past_scripts(db, jid, 2, "liked")],
-            pagode=sounds.pagode_today(s.data_dir, {t.get("sfx") for t in past[0]} if past else set()) if g.get("sfx_mode") == "sim" else "", real=real, heard=heard, about=g.get("about") or "", strict=trigger != "auto", picks=[p["text"] for p in picks or []], wanted=wanted,
+            pagode=sounds.pagode_today(s.data_dir, {t.get("sfx") for t in past[0]} if past else set()) if g.get("sfx_mode") == "sim" else "", real=real, heard=heard, last_prize=next((t.get("text", "") for t in past[0] if "trof" in t.get("text", "").lower()), "") if past else "", about=g.get("about") or "", strict=trigger != "auto", picks=[p["text"] for p in picks or []], wanted=wanted,
         )
         for t in turns:
             t.text = swap(t.text)
+        if getattr(turns, "song", None):
+            turns.song = {k: [swap(x) for x in v] for k, v in turns.song.items()}
         if not isinstance(turns, script_writer.Script):
             turns = script_writer.Script(turns)
         st = compute_stats(rows, tz=s.tz)

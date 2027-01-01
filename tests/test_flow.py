@@ -2068,3 +2068,88 @@ def test_reacao_do_grupo_e_lida_uma_vez(tmp_path, monkeypatch):
     assert reais.reaction(main.S, tmp_path, [], talk, True)["riu"] == ["a piada do Nunes"]
     reais.reaction(main.S, tmp_path, [], talk, True)
     assert len(n) == 1
+
+
+LETRA = {"versos": ["Começou a tal da guerra", "o Rui logo se escondeu", "Procuraram no castelo", "só voltou quando perdeu"],
+         "refrao": ["Ê, Rui! Volta aqui, Rui!", "Até o boss apareceu!", "Ê, Rui! Larga o lanche, Rui!", "que o castelo já morreu!"]}
+
+
+def test_letra_do_pagode_e_conferida(monkeypatch):
+    from app import zoeira as z, script_writer as sw
+    ruim = {**LETRA, "versos": [*LETRA["versos"][:3], "só voltou de madrugada"]}
+    fila = [ruim, {**LETRA, "refrao": ["Ê, Zé!", *LETRA["refrao"][1:2], "Ê, Zé, volta!", LETRA["refrao"][3]]}, LETRA]
+    monkeypatch.setattr(sw, "_generate", lambda *a, **k: json.dumps(fila.pop(0)))
+    assert z.letra("Rui", "fugiu", "", main.S) == LETRA and not fila  # sem rima e sem o nome dele: pede outra
+    fila[:] = [ruim] * 4
+    assert z.letra("Rui", "fugiu", "", main.S) == {}
+
+
+def test_trofeu_nao_repete_o_vencedor_de_ontem(monkeypatch):
+    from app import zoeira as z, script_writer as sw
+    T = sw.Turn
+    base = lambda: sw.Script([T("Caio", "", "Oi!"), T("Bia", "", "O Rui perdeu a chave. O Leo caiu."), T("Caio", "", "Tchau!", True), T("Bia", "", "Falou!")])
+    premio = lambda n: json.dumps({"quem": n, "premio": f"E o Troféu Vacilão do Dia vai para o {n}, que passou vergonha.", "deixa": "Solta!"})
+    fila = [premio("Rui"), premio("Leo"), json.dumps(LETRA).replace("Rui", "Leo")]
+    monkeypatch.setattr(sw, "_generate", lambda *a, **k: fila.pop(0))
+    s = z.homenagem(base(), main.S, "", "x_pagode_base", "O Troféu Vacilão do Dia vai para o Rui!")
+    assert "Leo" in s[2].text and "Leo" in s.song["refrao"][0] and s[3].sfx == "x_pagode_base"
+
+
+def _cantado(linhas, rate=24000):
+    """Canto de mentira: uma nota por sílaba e a última de cada linha bem longa."""
+    import numpy as np
+    out = [np.zeros(rate // 5)]
+    for k, n in enumerate(linhas):
+        for j in range(n):
+            seg = .62 if j == n - 1 else .2
+            t = np.arange(int(rate * seg)) / rate
+            f = 220 * 2 ** ([0, 2, 4, 5, 7][(j + k) % 5] / 12)
+            out.append(.3 * sum(np.sin(2 * np.pi * f * h * t) / h for h in (1, 2, 3, 4)) * np.minimum(1, t / .01) * np.minimum(1, (seg - t) / .03))
+        out.append(np.zeros(int(rate * .3)))
+    return np.concatenate(out)
+
+
+def _batida(seg=45, bpm=103, rate=24000):
+    import numpy as np
+    x, rng = np.zeros(int(seg * rate)), np.random.default_rng(1)
+    for i in range(int(seg * bpm / 60 * 4) - 2):
+        a = int(i * 15 / bpm * rate)
+        n = int(.05 * rate)
+        x[a:a + n] += rng.normal(size=n) * np.exp(-np.arange(n) / (.012 * rate)) * (.6 if i % 4 == 0 else .2)
+    return x
+
+
+def test_canto_encaixa_na_batida(tmp_path, monkeypatch):
+    import numpy as np
+    pytest.importorskip("pedalboard")
+    from app import canto, jingle, voice
+    n = lambda ls: [canto._syl(x) for x in ls]
+    v, r = n(LETRA["versos"]), n(LETRA["refrao"])
+    f = jingle._write(tmp_path / "voz.wav", np.concatenate([_cantado(v), _cantado(r), _cantado(v), _cantado(r), _cantado([3])]))
+    band = jingle._write(tmp_path / "b.wav", _batida())
+    bpm = 60 / canto.beat(_batida())[0]
+    assert abs(bpm - 103) < .5
+    monkeypatch.setattr(voice, "_gemini_chunk", lambda s, turns: f.read_bytes())
+    out = canto.make(LETRA, main.S, band, tmp_path, tmp_path / "canto.wav")
+    assert out and 24 < len(canto._read(out)) / 24000 < 27
+    fala = jingle._write(tmp_path / "fala.wav", np.random.default_rng(2).normal(size=24000 * 30) * .1)  # não é canto: só a banda
+    monkeypatch.setattr(voice, "_gemini_chunk", lambda s, turns: fala.read_bytes())
+    assert canto.make(LETRA, main.S, band, tmp_path, tmp_path / "c2.wav") is None
+    assert canto.drawn("o Rui se escondeu") == "o Rui se escondeeeu" and canto.drawn("de madrugada") == "de madrugaaada"
+
+
+def test_pagode_cantado_toca_depois_da_deixa(tmp_path):
+    from app import audio, jingle, voice
+    seg = voice.Segments(jingle._write(tmp_path / f"s{i}.wav", _tom(2)) for i in range(4))
+    seg.sfx_names = ["", "", "entra", "banda"]
+    band, song = jingle._write(tmp_path / "b.wav", _tom(40, 90)), jingle._write(tmp_path / "c.wav", _tom(25, 500))
+    w = tmp_path / "w"; w.mkdir()
+    audio.build_episode(seg, w, tmp_path / "nada", w / "ep", True, .08, None, band, None, song)
+    import numpy as np
+    x = audio._read(w / "full.wav"); R = 24000
+    def forca(f, a, b):
+        y = x[int(a * R):int(b * R)]; t = np.arange(len(y)) / R
+        return abs((y * np.exp(-2j * np.pi * f * t)).mean())
+    ini = 2.8 + 2 + .2 + 2 + .35 + 2  # acabou a deixa
+    assert forca(500, ini + 1, ini + 24) > .08 and forca(90, ini + 1, ini + 24) < .005  # só o pagode cantado
+    assert forca(500, ini - 2, ini - .2) < .005 and len(x) / R > ini + 25 + 2

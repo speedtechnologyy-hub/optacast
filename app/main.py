@@ -1085,7 +1085,7 @@ def episode_script(ep_id: int):
         raise HTTPException(404, "Roteiro não disponível para este episódio")
     data = json.loads(f.read_text(encoding="utf-8"))
     d = data if isinstance(data, dict) else {}
-    return {"turns": d.get("turns", []) if d else data, "humor": d.get("humor"), "warn": explain(d.get("warn") or "")}
+    return {"turns": d.get("turns", []) if d else data, "humor": d.get("humor"), "warn": explain(d.get("warn") or ""), "song": d.get("song") or {}}
 
 
 def _moments(ep_id: int) -> tuple[dict, list[dict]]:

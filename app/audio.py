@@ -96,7 +96,7 @@ def split_at_pauses(wav: Path, fractions: list[float], work: Path, window: float
     return out
 
 
-def _assemble_speech(wavs, marks, sfx, names=None, effects=None, where=None):
+def _assemble_speech(wavs, marks, sfx, names=None, effects=None, where=None, solo=SOLO):
     """Junta os trechos de fala; entre trechos pode entrar um efeito (`names[i]` = efeito antes do trecho i)."""
     import numpy as np
 
@@ -106,7 +106,7 @@ def _assemble_speech(wavs, marks, sfx, names=None, effects=None, where=None):
         if i:
             eff = effects.get(names[i]) if (names and effects and i < len(names) and names[i]) else None
             if names and i < len(names) and names[i] in ("entra", "banda") and where is not None:
-                hold = int(RATE * (0.35 if names[i] == "entra" else SOLO))  # a banda entra por baixo do troféu; depois toca sozinha
+                hold = int(RATE * (0.35 if names[i] == "entra" else solo))  # a banda entra por baixo do troféu; depois toca sozinha
                 where.append((names[i], sum(map(len, out)), hold))
                 out += [np.zeros(hold, dtype="float32"), _read(w)]
                 continue
@@ -159,6 +159,7 @@ def build_episode(
     pagode: "Path | None" = None,
     band: "Path | None" = None,
     clips: "dict[str, Path] | None" = None,
+    song: "Path | None" = None,
 ) -> tuple[Path, Path]:
     """Vinheta + conversa + vinheta, com música de fundo contínua que abaixa quando alguém fala.
 
@@ -198,10 +199,17 @@ def build_episode(
             loud = lambda v: float(np.sqrt((v[np.abs(v) > 0.01] ** 2).mean())) if (np.abs(v) > 0.01).any() else 1.0
             effects[nm] = np.clip(x * min(8.0, 1.05 * loud(ref) / loud(x)), -0.95, 0.95).astype("float32")
     where: list = []
-    voice = _assemble_speech(voice_wavs, marks, _read(sfx) if sfx else None, names, effects, where)
+    sung = _read(song) if band and song else None  # o pagode cantado, já com a banda junto
+    solo = len(sung) / RATE + 0.25 if sung is not None else SOLO
+    voice = _assemble_speech(voice_wavs, marks, _read(sfx) if sfx else None, names, effects, where, solo)
+    if sung is not None:
+        on = lambda v: v[np.abs(v) > 0.02]
+        ref = on(voice)
+        sung = sung * (1.25 * float(np.sqrt((ref ** 2).mean())) / float(np.sqrt((on(sung) ** 2).mean()))) if len(ref) else sung
+        sung = np.tanh(sung)
     if band and not any(n == "banda" for n, _a, _b in where):
-        where.append(("banda", len(voice), int(RATE * SOLO)))
-        voice = np.concatenate([voice, np.zeros(int(RATE * SOLO), dtype="float32")])
+        where.append(("banda", len(voice), int(RATE * solo)))
+        voice = np.concatenate([voice, np.zeros(int(RATE * solo), dtype="float32")])
     if pagode and not any(n == "pagode" for n, _a, _b in where):  # não achou a pausa certa no meio: a música fecha o episódio
         where.append(("pagode", len(voice) + int(RATE * 0.2), len(effects["pagode"])))
         voice = np.concatenate([voice, np.zeros(int(RATE * 0.2), dtype="float32"), effects["pagode"]])
@@ -248,6 +256,11 @@ def build_episode(
         r, f = int(0.25 * RATE), min(len(x) // 3, int(1.8 * RATE))
         x[:r] *= np.linspace(0, 1, r)
         x[-f:] *= np.linspace(1, 0, f)
+        if sung is not None:  # na hora do canto a banda é a do próprio pagode; a de baixo para e volta fraquinha na despedida
+            go = lead + next(a for n, a, _l in where if n == "banda")
+            r = int(0.3 * RATE)
+            g = g * np.interp(np.arange(at, at + len(x)), [go - r, go, go + len(sung) - r, go + len(sung) + r], [1.0, 0.0, 0.0, 0.5])
+            mix[go:go + len(sung)] += sung[:total - go]
         mix[at:at + len(x)] += x * g
     peak = float(np.abs(mix).max())
     if peak > 0.95:

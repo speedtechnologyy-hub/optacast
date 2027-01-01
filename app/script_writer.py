@@ -34,6 +34,7 @@ class Script(list):
     model: str = ""  # qual IA escreveu a versão final
     stats: dict = {}  # total e ranking, para o jornal
     moments: list = []  # histórias achadas no dia (para escolher no painel)
+    song: dict = {}  # letra do pagode do troféu: {"versos": [4], "refrao": [4]}
     punched: bool = False  # o retoque de humor foi aplicado
 
 
@@ -648,7 +649,7 @@ def write_script(
     memory: list[str] | None = None, weekly: dict | None = None, names: list[str] | None = None,
     sfx: "dict[str, str] | None" = None, recent: list[str] | None = None,
     liked: list[str] | None = None, strict: bool = False,
-    picks: list[str] | None = None, wanted: list[str] | None = None, about: str = "", pagode: str = "", real: list[dict] | None = None, heard: str = "",
+    picks: list[str] | None = None, wanted: list[str] | None = None, about: str = "", pagode: str = "", real: list[dict] | None = None, heard: str = "", last_prize: str = "",
 ) -> Script:
     """`strict`: sem o retoque de humor, para com erro em vez de devolver o rascunho (geração manual)."""
     full_transcript = transcript
@@ -658,7 +659,7 @@ def write_script(
     if s.tone == "zoeira":  # modo próprio: garimpo + roteiro + remendo
         from . import zoeira
         return zoeira.write(full_transcript, s, strip_emoji(group_name) or "grupo", stats or {"total": 0, "ranking": []}, names, words,
-                            sfx, recent, liked, weekly, strict, picks, wanted, hour, memory, about, pagode, real, heard)
+                            sfx, recent, liked, weekly, strict, picks, wanted, hour, memory, about, pagode, real, heard, last_prize)
     if busy:
         size_rule = ("Dia movimentado: mire em 2 minutos e meio, NUNCA mais de 3 minutos. Passe por TODOS os "
                      "assuntos relevantes do dia, ainda que de forma resumida (tretas, disputas, mudanças de guild/clã, "
