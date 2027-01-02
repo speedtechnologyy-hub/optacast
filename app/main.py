@@ -1076,6 +1076,16 @@ def episode_wave(ep_id: int):
     return out
 
 
+@app.get("/api/episodes/{ep_id}/canto", dependencies=[Depends(require_login)])
+def episode_canto(ep_id: int):
+    """A cantoria crua, sem banda: serve para achar o que deu errado quando o pagode não encaixa."""
+    e = db.get_episode(ep_id)
+    f = Path(e["mp3_path"]).parent / "canto_voz.mp3" if e and e["mp3_path"] else None
+    if not f or not f.exists():
+        raise HTTPException(404, "Este episódio não tem cantoria gravada")
+    return FileResponse(f, media_type="audio/mpeg")
+
+
 @app.get("/api/episodes/{ep_id}/script", dependencies=[Depends(require_login)])
 def episode_script(ep_id: int):
     e = db.get_episode(ep_id)

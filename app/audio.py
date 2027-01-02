@@ -149,6 +149,10 @@ def _duck_curve(voice, n_total: int, offset: int):
     return np.interp(ts, xs, out, left=0.0, right=0.0).astype("float32")
 
 
+def to_mp3(src: Path, dst: Path) -> None:
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src), "-b:a", "64k", str(dst)], check=False, timeout=120)
+
+
 def build_episode(
     voice_wavs: list[Path],
     work: Path,

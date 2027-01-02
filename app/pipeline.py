@@ -297,6 +297,8 @@ def _record(s, db, eff, jid: str, ep_id: int, turns, moments, now, clips_from: P
         if band and getattr(turns, "song", None) and engine == "gemini":
             _set_stage(jid, "cantando o pagode")
             sung = canto.make(turns.song, eff, band, work, work / "canto.wav")
+            if (work / "canto_voz.wav").exists():  # a voz crua fica guardada, para conferir depois
+                audio.to_mp3(work / "canto_voz.wav", out_dir / "canto_voz.mp3")
         _set_stage(jid, "montando o áudio")
         ogg, mp3 = audio.build_episode(
             wavs, work, [s.data_dir / "assets", s.assets_dir], out_dir / "episodio", s.bg_music, s.bg_volume, None if band else tune, band,

@@ -1,5 +1,7 @@
 """Traduz erro técnico para uma frase que o dono do podcast entende, dizendo o que fazer."""
 
+import re
+
 _RULES = [
     (("placar",), ""),  # observação interna do roteiro, não é problema para o dono
     (("humor falhou, parei antes de gravar: [chave]",), "O Google recusou a chave do Gemini. Confira em Ajustes, Sistema, se ela foi colada inteira e está ativa."),
@@ -28,6 +30,10 @@ _RULES = [
 def explain(err: str, sent: bool = False) -> str:
     if not err:
         return ""
+    m = re.search(r"O pagode não saiu cantado.*", err)
+    if m:  # o motivo do pagode aparece inteiro, sem a tradução do resto esconder
+        rest = explain(err.replace(m[0], "").strip(), sent)
+        return (m[0][:420] + (" " + rest if rest else "")).strip()
     low = err.lower()
     for keys, text in _RULES:
         if any(k in low for k in keys):

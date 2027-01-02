@@ -156,12 +156,18 @@ def split(take: Take, lines: list[str]) -> list[tuple[int, int]] | None:
         if j - i >= 5:
             gaps.append((i, j))
         i = j
+    # o cantor às vezes emenda dois versos sem respirar: os vales de volume também servem de corte, mas valem menos
+    soft = np.convolve(take.env, np.ones(9) / 9, "same")
+    low = np.lib.stride_tricks.sliding_window_view(np.pad(soft, 15, mode="edge"), 31).min(axis=1)
+    gaps += [(int(i), int(i) + 1) for i in np.flatnonzero(soft == low) if a0 + 40 < i < b0 - 40 and soft[i] < .6 * take.loud
+             and not any(g - 12 <= i <= h + 12 for g, h in gaps)]
+    gaps.sort()
     need = len(lines) - 1
     if len(gaps) < need:
         return None
     size = np.array([_syl(t) + .8 for t in lines], float)
     # escolhe as pausas em ordem: longas, e com linhas de duração parecida com a letra
-    quiet = sum(j - i for i, j in gaps)
+    quiet = sum(j - i for i, j in gaps if j - i > 1)
     unit = (b0 - a0 - .6 * quiet) / size.sum()
     best = {0: [(0.0, a0, [])]}
     for k in range(need):
@@ -170,7 +176,7 @@ def split(take: Take, lines: list[str]) -> list[tuple[int, int]] | None:
             for i, j in gaps:
                 if i <= start + 40:
                     continue
-                c = cost + 2.2 * np.log((i - start) / (unit * size[k])) ** 2 - .9 * min(j - i, 60) / 60
+                c = cost + 2.2 * np.log((i - start) / (unit * size[k])) ** 2 - (.9 * min(j - i, 60) / 60 if j - i > 1 else -.35)
                 if j not in nxt or c < nxt[j][0]:
                     nxt[j] = (c, j, cut + [(i, j)])
         if not nxt:
@@ -193,7 +199,7 @@ def _stress(take: Take, a: int, b: int) -> int:
     return int(max(cand, key=lambda i: take.hold(i) + .012 * take.flux[i] + .1 * (i - a) / (b - a)))
 
 
-def plan(take: Take, lines: list[tuple[int, int]], step: float) -> tuple[list[int], list[int], float] | None:
+def plan(take: Take, lines: list[tuple[int, int]], step: float, loose: bool = False) -> tuple[list[int], list[int], float] | None:
     """Em que semicolcheia cai cada sílaba. O fim de cada linha cai na cabeça do compasso seguinte. Devolve também o esforço (menor = melhor)."""
     a, b = lines[0][0], lines[-1][1]
     fix = {_stress(take, *ln): 16 * (k + 1) for k, ln in enumerate(lines)}
@@ -216,13 +222,13 @@ def plan(take: Take, lines: list[tuple[int, int]], step: float) -> tuple[list[in
             h = np.arange(max(0, g - 30), g)
             r = (g - h) * step / d
             c = cost[n - 1, h] + 4 * (1 - .75 * gap) * np.log(r / pace) ** 2 * min(1, d * 2.2)
-            c = np.where((r < .38) | (r > 2.3 + 3 * gap), 1e9, c)
+            c = np.where((r < (.2 if loose else .38)) | (r > (5 if loose else 2.3) + 3 * gap), 1e9, c)
             k = int(c.argmin())
             cost[n, g], back[n, g] = c[k] + ACCENT[g % 16] * wt[n], h[k]
     g = int(cost[-1].argmin())
     total = cost[-1, g]
     if total > 1e8:
-        return None
+        return None if loose else plan(take, lines, step, True)
     path = [g]
     for n in range(len(os) - 1, 0, -1):
         g = int(back[n, g])
@@ -352,21 +358,24 @@ def judge(take: Take, texts: list[str], step: float):
     """Encaixa um trecho e dá a nota: (esforço, linhas, sílabas, posições), ou None se não dá para usar."""
     lines = split(take, texts)
     if not lines:
+        notes.append("sem versos")
         return None
     sung = take.sung(lines[0][0], lines[-1][1])
     p = plan(take, lines, step)
     if p is None:
+        notes.append(f"canto {sung:.2f}, sem encaixe")
         return None
     src, dst = _timeline(take, lines, p[0], p[1], step)
     warp = np.diff(dst) / np.diff(src)
     rough = float(np.average(np.abs(np.log(np.clip(warp, .2, 5))), weights=np.diff(src)))  # quanto a voz é esticada, em média
+    notes.append(f"canto {sung:.2f}, estica {rough:.2f}")
     log.info("canto: %.0f%% em nota, estica %.2f, esforço %.2f", sung * 100, rough, p[2])
     if sung < MIN_SUNG or rough > MAX_ROUGH:
         return None
     return p[2] + rough * 2 - sung, lines, p[0], p[1]
 
 
-MIN_SUNG, MAX_ROUGH = .24, .42  # a fala do podcast dá perto de 0,1 e o canto aprovado deu 0,45
+MIN_SUNG, MAX_ROUGH = .17, .55  # a fala do podcast dá perto de 0,1 e o canto aprovado deu 0,45
 
 
 def mix(verse, chorus, shout: np.ndarray | None, band: Path, work: Path, out: Path) -> Path | None:
@@ -463,6 +472,7 @@ def _ready() -> bool:
     return _works[0]
 
 
+notes: list[str] = []  # medidas de cada trecho gravado: o painel mostra se não der para cantar
 last_error = [""]  # por que o último pagode não saiu cantado, para o painel
 
 
@@ -483,23 +493,32 @@ def make(song: dict, s, band: Path, work: Path, out: Path) -> Path | None:
         turns = [Turn(s.host_a, STYLE_A, sheet(verse)), Turn(s.host_b, STYLE_B, sheet(chorus))] * 2
         turns.append(Turn(s.host_a, "gritando junto com a roda de samba, rindo", "Vacilããão!"))
         raw = work / "canto.raw"
-        raw.write_bytes(voice._gemini_chunk(s, turns))
-        x = _read(to_wav(raw, work / "canto_voz.wav")).astype(float)
-        texts = [*verse, *chorus, *verse, *chorus, "Vacilão"]
-        lines = split(Take(x), texts)
-        if not lines:
-            last_error[0] = "não achei os versos na gravação"
-            log.warning("canto: %s", last_error[0])
-            return None
-        cut = lambda a, b: x[max(0, int((lines[a][0] / 100 - .12) * RATE)):int((lines[b][1] / 100 + .15) * RATE)]
-        n = LINES
-        done = mix([(cut(0, n - 1), verse), (cut(2 * n, 3 * n - 1), verse)], [(cut(n, 2 * n - 1), chorus), (cut(3 * n, 4 * n - 1), chorus)],
-                   cut(4 * n, 4 * n) if lines[-1][1] - lines[-1][0] < 250 else None, band, work, out)
-        if not done:
-            last_error[0] = "a voz saiu mais falada do que cantada"
-            log.warning("canto: %s", last_error[0])
-        return done
+        for tries in range(2):  # não ficou bom: grava só mais uma vez, para não gastar a cota da voz
+            raw.write_bytes(voice._gemini_chunk(s, turns))
+            x = _read(to_wav(raw, work / "canto_voz.wav")).astype(float)
+            if done := _fit(x, verse, chorus, band, work, out):
+                last_error[0] = ""
+                return done
+            log.warning("canto: tentativa %d: %s", tries + 1, last_error[0])
+        return None
     except Exception as e:  # noqa: BLE001  a cantoria é enfeite: nunca derruba o episódio
-        last_error[0] = str(e)[:160]
+        last_error[0] = (f"{type(e).__name__}: {e}" + (f" (antes: {last_error[0]})" if last_error[0] else ""))[:200]
         log.warning("canto: %s", last_error[0])
         return None
+
+
+def _fit(x: np.ndarray, verse: list[str], chorus: list[str], band: Path, work: Path, out: Path) -> Path | None:
+    """Uma gravação inteira (estrofe, refrão, estrofe, refrão, grito) -> pagode pronto, ou None com o motivo em last_error."""
+    take = Take(x)
+    lines = split(take, [*verse, *chorus, *verse, *chorus, "Vacilão"])
+    if not lines:
+        last_error[0] = f"não achei os versos na gravação de {len(x) / RATE:.0f} s"
+        return None
+    cut = lambda a, b: x[max(0, int((lines[a][0] / 100 - .12) * RATE)):int((lines[b][1] / 100 + .15) * RATE)]
+    n = LINES
+    notes.clear()
+    done = mix([(cut(0, n - 1), verse), (cut(2 * n, 3 * n - 1), verse)], [(cut(n, 2 * n - 1), chorus), (cut(3 * n, 4 * n - 1), chorus)],
+               cut(4 * n, 4 * n) if lines[-1][1] - lines[-1][0] < 250 else None, band, work, out)
+    if not done:
+        last_error[0] = "a voz não encaixou na batida (" + "; ".join(notes) + ")"
+    return done

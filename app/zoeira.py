@@ -329,7 +329,7 @@ Leia o roteiro de hoje e escolha UMA pessoa: quem passou a maior vergonha ou fez
 - "premio": fala de {a}, até 28 palavras: anuncia o Troféu Vacilão do Dia, diz o nome e o motivo, como locutor de premiação sem vergonha na cara. Não repita piada que já está no roteiro.
 - "reacao": fala de {b}, até 20 palavras: zoa o vencedor em cima do motivo, com a piada mais forte.
 - "deixa": fala de {a}, até 12 palavras: {cue}
-Regras: português do Brasil falado, palavrão liberado. Não use orientação sexual, raça, região, religião ou doença como xingamento, nem nada sexual com menor de idade. Não invente fato. Não zoe trabalho, doença ou morte de verdade. Nada de "viciado" ou "viciados". Conte o motivo com as mesmas palavras, nomes e marcas do roteiro: se lá diz que foi uma empresa, não cite outra.
+Regras: português do Brasil falado, palavrão liberado. Não use orientação sexual, raça, região, religião ou doença como xingamento, nem nada sexual com menor de idade. Não invente fato. Não zoe trabalho, doença ou morte de verdade. Nada de "viciado" ou "viciados". Conte o motivo com as mesmas palavras, nomes e marcas do roteiro, sem contar mensagens: se lá diz que foi uma empresa, não cite outra.
 {about}
 Responda SOMENTE com JSON: {{"quem":"","premio":"","deixa":"","reacao":""}}
 
@@ -344,8 +344,9 @@ O QUE ELE FEZ (fato de verdade, a letra inteira é sobre isto): {prize}
 - "versos": 4 linhas que contam o vacilo em ordem, como quem canta rindo na roda. A linha 4 é a piada mais forte. A linha 2 rima com a 4.
 - "refrao": 4 linhas que o grupo vai querer repetir para zoar. As linhas 1 e 3 chamam por ele duas vezes ("Ê, {who}! Vai dormir, {who}!"), trocando o pedido do meio por algo do vacilo. As linhas 2 e 4 são curtas, debochadas, e rimam entre si.
 Exemplo do jeito, com assunto inventado (não copie): versos "Começou o churrascão" / "o Fulano se ofereceu" / "deixou o fogo na mão dos outros" / "só voltou quando comeu"; refrão "Ê, Fulano! Cadê a carne, Fulano?" / "O carvão já derreteu!" / "Ê, Fulano! Lava a louça, Fulano!" / "que o prejuízo é todo teu!"
+Antes de responder, escreva três versões na cabeça e entregue a que faria o grupo mandar "kkkk". Ela conta UMA cena só, que dá para imaginar, com o detalhe mais ridículo do fato. Nada de resumo ("centenas de mensagens", "surto sem explicação", "rei do vacilão"): isso não tem graça.
 Regras:
-- Cada linha tem de 6 a 10 sílabas (as que chamam o nome podem ter até 13), fácil de cantar, e termina em palavra forte, com vogal aberta que dê para segurar. Rima de verdade, nunca a mesma palavra.
+- Cada linha tem de 5 a 9 sílabas, NUNCA mais (as que chamam o nome podem ter até 12): "Quatro da madrugada" tem 7. Conte nos dedos. Fácil de cantar, e termina em palavra forte, com vogal aberta que dê para segurar. Rima de verdade, nunca a mesma palavra.
 - Português do Brasil falado, palavrão e duplo sentido liberados, exagero de piada também. Não afirme fato novo sobre ele e não diga que alguém fez sexo ou traiu.
 - Nada de orientação sexual, raça, região, religião, aparência de doença ou menor de idade na zoeira. Não zoe trabalho, doença ou morte de verdade.
 - Letra original: não copie nem parodie música que existe. Sem algarismo, sigla, emoji ou outro nome de pessoa além dos que estão no fato.
@@ -421,7 +422,7 @@ def letra(who: str, prize: str, joke: str, s, about: str = "") -> dict:
             v, r = clean("versos"), clean("refrao")
             lines = v + r
             bad = ("faltou linha" if len(v) != 4 or len(r) != 4 else
-                   "linha curta ou comprida" if any(not 4 <= _syl(x) <= (15 if x in (r[0], r[2]) else 12) for x in lines) else
+                   "linha curta ou comprida" if any(not 4 <= _syl(x) <= (13 if x in (r[0], r[2]) else 10) for x in lines) else
                    "palavra proibida" if any(_NO.search(x) or re.search(r"\d", x) for x in lines) else
                    "sem o nome" if name.split()[0].lower() not in " ".join(r).lower() else
                    "não rima" if not (_rhyme(v[1], v[3]) and _rhyme(r[1], r[3])) else "")
