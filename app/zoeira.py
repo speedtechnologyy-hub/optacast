@@ -329,7 +329,7 @@ Leia o roteiro de hoje e escolha UMA pessoa: quem passou a maior vergonha ou fez
 - "premio": fala de {a}, até 28 palavras: anuncia o Troféu Vacilão do Dia, diz o nome e o motivo, como locutor de premiação sem vergonha na cara. Não repita piada que já está no roteiro.
 - "reacao": fala de {b}, até 20 palavras: zoa o vencedor em cima do motivo, com a piada mais forte.
 - "deixa": fala de {a}, até 12 palavras: {cue}
-Regras: português do Brasil falado, palavrão liberado. Não use orientação sexual, raça, região, religião ou doença como xingamento, nem nada sexual com menor de idade. Não invente fato. Não zoe trabalho, doença ou morte de verdade. Nada de "viciados".
+Regras: português do Brasil falado, palavrão liberado. Não use orientação sexual, raça, região, religião ou doença como xingamento, nem nada sexual com menor de idade. Não invente fato. Não zoe trabalho, doença ou morte de verdade. Nada de "viciado" ou "viciados". Conte o motivo com as mesmas palavras, nomes e marcas do roteiro: se lá diz que foi uma empresa, não cite outra.
 {about}
 Responda SOMENTE com JSON: {{"quem":"","premio":"","deixa":"","reacao":""}}
 
@@ -411,6 +411,7 @@ def letra(who: str, prize: str, joke: str, s, about: str = "") -> dict:
 
     name = re.sub(r"[^\w\s-]", "", who).strip()
     ask = SONG.format(who=name, prize=prize, joke=f"A piada que já fizeram: {joke}" if joke else "", about=about)
+    spare: dict = {}  # letra boa em tudo, só sem rima: melhor cantar ela do que nada
     for _ in range(4):
         if s.deadline and s.deadline - time.time() < 10:
             break
@@ -424,12 +425,20 @@ def letra(who: str, prize: str, joke: str, s, about: str = "") -> dict:
                    "palavra proibida" if any(_NO.search(x) or re.search(r"\d", x) for x in lines) else
                    "sem o nome" if name.split()[0].lower() not in " ".join(r).lower() else
                    "não rima" if not (_rhyme(v[1], v[3]) and _rhyme(r[1], r[3])) else "")
+            if bad == "não rima":
+                spare = {"versos": v, "refrao": r}
             if bad:
                 raise ValueError(f"letra: {bad}")
             return {"versos": v, "refrao": r}
         except Exception as e:  # noqa: BLE001
             log.warning("pagode: %s", str(e)[:140])
-    return {}
+    return spare
+
+
+def _strangers(text: str, source: str) -> list[str]:
+    """Nomes próprios no meio da frase que não aparecem no roteiro: sinal de fato trocado ou inventado."""
+    known = set(_words(source)) | {"trofeu", "vacilao", "dia", "pagode", "ano", "novo", "reveillon", "deus", "jesus", "maestro", "brasil", "oscar"}
+    return [w for w in re.findall(r"(?<![.!?:\"'“] )(?<!^)\b[A-ZÀ-Ú][\wÀ-ú]{2,}", re.sub(r"<[^>]+>", "", text)) if not set(_words(w)) <= known]
 
 
 def homenagem(script, s, about: str = "", pagode: str = "", last: str = ""):
@@ -438,7 +447,7 @@ def homenagem(script, s, about: str = "", pagode: str = "", last: str = ""):
     from .sounds import is_base
     from .textutil import for_script
 
-    band = is_base(pagode)  # a banda já entra por baixo do anúncio
+    band = is_base(pagode)
     text = "\n".join(f"{t.speaker}: {t.text}" for t in script)
     end = next((i for i in range(len(script) - 1, 1, -1) if script[i].transition), len(script) - 1)
     end = max(end, len(script) - 2)  # a despedida são as últimas falas
@@ -457,18 +466,23 @@ def homenagem(script, s, about: str = "", pagode: str = "", last: str = ""):
             if last and _words(who) and _words(who)[0] in gone:
                 raise ValueError("o mesmo de ontem")
             joke = _line_only(d.get("reacao"))
-            add = [sw.Turn(host, "locutor de premiação, debochado, por cima da música" if band else "locutor de premiação, debochado", for_script(prize), True)]
+            if new := _strangers(f"{prize} {cue}", text):
+                raise ValueError(f"o troféu citou algo que não está no roteiro: {new}")
+            joke = "" if _strangers(joke, text) else joke
+            add = [sw.Turn(host, "locutor de premiação, debochado", for_script(prize), True)]
             if joke:
                 add.append(sw.Turn(other, "gargalhando", for_script(joke)))
             add.append(sw.Turn(host if joke else other, "animado, chamando a música", for_script(cue), False, pagode))
             if band:
                 script.song = letra(who, prize, joke, dataclasses.replace(s, deadline=time.time() + 90), about)
+                script.no_song = "" if script.song else "a IA não entregou uma letra que preste"
             script[end:end] = add
             return script
         except Exception as e:  # noqa: BLE001
             log.warning("troféu: %s", str(e)[:140])
             if s.deadline and s.deadline - time.time() < 12:
                 break
+    script.no_song = "não houve troféu" if band else ""
     return script
 
 
@@ -608,7 +622,7 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
         must += "O QUE O GRUPO ACHOU DOS ÚLTIMOS EPISÓDIOS (faça mais do tipo de coisa que fez rir e menos do que reclamaram; os assuntos têm que ser novos):\n" + heard + "\n\n"
     worn = _worn(recent or [])
     must += (f"ABERTURA DE HOJE: a primeira fala SEMPRE cumprimenta a galera pelo nome do grupo e diz que está começando o podcast do dia, com palavras novas; ninguém começa a contar história antes disso. Depois, {random.choice(OPENINGS)}. DESPEDIDA DE HOJE: {random.choice(ENDINGS)}. Isto vale mais que a abertura e a despedida "
-             "fixas pedidas em outro lugar. Nunca chame a galera de \"viciados\", nem comece com \"Salve\".\n")
+             "fixas pedidas em outro lugar. Nunca chame ninguém de \"viciado\" nem a galera de \"viciados\", nem comece com \"Salve\".\n")
     if worn:
         must += ("FALAS GASTAS (já usadas, a galera enjoou: não repita estas frases, nem o jeito de abrir, de chamar a frase do dia, de abrir a rodada e de se despedir):\n"
                  + "\n".join(f"- {x}" for x in worn[:24]) + "\n")

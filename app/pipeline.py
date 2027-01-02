@@ -304,7 +304,10 @@ def _record(s, db, eff, jid: str, ep_id: int, turns, moments, now, clips_from: P
         )
         note = f"Voz do Gemini falhou, usei a reserva. Motivo: {voice.last_error[0]}" if engine == "edge" else ""
         if band and engine == "gemini" and not sung:
-            note = (note + " O pagode não saiu cantado neste: tocou só a batida.").strip()
+            why = (canto.last_error[0] if getattr(turns, "song", None) else getattr(turns, "no_song", "")) or "sem letra"
+            turns.warn = (getattr(turns, "warn", "") + f" O pagode não saiu cantado, tocou só a batida. Motivo: {why}.").strip()
+            f = out_dir / "roteiro.json"
+            f.write_text(json.dumps({**json.loads(f.read_text(encoding="utf-8")), "warn": turns.warn}, ensure_ascii=False, indent=2), encoding="utf-8")
         if getattr(turns, "warn", ""):
             note = (note + " " + turns.warn).strip()
         g = db.get_group(jid) or {}

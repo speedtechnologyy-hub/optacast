@@ -463,14 +463,19 @@ def _ready() -> bool:
     return _works[0]
 
 
+last_error = [""]  # por que o último pagode não saiu cantado, para o painel
+
+
 def make(song: dict, s, band: Path, work: Path, out: Path) -> Path | None:
     """Grava a letra do dia (um pedido de voz, com duas tentativas de cada parte) e monta o pagode. None = toca só a banda."""
     from . import voice
     from .script_writer import Turn, speakable
 
+    last_error[0] = ""
     try:
         if not _ready():  # sem ela não dá para encaixar: nem gasta a voz
-            log.warning("canto: a ferramenta de áudio não roda neste servidor")
+            last_error[0] = "a ferramenta de áudio não roda neste servidor"
+            log.warning("canto: %s", last_error[0])
             return None
         say = lambda t: voice.apply_pronunciations(speakable(t), s.pronunciations)
         verse, chorus = [say(t) for t in song["versos"]], [say(t) for t in song["refrao"]]
@@ -483,15 +488,18 @@ def make(song: dict, s, band: Path, work: Path, out: Path) -> Path | None:
         texts = [*verse, *chorus, *verse, *chorus, "Vacilão"]
         lines = split(Take(x), texts)
         if not lines:
-            log.warning("canto: não achei os versos na gravação")
+            last_error[0] = "não achei os versos na gravação"
+            log.warning("canto: %s", last_error[0])
             return None
         cut = lambda a, b: x[max(0, int((lines[a][0] / 100 - .12) * RATE)):int((lines[b][1] / 100 + .15) * RATE)]
         n = LINES
         done = mix([(cut(0, n - 1), verse), (cut(2 * n, 3 * n - 1), verse)], [(cut(n, 2 * n - 1), chorus), (cut(3 * n, 4 * n - 1), chorus)],
                    cut(4 * n, 4 * n) if lines[-1][1] - lines[-1][0] < 250 else None, band, work, out)
         if not done:
-            log.warning("canto: a gravação não ficou boa para cantar; toca só a banda")
+            last_error[0] = "a voz saiu mais falada do que cantada"
+            log.warning("canto: %s", last_error[0])
         return done
     except Exception as e:  # noqa: BLE001  a cantoria é enfeite: nunca derruba o episódio
-        log.warning("canto: %s", str(e)[:200])
+        last_error[0] = str(e)[:160]
+        log.warning("canto: %s", last_error[0])
         return None

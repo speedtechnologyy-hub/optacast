@@ -35,6 +35,7 @@ class Script(list):
     stats: dict = {}  # total e ranking, para o jornal
     moments: list = []  # histórias achadas no dia (para escolher no painel)
     song: dict = {}  # letra do pagode do troféu: {"versos": [4], "refrao": [4]}
+    no_song: str = ""  # por que não houve letra do pagode
     punched: bool = False  # o retoque de humor foi aplicado
 
 
@@ -56,6 +57,7 @@ def expand_units(text: str, spell: bool = True) -> str:
 
 def speakable(text: str) -> str:
     """Ajusta o que a voz lê errado: "10kk" -> "dez milhões", "5k" -> "cinco mil", sem emojis."""
+    text = re.sub(r"(?i)\bduas?centas\b", "duzentas", re.sub(r"(?i)\btr[eê]scent([ao])s\b", r"trezent\1s", text))
     return strip_emoji(expand_units(text))
 
 
@@ -207,6 +209,7 @@ _OVERLOAD = ("503", "unavailable", "overloaded", "high demand", "429", "resource
 _used = threading.local()  # último modelo que respondeu nesta tarefa
 
 
+_slow_why: dict[str, str] = {}  # por que a IA foi para o fim da fila
 _slow: dict[str, float] = {}  # modelo -> até quando deixar por último (travou ou está lotado)
 
 
@@ -265,7 +268,7 @@ def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: fl
             if not text.strip():  # o Google barrou ou cortou a resposta: diz o motivo em vez de virar erro de leitura
                 fb, cand = getattr(res, "prompt_feedback", None), (getattr(res, "candidates", None) or [None])[0]
                 raise RuntimeError(f"resposta vazia ({getattr(fb, 'block_reason', None) or getattr(cand, 'finish_reason', None) or 'sem motivo'})")
-            _used.model, _used.why = model, str(first_real or "")[:160]
+            _used.model, _used.why = model, str(first_real or _slow_why.get(s.text_model, "") if model != s.text_model else "")[:160]
             _slow.pop(model, None)
             if i:
                 log.warning("Gemini: usei o modelo reserva %s", model)
@@ -282,7 +285,7 @@ def _generate(s: Settings, prompt: str, json_mode: bool = False, temperature: fl
                 raise  # erro de verdade (chave inválida, pedido ruim): não adianta trocar de modelo
             log.warning("Gemini %s indisponível (%s); tentando o próximo", model, str(e)[:120])
             if any(k in msg for k in ("deadline", "timed out", "timeout", "503", "unavailable", "overloaded", "high demand")):
-                _slow[model] = time.time() + 240
+                _slow[model], _slow_why[model] = time.time() + 240, str(e)[:160]
                 skip.add(model)
             time.sleep(1 if limit else 3)
     raise first_real or last or RuntimeError("sem modelo de texto")

@@ -3,7 +3,7 @@ import wave
 from pathlib import Path
 
 RATE = 24000
-SOLO = 5.0  # segundos da banda sozinha, depois que o vencedor do troféu é chamado
+SOLO = 9.0  # segundos da banda sozinha, depois que o vencedor do troféu é chamado
 
 
 def _ffmpeg(*args: str) -> None:
@@ -105,8 +105,8 @@ def _assemble_speech(wavs, marks, sfx, names=None, effects=None, where=None, sol
     for i, w in enumerate(wavs):
         if i:
             eff = effects.get(names[i]) if (names and effects and i < len(names) and names[i]) else None
-            if names and i < len(names) and names[i] in ("entra", "banda") and where is not None:
-                hold = int(RATE * (0.35 if names[i] == "entra" else solo))  # a banda entra por baixo do troféu; depois toca sozinha
+            if names and i < len(names) and names[i] == "banda" and where is not None:
+                hold = int(RATE * solo)  # o pagode toca sozinho, sem ninguém falando por cima
                 where.append((names[i], sum(map(len, out)), hold))
                 out += [np.zeros(hold, dtype="float32"), _read(w)]
                 continue
@@ -179,7 +179,7 @@ def build_episode(
     sfx = None
     names = getattr(voice_wavs, "sfx_names", None)
     effects = {}
-    for nm in {n for n in (names or []) if n and n not in ("entra", "banda") and n not in (clips or {})}:
+    for nm in {n for n in (names or []) if n and n != "banda" and n not in (clips or {})}:
         def _none(_p, nm=nm):  # sem arquivo enviado e sem versão sintética: sem efeito
             raise FileNotFoundError(nm)
 
@@ -214,7 +214,7 @@ def build_episode(
         where.append(("pagode", len(voice) + int(RATE * 0.2), len(effects["pagode"])))
         voice = np.concatenate([voice, np.zeros(int(RATE * 0.2), dtype="float32"), effects["pagode"]])
     intro = asset("intro", jingle.make_intro)
-    outro = np.zeros(int(RATE * 1.6), dtype="float32") if band else asset("outro", jingle.make_outro)  # a banda fecha o episódio
+    outro = asset("outro", jingle.make_outro)
 
     lead = int(min(2.8, len(intro) / RATE * 0.7) * RATE)  # onde a voz começa
     out_at = lead + len(voice) - int(0.8 * RATE)  # onde a vinheta final começa
@@ -239,29 +239,24 @@ def build_episode(
         tail = min(total, int(3.0 * RATE))
         fade[-tail:] *= np.linspace(1, 0, tail)
         gain = (0.28 * (1 - duck) + bg_volume * duck) * fade  # alto nas pausas, baixinho na fala
-        tune = min((at for n, at, _l in where if n in ("entra", "banda")), default=None)
-        for nm, at, n in where:  # o fundo cala enquanto toca o pagode ou um áudio de verdade
-            if nm in ("entra", "banda"):
-                at, n = tune, total
+        for _nm, at, n in where:  # o fundo cala enquanto toca o pagode ou um áudio de verdade
             a, b, r = lead + at, lead + at + n, int(0.4 * RATE)
             hush = np.interp(np.arange(total), [a - r, a, b - r, b], [1.0, 0.0, 0.0, 1.0])
             gain = gain * hush
         music += loop * gain
     mix += music
     if band:
-        at = lead + min(a for n, a, _l in where if n in ("entra", "banda"))
-        x = _read(to_wav(band, work / "banda.wav")).copy()
-        x = x[:total - at] * (0.16 / (float(np.sqrt((x ** 2).mean())) or 1.0))
-        g = 1.0 - 0.8 * duck[at:at + len(x)]  # baixinha sob a fala, cheia quando ninguém fala
-        r, f = int(0.25 * RATE), min(len(x) // 3, int(1.8 * RATE))
-        x[:r] *= np.linspace(0, 1, r)
-        x[-f:] *= np.linspace(1, 0, f)
-        if sung is not None:  # na hora do canto a banda é a do próprio pagode; a de baixo para e volta fraquinha na despedida
-            go = lead + next(a for n, a, _l in where if n == "banda")
-            r = int(0.3 * RATE)
-            g = g * np.interp(np.arange(at, at + len(x)), [go - r, go, go + len(sung) - r, go + len(sung) + r], [1.0, 0.0, 0.0, 0.5])
-            mix[go:go + len(sung)] += sung[:total - go]
-        mix[at:at + len(x)] += x * g
+        at, n = next((a, n) for nm, a, n in where if nm == "banda")
+        at += lead
+        if sung is not None:  # já vem com a banda junto
+            x = sung[:total - at]
+        else:
+            x = _read(to_wav(band, work / "banda.wav"))[:n].copy()
+            x *= 0.16 / (float(np.sqrt((x ** 2).mean())) or 1.0)
+            r, f = int(0.05 * RATE), min(len(x) // 3, int(1.8 * RATE))
+            x[:r] *= np.linspace(0, 1, r)
+            x[-f:] *= np.linspace(1, 0, f)
+        mix[at:at + len(x)] += x
     peak = float(np.abs(mix).max())
     if peak > 0.95:
         mix *= 0.95 / peak

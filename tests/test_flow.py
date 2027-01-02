@@ -2043,7 +2043,7 @@ def test_banda_entra_no_trofeu_e_audio_real_toca(tmp_path):
     from app import audio, jingle, voice
     from app.script_writer import Turn
     turns = [Turn("Caio", "", "a"), Turn("Bia", "", "escuta", sfx="audio_1"), Turn("Caio", "", "b"), Turn("Bia", "", "troféu", True), Turn("Caio", "", "zoa"), Turn("Bia", "", "solta", sfx="x_pagode_base"), Turn("Caio", "", "tchau", True)]
-    assert voice._stops(turns) == {1: "audio_1", 2: "entra", 5: "banda"}
+    assert voice._stops(turns) == {1: "audio_1", 5: "banda"}
     seg = voice.Segments(jingle._write(tmp_path / f"s{i}.wav", _tom(2)) for i in range(4))
     seg.sfx_names = ["", "audio_1", "entra", "banda"]
     clip, band = jingle._write(tmp_path / "audio_1.wav", _tom(3, 300, vol=.05)), jingle._write(tmp_path / "b.wav", _tom(40, 90))
@@ -2081,7 +2081,11 @@ def test_letra_do_pagode_e_conferida(monkeypatch):
     monkeypatch.setattr(sw, "_generate", lambda *a, **k: json.dumps(fila.pop(0)))
     assert z.letra("Rui", "fugiu", "", main.S) == LETRA and not fila  # sem rima e sem o nome dele: pede outra
     fila[:] = [ruim] * 4
+    assert z.letra("Rui", "fugiu", "", main.S) == ruim  # só faltou a rima: melhor cantar assim do que nada
+    fila[:] = [{**LETRA, "versos": ["a"]}] * 4
     assert z.letra("Rui", "fugiu", "", main.S) == {}
+    assert z._strangers("Com conta vencida na Embasa, vai pro Rui", "O Rui ficou sem água da Cesan") == ["Embasa"]
+    assert not z._strangers("E o Troféu Vacilão do Dia vai pro Rui! Parabéns, Rui.", "O Rui caiu")
 
 
 def test_trofeu_nao_repete_o_vencedor_de_ontem(monkeypatch):

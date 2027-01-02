@@ -154,14 +154,8 @@ def _gemini_blocked(err: Exception | None) -> bool:
 
 
 def _stops(turns: list[Turn]) -> dict[int, str]:
-    """Depois de quais falas entra um som. Com a banda do troféu: "entra" antes do anúncio e "banda" depois da chamada."""
-    out = {i: "banda" if is_base(t.sfx) else "pagode" if is_pagode(t.sfx) else t.sfx for i, t in enumerate(turns) if t.sfx}
-    cue = next((i for i, n in out.items() if n == "banda"), None)
-    if cue:
-        first = next((i for i in range(cue, max(0, cue - 4), -1) if turns[i].transition), None)
-        if first and first - 1 not in out:
-            out[first - 1] = "entra"
-    return dict(sorted(out.items()))
+    """Depois de quais falas entra um som. "banda" é o pagode do troféu: só toca depois da chamada, nunca por baixo de fala."""
+    return {i: "banda" if is_base(t.sfx) else "pagode" if is_pagode(t.sfx) else t.sfx for i, t in enumerate(turns) if t.sfx}
 
 
 def _with_gemini(s: Settings, turns: list[Turn], work: Path) -> Segments:
