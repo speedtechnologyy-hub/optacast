@@ -2093,7 +2093,7 @@ def test_trofeu_nao_repete_o_vencedor_de_ontem(monkeypatch):
     T = sw.Turn
     base = lambda: sw.Script([T("Caio", "", "Oi!"), T("Bia", "", "O Rui perdeu a chave. O Leo caiu."), T("Caio", "", "Tchau!", True), T("Bia", "", "Falou!")])
     premio = lambda n: json.dumps({"quem": n, "premio": f"E o Troféu Vacilão do Dia vai para o {n}, que passou vergonha.", "deixa": "Solta!"})
-    fila = [premio("Rui"), premio("Leo"), json.dumps(LETRA).replace("Rui", "Leo")]
+    fila = [premio("Rui"), premio("Leo"), '{"foi_o_premiado":true}', json.dumps({"letras": [LETRA, LETRA]}).replace("Rui", "Leo"), '{"melhor":0}']
     monkeypatch.setattr(sw, "_generate", lambda *a, **k: fila.pop(0))
     s = z.homenagem(base(), main.S, "", "x_pagode_base", "O Troféu Vacilão do Dia vai para o Rui!")
     assert "Leo" in s[2].text and "Leo" in s.song["refrao"][0] and s[3].sfx == "x_pagode_base"
@@ -2185,3 +2185,30 @@ def test_letra_mais_engracada_e_escolhida(monkeypatch):
     fila = [{"letras": [sem, LETRA, outra]}, {"melhor": 1}]
     monkeypatch.setattr(sw, "_generate", lambda *a, **k: json.dumps(fila.pop(0)))
     assert z.letra("Rui", "fugiu", "", main.S) == outra and not fila
+
+
+def test_trofeu_vai_para_quem_fez_e_nao_para_quem_contou(monkeypatch):
+    from app import zoeira as z, script_writer as sw
+    T = sw.Turn
+    sc = sw.Script([T("Caio", "", "Oi!"), T("Bia", "", "O Rui entregou que o Leo fugiu da guerra."), T("Caio", "", "O item tá pelado e a bigorna cuspiu na cara dele!"), T("Bia", "", "Tchau!", True), T("Caio", "", "Falou!")])
+    p = lambda n: json.dumps({"quem": n, "premio": f"E o Troféu Vacilão do Dia vai pro {n}, que fugiu da guerra.", "reacao": "O item tá pelado, a bigorna cuspiu na cara dele!", "deixa": "Solta!"})
+    fila = [p("Rui"), '{"quem_fez":"Leo","foi_o_premiado":false}', p("Leo"), '{"foi_o_premiado":true}']
+    monkeypatch.setattr(sw, "_generate", lambda *a, **k: fila.pop(0))
+    s = z.homenagem(sc, main.S, "", "", "", "Rui contou que Leo fugiu")
+    txt = [t.text for t in s]
+    assert any("vai pro Leo" in x for x in txt) and sum("bigorna" in x for x in txt) == 1  # a piada repetida sai
+
+
+def test_ranking_de_mensagem_so_no_placar_e_rolo_completo(monkeypatch):
+    from app import zoeira as z, script_writer as sw
+    T = lambda t, **k: sw.Turn("Caio", "", t, **k)
+    sc = sw.Script([T("Oi!"), T("Foram mil mensagens, com o Rui mandando duzentas e oitenta."), T("O Rui caiu."), T("O Leo mandou duzentas e oito mensagens de madrugada.", transition=True), T("E o Zé riu."), T("Tchau"), T("Falou")])
+    z._no_ranking(sc)
+    assert len(sc) == 6 and sc[3].transition
+    x = lambda a, b: {"tipo": "guerra", "titulo": a, "contexto": b, "nota": 8, "falas": [], "who": [], "when": "", }
+    rolo = [x("Blue reserva metade", "guarda metade jogadores banco"), x("Lucas assume comando", "virou lider vermelho ontem"), x("Recrutamento contra exilados", "chamou turma Halloween deserto")]
+    novo = {"turns": [{"speaker": "Caio", "text": t} for t in ("Oi!", "A Blue botou metade dos jogadores na reserva, guardou no banco.", "Lucas assume o comando e virou lider vermelho.", "Recrutamento contra os exilados, chamou a turma do Halloween.", "Tchau", "Falou")]}
+    monkeypatch.setattr(sw, "_generate", lambda *a, **k: json.dumps(novo))
+    assert len(z.left_out(rolo, z.sew(sc, rolo, main.S))) < 3
+    monkeypatch.setattr(sw, "_generate", lambda *a, **k: "{}")
+    assert z.sew(sc, rolo, main.S) is sc

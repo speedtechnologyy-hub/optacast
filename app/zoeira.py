@@ -103,6 +103,7 @@ MENOS ASSUNTO, MAIS HISTÓRIA (vale mais que qualquer outra regra de formato):
 - As outras HISTÓRIAS (2, as mais engraçadas) viram cenas de 3 a 5 falas curtas. Depois, no máximo 3 ou 4 PÉROLAS, cada uma com a situação e um comentário. A história mais engraçada do dia abre o episódio, seja de guild ou não. Assunto sério ou notícia sem graça: corta.
 - Cada história anda assim: (1) a situação, simples, para quem não leu o grupo; (2) o outro pergunta ou duvida, e a coisa piora; (3) o detalhe mais absurdo, contado por quem viu; (4) os dois piram em cima DAQUELE detalhe, um piorando a piada do outro; (5) remate. Uma fala continua a anterior: quem responde usa algo que o outro acabou de dizer.
 - Isto NÃO é piada, é locutor gritando: adjetivo no lugar da graça ("vergonha histórica", "puro ódio", "surra em alta definição", "coração de cristal", "calma de matador"), xingar no fim sem motivo, e fala que só dá a notícia com exclamação. Piada é uma imagem inesperada tirada do detalhe real.
+- Número de mensagens, de áudios ou "quem mais falou de madrugada" só aparece no placar, UMA vez. Isso não é história nem pérola.
 - QUEM FAZ RIR É O QUE A GALERA APRONTOU: o ponto alto de cada história é o que a pessoa fez ou respondeu, contado com o detalhe exato. O outro reage curto em cima DAQUILO, de preferência já emendando o que veio depois.
 - PROIBIDA a piada forçada, em que o apresentador inventa uma cena ou comparação que não tem nada a ver: "se vier item vencido vai na delegacia do consumidor", "prato congelado de quatro queijos", "comeu até a letra do teclado", "Platão e Sócrates tomariam uma surra", "poesia barroca". No máximo UMA comparação em cada história, curta e que qualquer jogador do grupo entenda na hora. Na dúvida, corte a comparação e conte mais um detalhe do que aconteceu.
 - SEM PAPO FURADO: pelo menos duas de cada três falas trazem coisa do grupo (um fato novo ou a opinião sobre um fato que acabou de ser contado). Fala só de apresentador, sem nada do grupo dentro, no máximo UMA por história, e só se for a piada mais forte dali. Corte as que só enchem: "calma, fulano", "conversa direito com o rapaz", "eu pago o que for", "compra um pastel e leva a conta", "sério?", "não acredito". O tempo que sobrar vira mais um acontecimento do dia.
@@ -351,13 +352,16 @@ def _line(x: dict) -> str:
 
 
 TROPHY = """Você escreve o final de um podcast de humor de um grupo de WhatsApp: o "Troféu Vacilão do Dia".
-Leia o roteiro de hoje e escolha UMA pessoa: quem passou a maior vergonha ou fez o maior vacilo. Prefira um vacilo com CENA, que dá para imaginar e cantar (a pessoa fez tal coisa e se deu mal), e não quem só falou muito. Se puder, que não seja o assunto que abriu o episódio; se for, conte por um ângulo novo, sem repetir as palavras nem a piada. Use SOMENTE o que está no roteiro.{last}
+Leia o roteiro de hoje e escolha UMA pessoa: quem passou a maior vergonha ou fez o maior vacilo. Prefira um vacilo com CENA, que dá para imaginar e cantar (a pessoa fez tal coisa e se deu mal), e não quem só falou muito. Se puder, que não seja o assunto que abriu o episódio; se for, conte por um ângulo novo, sem repetir as palavras nem a piada. O vencedor é quem FEZ o vacilo, nunca quem só contou, comentou ou zoou ("o Beltrano entregou que o Fulano fugiu": o vacilo é do Fulano). Se quem fez não tem nome, escolha outra pessoa. Use SOMENTE o que está no roteiro.{last}
 - "premio": fala de {a}, até 28 palavras: anuncia o Troféu Vacilão do Dia, diz o nome e o motivo, como locutor de premiação sem vergonha na cara. Não repita piada que já está no roteiro.
 - "reacao": fala de {b}, até 20 palavras: zoa o vencedor em cima do motivo, com a piada mais forte.
 - "deixa": fala de {a}, até 12 palavras: {cue}
 Regras: português do Brasil falado, palavrão liberado. Não use orientação sexual, raça, região, religião ou doença como xingamento, nem nada sexual com menor de idade. Não invente fato. Não zoe trabalho, doença ou morte de verdade. Nada de "viciado" ou "viciados". Conte o motivo com as mesmas palavras, nomes e marcas do roteiro, sem contar mensagens: se lá diz que foi uma empresa, não cite outra.
 {about}
 Responda SOMENTE com JSON: {{"quem":"","premio":"","deixa":"","reacao":""}}
+
+O QUE ACONTECEU DE VERDADE (confira aqui quem fez o quê):
+{facts}
 
 ROTEIRO:
 {script}
@@ -482,7 +486,79 @@ def _strangers(text: str, source: str) -> list[str]:
     return [w for w in re.findall(r"(?<![.!?:\"'“] )(?<!^)\b[A-ZÀ-Ú][\wÀ-ú]{2,}", re.sub(r"<[^>]+>", "", text)) if not set(_words(w)) <= known]
 
 
-def homenagem(script, s, about: str = "", pagode: str = "", last: str = ""):
+def _did_it(who: str, prize: str, facts: str, s) -> bool:
+    """Confere com a IA leve se o premiado fez mesmo aquilo ou se só contou a fofoca. Sem resposta, vale o que foi escrito."""
+    from . import script_writer as sw
+
+    try:
+        got = _json(sw._generate(s, f"FATOS:\n{facts}\n\nPRÊMIO: {prize}\n\nQuem FEZ o que o prêmio descreve, segundo os FATOS? Quem só contou, comentou, zoou ou fez a acusação não conta. "
+                                 f"Responda SOMENTE com JSON: {{\"quem_fez\":\"nome ou descrição\",\"foi_o_premiado\":true}}, onde foi_o_premiado diz se foi {who}.", json_mode=True, temperature=0.0, timeout_s=25, light=True))
+        return got.get("foi_o_premiado") is not False
+    except Exception as e:  # noqa: BLE001
+        log.warning("troféu: não deu para conferir (%s)", str(e)[:100])
+        return True
+
+
+def _again(text: str, script) -> bool:
+    """A fala repete quase igual outra que já está no roteiro?"""
+    w = {x for x in _words(text) if len(x) > 3}
+    return bool(w) and any(len(w & set(_words(t.text))) >= .6 * len(w) for t in script)
+
+
+def _no_ranking(script):
+    """Contagem de mensagem só no placar: "fulano mandou duzentas mensagens de madrugada" não é história."""
+    seen, out = False, []
+    for i, t in enumerate(script):
+        count = re.search(r"(?i)\b(\w*[ce]ntas|\w*enta|vinte|dez|quinze|mil|\d+)\b[^.!?]{0,25}\b(mensage\w+|[áa]udios?|recados?|figurinhas?|fotos?)\b", t.text)
+        if count and seen and 1 < i < len(script) - 2 and not t.sfx:
+            if t.transition and i + 1 < len(script):
+                script[i + 1].transition = True
+            continue
+        seen = seen or bool(count)
+        out.append(t)
+    script[:] = out
+    return script
+
+
+SEW = """Este é o roteiro de um podcast de zoeira de um grupo de jogo. Ele ficou bom, mas contou o ROLO DAS GUILDS pela metade, e é o que a galera mais quer ouvir. Devolva o roteiro INTEIRO com essa história completa.
+- Conte o rolo das guilds como UMA novela de 6 a 9 falas curtas seguidas, no lugar onde ele já aparece: use os fatos abaixo na ordem, um puxando o outro ("aí", "só que", "no que isso"). Quem trocou de lado, quem virou líder, quem recrutou contra quem, quem apanhou, quem acusou quem e em que pé ficou.
+- {a} e {b} CONTAM e COMENTAM com as próprias palavras, como quem viu e está fofocando: dão opinião, tomam partido, zoam quem se deu mal. NÃO leem mensagem nem usam "fulano mandou: frase".
+- Para caber, apague falas fracas: número de mensagens ou de áudios de alguém, notícia sem graça e pérola sem situação. O resto do roteiro fica igual, inclusive o campo "sfx".
+- Não invente fato e não troque quem fez o quê. Nada de orientação sexual, raça, religião ou doença como xingamento. No máximo {words} palavras no total.
+{about}
+ROLO DAS GUILDS (fatos verdadeiros, em ordem):
+{facts}
+
+ROTEIRO:
+{script}
+
+Devolva SOMENTE o JSON completo, no mesmo formato.
+"""
+
+
+def sew(script, rolo: list[dict], s, about: str = "", words: int = LIMIT):
+    """Se o roteiro pulou boa parte do rolo das guilds, a IA reescreve só essa história, inteira. Falhou, fica como estava."""
+    from . import script_writer as sw
+
+    gone = left_out(rolo, script)
+    if len(rolo) < 3 or len(gone) < max(2, len(rolo) // 3):
+        return script
+    try:
+        data = {"turns": [{"speaker": t.speaker, "style": t.style, "transition": t.transition, "sfx": t.sfx, "text": t.text} for t in script], "memory": script.memory}
+        new = sw._parse(sw._generate(s, SEW.format(a=s.host_a, b=s.host_b, words=words, about=about, facts="\n".join(_line(x) for x in rolo),
+                                                   script=json.dumps(data, ensure_ascii=False)), json_mode=True, temperature=0.9, timeout_s=100), s)
+        if len(new) < len(script) * .7 or len(left_out(rolo, new)) >= len(gone):
+            raise RuntimeError(f"devolveu {len(new)} falas e não cobriu mais assuntos")
+        for k in ("memory", "summary"):
+            setattr(new, k, getattr(script, k, "") or getattr(new, k, ""))
+        log.info("rolo das guilds: faltavam %d de %d assuntos, agora %d", len(gone), len(rolo), len(left_out(rolo, new)))
+        return new
+    except Exception as e:  # noqa: BLE001
+        log.warning("rolo das guilds: fica como estava (%s)", str(e)[:140])
+        return script
+
+
+def homenagem(script, s, about: str = "", pagode: str = "", last: str = "", facts: str = ""):
     """Troféu Vacilão do Dia antes da despedida. `pagode`: som que toca logo depois. Se a IA falhar, o episódio sai sem."""
     from . import script_writer as sw
     from .sounds import is_base
@@ -495,7 +571,7 @@ def homenagem(script, s, about: str = "", pagode: str = "", last: str = ""):
     host = s.host_b if script[end - 1].speaker == s.host_a else s.host_a
     other = s.host_a if host == s.host_b else s.host_b
     gone = set(_words(last))  # quem ganhou ontem descansa
-    ask = TROPHY.format(last=f" Quem ganhou no último episódio não pode ganhar de novo (foi assim: {last})." if last else "", a=host, b=other, about=about, script=text, cue="chama o pagode em homenagem ao vencedor, falando o nome dele." if pagode else "o remate mais engraçado sobre ele.")
+    ask = TROPHY.format(last=f" Quem ganhou no último episódio não pode ganhar de novo (foi assim: {last})." if last else "", a=host, b=other, about=about, script=text, facts=facts or "(só o roteiro)", cue="chama o pagode em homenagem ao vencedor, falando o nome dele." if pagode else "o remate mais engraçado sobre ele.")
     low = text.lower()
     for _ in range(3):
         try:
@@ -507,6 +583,10 @@ def homenagem(script, s, about: str = "", pagode: str = "", last: str = ""):
             if last and _words(who) and _words(who)[0] in gone:
                 raise ValueError("o mesmo de ontem")
             joke = _line_only(d.get("reacao"))
+            if not _did_it(who, prize, facts or text, s):
+                raise ValueError(f"{who.split()[0]} não é quem fez o vacilo")
+            if _again(joke, script):
+                joke = ""
             if new := _strangers(f"{prize} {cue}", text):
                 raise ValueError(f"o troféu citou algo que não está no roteiro: {new}")
             joke = "" if _strangers(joke, text) else joke
@@ -713,6 +793,9 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
             log.warning("roteiro de zoeira falhou: [%s] %s: %s", _cause(e), type(e).__name__, str(e)[:900])
     if why or script is None:
         raise sw.SemHumor(f"humor falhou, parei antes de gravar: {why}")
+    if items and not chosen:
+        script = sew(script, saga(items), dataclasses.replace(s, deadline=time.time() + 110), about)
+    script = _no_ranking(script)
     source = transcript if len(transcript) <= 240_000 else day + laughs
     if not chosen:  # cobra só o que ficou de fora de verdade, olhando além da pauta obrigatória
         agenda_txt = "\n".join(_line(x) for x in left_out([*saga(items), *[x for x in top if x not in saga(items)][:2]], script)[:4])
@@ -722,7 +805,7 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     _call_clips(script, real or [], s)
     script = sw.limit_sfx(sw.polish(sw.fix_names(script, names or [], transcript)), sfx)
     script = _fresh_end(_hello(script, recent or [], group), recent or [], group)
-    script = homenagem(script, dataclasses.replace(s, deadline=time.time() + 100), about, pagode, last_prize)
+    script = homenagem(script, dataclasses.replace(s, deadline=time.time() + 100), about, pagode, last_prize, "\n".join(_line(x) for x in items if x in top or x in saga(items))[:9000])
     script.model, script.punched, script.warn = model, True, ""
     script.moments = [{"when": x["when"], "who": x["who"], "text": "\n".join([f"{x['titulo'] or x['tipo'].capitalize()}: {x['contexto']}", *x["falas"]])}
                       for x in sorted(items, key=lambda x: -x["nota"])[:40]] or [{"when": m.when, "who": m.who, "text": m.text} for m in found]
