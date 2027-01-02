@@ -2172,7 +2172,7 @@ def test_conta_e_comenta_em_vez_de_ler(monkeypatch):
     T = lambda t: sw.Turn("Caio", "", t)
     lido = [T("O Rui mandou no grupo: vou virar Blue!"), T("E o Leo respondeu: vai nada."), T("O Leo assumiu a Red e já saiu recrutando todo mundo."), T("Zoando o Rui, Ana soltou: tchau")]
     assert z._reading(lido) == [1]
-    assert z._reading([T(f"O Rui mandou: {i}") if i % 2 == 0 else T("Que isso.") for i in range(16)]) == [10, 12, 14]  # cinco passam, o resto é contado
+    assert z._reading([T(f"O Rui mandou: {i}") if i % 2 == 0 else T("Que isso.") for i in range(16)]) == [14]  # sete passam, o resto é contado
     x = lambda tipo, t, c, n=5: {"tipo": tipo, "titulo": t, "contexto": c, "nota": n, "falas": [], "who": [], "when": ""}
     dia = [x("outro", "Leo assume a Red", "Leo virou líder e a Blue foi para a reserva"), x("zoeira", "Churrasco", "Rui queimou a carne", 9), x("guerra", "Caça na pista", "mataram quem estava parado"), x("perola", "", "sobre a guild Red")]
     assert [i["titulo"] for i in z.saga(dia)] == ["Leo assume a Red", "Caça na pista"]

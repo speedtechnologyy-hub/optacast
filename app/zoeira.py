@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from . import momentos
 
 log = logging.getLogger("podcast.zoeira")
-LIMIT = 330  # palavras: na voz natural dá perto de 2 minutos (533 deram 3min18). O troféu e o pagode entram depois
+LIMIT = 480  # palavras: na voz natural dá perto de 3 minutos (533 deram 3min18). O troféu e o pagode entram depois
 WAITS = (30,)  # segundos antes de tentar a IA principal de novo (o limite por minuto passa sozinho)
 SHORT = 14_000  # dia pequeno: a IA lê a conversa inteira, sem notas
 _items: dict[int, list[dict]] = {}
@@ -54,7 +54,7 @@ TONE = ("Tom: COMÉDIA de resenha entre amigos, bem engraçado de verdade (não 
         "Caio: No fim o suporte mandou 'tenta desligar e ligar'. Cinco horas de drama pra isso.\n"
         "Bia: Esse suporte devia ganhar o Oscar de melhor roteiro curto.")
 
-SIZE_BUSY = """Episódio de uns 2 minutos, NUNCA mais que isso: o rolo das guilds contado como novela do dia (6 a 9 falas), mais 2 histórias (3 a 5 falas curtas cada) e só 3 ou 4 PÉROLAS. Os dois CONTAM e COMENTAM o que rolou, não leem mensagem. O resto fica de fora."""
+SIZE_BUSY = """Episódio de uns 3 minutos: o rolo das guilds e as brigas do dia contados como novela (10 a 14 falas), mais 3 histórias (2 a 4 falas curtas cada) e 5 ou 6 PÉROLAS. Cada fala traz um acontecimento NOVO do dia e a zoada em cima dele, sem conversa fiada. A galera cobra o que ficou de fora. Os dois CONTAM e COMENTAM o que rolou, não leem mensagem."""
 SIZE_CALM = """Episódio de uns 2 a 3 minutos no máximo. Seja enxuto: 3 destaques no máximo, cada um em poucas falas, e o "restante dos acontecimentos" em no máximo 4 itens bem curtos. Sem enrolação."""
 DEPTH_BUSY = """Conte cada destaque do começo ao fim: a situação, o que piorou, a fala real mais engraçada e como acabou, com os dois reagindo no meio. Assunto que só dá para citar em uma frase vai para a rodada relâmpago ou sai."""
 DEPTH_CALM = """Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas."""
@@ -98,9 +98,9 @@ COMO FAZER RIR:
 - Use <laugh> em 3 a 5 das melhores piadas, nunca em todas.
 
 MENOS ASSUNTO, MAIS HISTÓRIA (vale mais que qualquer outra regra de formato):
-- CONTAR E COMENTAR, NUNCA LER (a regra mais importante de todas; a galera reclamou que os dois parecem estar lendo as mensagens do grupo): os dois viram tudo acontecer e estão fofocando sobre isso. Contam com as PRÓPRIAS palavras ("o Fulano acordou com a macaca e falou que ia largar a guild", e não "Fulano mandou: vou largar a guild") e dão opinião, tomam partido, duvidam e zoam quem fez. Frase copiada do grupo só entra quando ela sozinha já é a piada: no máximo UMA por história, curta (até 12 palavras), encaixada no meio do que a pessoa está contando. No episódio inteiro, no máximo 6. Nunca duas falas seguidas com frase copiada, e nunca uma fala que seja só "Fulano mandou: frase".
-- O ROLO DAS GUILDS vem na pauta em ordem de horário e é UMA história só, a maior do episódio (6 a 9 falas): quem brigou com quem, quem trocou de lado ou de líder, quem recrutou, quem apanhou, quem chorou e em que pé ficou. Ligue um fato no outro ("aí", "só que", "no que isso") para quem não leu entender a novela. Os dois comentam quem tá certo, quem tá com medo e o que vai dar merda amanhã.
-- As outras HISTÓRIAS (2, as mais engraçadas) viram cenas de 3 a 5 falas curtas. Depois, no máximo 3 ou 4 PÉROLAS, cada uma com a situação e um comentário. A história mais engraçada do dia abre o episódio, seja de guild ou não. Assunto sério ou notícia sem graça: corta.
+- CONTAR E COMENTAR, NUNCA LER (a regra mais importante de todas; a galera reclamou que os dois parecem estar lendo as mensagens do grupo): os dois viram tudo acontecer e estão fofocando sobre isso. Contam com as PRÓPRIAS palavras ("o Fulano acordou com a macaca e falou que ia largar a guild", e não "Fulano mandou: vou largar a guild") e dão opinião, tomam partido, duvidam e zoam quem fez. Frase copiada do grupo só entra quando ela sozinha já é a piada: no máximo UMA por história, curta (até 12 palavras), encaixada no meio do que a pessoa está contando. No episódio inteiro, no máximo 8. Nunca duas falas seguidas com frase copiada, e nunca uma fala que seja só "Fulano mandou: frase".
+- O ROLO DAS GUILDS vem na pauta em ordem de horário e é UMA história só, a maior do episódio (10 a 14 falas), com TODAS as brigas da pauta: quem aparece em várias tretas vira o personagem do dia, e cada briga dele entra (com quem foi, por quê e quem levou a melhor): quem brigou com quem, quem trocou de lado ou de líder, quem recrutou, quem apanhou, quem chorou e em que pé ficou. Ligue um fato no outro ("aí", "só que", "no que isso") para quem não leu entender a novela. Os dois comentam quem tá certo, quem tá com medo e o que vai dar merda amanhã.
+- As outras HISTÓRIAS (3, as mais engraçadas) viram cenas de 2 a 4 falas curtas. Depois, 5 ou 6 PÉROLAS, cada uma com a situação e um comentário. A história mais engraçada do dia abre o episódio, seja de guild ou não. Assunto sério ou notícia sem graça: corta.
 - Cada história anda assim: (1) a situação, simples, para quem não leu o grupo; (2) o outro pergunta ou duvida, e a coisa piora; (3) o detalhe mais absurdo, contado por quem viu; (4) os dois piram em cima DAQUELE detalhe, um piorando a piada do outro; (5) remate. Uma fala continua a anterior: quem responde usa algo que o outro acabou de dizer.
 - Isto NÃO é piada, é locutor gritando: adjetivo no lugar da graça ("vergonha histórica", "puro ódio", "surra em alta definição", "coração de cristal", "calma de matador"), xingar no fim sem motivo, e fala que só dá a notícia com exclamação. Piada é uma imagem inesperada tirada do detalhe real.
 - Número de mensagens, de áudios ou "quem mais falou de madrugada" só aparece no placar, UMA vez. Isso não é história nem pérola.
@@ -211,9 +211,9 @@ def left_out(items: list[dict], script) -> list[dict]:
 _GUILD = re.compile(r"(?i)\b(guil\w*|guerra\w*|reds?|blues?|whites?|blacks?|exilad\w*|alian[çc]a\w*|l[íi]der\w*|recrut\w*|castelo\w*|coroa|drag[ãa]o|kit(?:ou|ar|aram)|expuls\w*|trai\w*|reserva|pvp|pk|afk|rinha|x1)\b")
 
 
-def saga(items: list[dict], limit: int = 9) -> list[dict]:
+def saga(items: list[dict], limit: int = 13) -> list[dict]:
     """O rolo das guilds: guerra, troca de líder, recrutamento, traição, caça. Os mais fortes, na ordem em que aconteceram."""
-    hit = [x for x in items if x["tipo"] != "perola" and (x["tipo"] == "guerra" or len(_GUILD.findall(x["titulo"] + " " + x["contexto"])) >= 2)]
+    hit = [x for x in items if x["tipo"] != "perola" and (x["tipo"] in ("guerra", "treta") or len(_GUILD.findall(x["titulo"] + " " + x["contexto"])) >= 2)]
     best = sorted(hit, key=lambda x: -(x["nota"] + (2 if x["tipo"] == "guerra" else 0)))[:limit]
     return [x for x in items if x in best]
 
@@ -221,7 +221,7 @@ def saga(items: list[dict], limit: int = 9) -> list[dict]:
 _LER = re.compile(r"(?i)\b(mand\w+|solt\w+|respond\w+|diss\w+|fal\w+|avis\w+|explic\w+|emend\w+|entreg\w+|pistol\w+|lanç\w+|escrev\w+|jant\w+|conselho|desabaf\w+|fech\w+|declar\w+)\b[^.!?:]{0,45}:\s*\S")
 
 
-def _reading(script, allowed: int = 5) -> list[int]:
+def _reading(script, allowed: int = 7) -> list[int]:
     """Falas que só leem mensagem do grupo ("Fulano mandou: ..."). Algumas dão graça; seguidas ou demais, viram leitura de WhatsApp."""
     hit = [i for i, t in enumerate(script) if _LER.search(t.text) and not t.sfx]
     near = [i for i in hit if i - 1 in hit]
@@ -243,7 +243,7 @@ def review(script, source: str, s, facts: str, must: str = "", about: str = ""):
                   "como quem viu e está fofocando, com opinião ou zoada, sem copiar a frase nem usar \"fulano mandou:\". Não mude o fato;")
     missing = ""
     if must:
-        room = max(1, min(6, (LIMIT - sw.count_words(script)) // 19))
+        room = max(1, min(7, (LIMIT - sw.count_words(script)) // 19))
         missing = (f"FALTOU NO ROTEIRO: a galera vai cobrar os assuntos abaixo. Para os {room} mais engraçados que realmente não foram citados, escreva "
                    "em \"add\" UMA fala para cada, de até 24 palavras: conte o que rolou com as suas palavras, como fofoca, e já dê a sua opinião ou zoada. NÃO leia mensagem nem copie frase. Tem que dar para entender sem ter lido o grupo. Sem inventar fato.\n" + must + "\n\n")
     try:
@@ -548,9 +548,9 @@ def _no_ranking(script):
 
 
 SEW = """Este é o roteiro de um podcast de zoeira de um grupo de jogo. Ele ficou bom, mas contou o ROLO DAS GUILDS pela metade, e é o que a galera mais quer ouvir. Devolva o roteiro INTEIRO com essa história completa.
-- Conte o rolo das guilds como UMA novela de 6 a 9 falas curtas seguidas, no lugar onde ele já aparece: use os fatos abaixo na ordem, um puxando o outro ("aí", "só que", "no que isso"). Quem trocou de lado, quem virou líder, quem recrutou contra quem, quem apanhou, quem acusou quem e em que pé ficou.
+- Conte o rolo das guilds como UMA novela de 10 a 14 falas curtas seguidas, no lugar onde ele já aparece: use os fatos abaixo na ordem, um puxando o outro ("aí", "só que", "no que isso"). Quem trocou de lado, quem virou líder, quem recrutou contra quem, quem apanhou, quem acusou quem e em que pé ficou.
 - {a} e {b} CONTAM e COMENTAM com as próprias palavras, como quem viu e está fofocando: dão opinião, tomam partido, zoam quem se deu mal. NÃO leem mensagem nem usam "fulano mandou: frase".
-- Para caber, apague falas fracas: contagem de mensagens ou de áudios fora do placar, notícia sem graça e pérola sem situação. Mantenha a fala do placar e de 2 a 3 pérolas boas. O resto do roteiro fica igual, inclusive o campo "sfx".
+- Para caber, apague falas fracas: contagem de mensagens ou de áudios fora do placar, notícia sem graça e pérola sem situação. Mantenha a fala do placar e de 4 a 5 pérolas boas. O resto do roteiro fica igual, inclusive o campo "sfx".
 - Não invente fato e não troque quem fez o quê. Nada de orientação sexual, raça, religião ou doença como xingamento. No máximo {words} palavras no total.
 {about}
 ROLO DAS GUILDS (fatos verdadeiros, em ordem):
@@ -761,9 +761,9 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     else:
         rolo = saga(items)
         must = ("PAUTA DO EPISÓDIO\n"
-                + ("O ROLO DAS GUILDS, em ordem (obrigatório: é a maior história do episódio, costurada do começo ao fim, com a sua opinião):\n" + "\n".join(_line(x) for x in rolo) + "\n\n" if rolo else "")
-                + "HISTÓRIAS (conte as 2 que rendem mais risada):\n" + "\n".join(_line(x) for x in [x for x in top if x not in rolo][:6])
-                + "\n\nPÉROLAS (escolha só 3 ou 4, as que fazem rir sozinhas; conte a situação antes):\n"
+                + ("O ROLO DAS GUILDS E AS BRIGAS DO DIA, em ordem (obrigatório: é a maior história do episódio, costurada do começo ao fim, com a sua opinião):\n" + "\n".join(_line(x) for x in rolo) + "\n\n" if rolo else "")
+                + "HISTÓRIAS (conte as 3 que rendem mais risada):\n" + "\n".join(_line(x) for x in [x for x in top if x not in rolo][:6])
+                + "\n\nPÉROLAS (conte 5 ou 6, as que fazem rir sozinhas, com a situação antes):\n"
                 + "\n".join(f"- {f} (contexto: {x['contexto'][:160]})" for x, f in gems[:9]) + "\n\n") if top else ""
     if real:
         must += ("ÁUDIO REAL (a voz da própria pessoa toca no episódio, é o que mais faz rir). Para CADA um: uma fala conta a situação e TERMINA chamando o áudio, "
@@ -825,7 +825,7 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     script = _no_ranking(script)
     source = transcript if len(transcript) <= 240_000 else day + laughs
     if not chosen:  # cobra só o que ficou de fora de verdade, olhando além da pauta obrigatória
-        agenda_txt = "\n".join(_line(x) for x in left_out([*saga(items), *[x for x in top if x not in saga(items)][:2]], script)[:4])
+        agenda_txt = "\n".join(_line(x) for x in left_out([*saga(items), *[x for x in top if x not in saga(items)][:3]], script)[:6])
     script = trim(sw.fix_total(review(script, source, dataclasses.replace(s, deadline=time.time() + 100), facts, agenda_txt, about), stats))
     if sw.count_words(script) > LIMIT + 15:
         script = sw.fit_length(script, dataclasses.replace(s, deadline=time.time() + 45), words)
