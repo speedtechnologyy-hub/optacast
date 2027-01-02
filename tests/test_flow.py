@@ -2217,3 +2217,17 @@ def test_ranking_de_mensagem_so_no_placar_e_rolo_completo(monkeypatch):
     assert len(z.left_out(rolo, z.sew(sc, rolo, main.S))) < 3
     monkeypatch.setattr(sw, "_generate", lambda *a, **k: "{}")
     assert z.sew(sc, rolo, main.S) is sc
+
+
+def test_trofeu_e_do_personagem_do_dia(monkeypatch):
+    from app import zoeira as z, script_writer as sw
+    x = lambda tipo, who, n=7: {"tipo": tipo, "who": who, "nota": n, "titulo": "", "contexto": "", "falas": []}
+    stars = z._stars([x("treta", ["Leo", "Rui"]), x("guerra", ["Leo", "Ana"]), x("treta", ["Leo"]), x("zoeira", ["Zé"], 10), x("perola", ["Zé"])])
+    assert stars[0] == "Leo"
+    vistos = []
+    monkeypatch.setattr(sw, "_generate", lambda s, p, **k: vistos.append(p) or "{}")
+    sc = lambda: sw.Script([sw.Turn("Caio", "", t) for t in ("Oi!", "O Leo brigou com o Rui e com a Ana.", "Tchau", "Falou")])
+    z.homenagem(sc(), main.S, "", "", "", "", stars)
+    assert "O personagem do dia é Leo" in vistos[0]
+    vistos.clear(); z.homenagem(sc(), main.S, "", "", "Troféu para o Leo", "", stars)
+    assert "O personagem do dia é Leo" not in vistos[0]  # ganhou ontem: descansa

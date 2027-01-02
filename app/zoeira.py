@@ -356,7 +356,7 @@ def _line(x: dict) -> str:
 
 
 TROPHY = """Você escreve o final de um podcast de humor de um grupo de WhatsApp: o "Troféu Vacilão do Dia".
-Leia o roteiro de hoje e escolha UMA pessoa: quem passou a maior vergonha ou fez o maior vacilo. Prefira um vacilo com CENA, que dá para imaginar e cantar (a pessoa fez tal coisa e se deu mal), e não quem só falou muito. Se puder, que não seja o assunto que abriu o episódio; se for, conte por um ângulo novo, sem repetir as palavras nem a piada. O vencedor é quem FEZ o vacilo, nunca quem só contou, comentou ou zoou ("o Beltrano entregou que o Fulano fugiu": o vacilo é do Fulano). Se quem fez não tem nome, escolha outra pessoa. Use SOMENTE o que está no roteiro.{last}
+Leia o roteiro de hoje e escolha UMA pessoa: quem passou a maior vergonha ou fez o maior vacilo. {star}Do vencedor, escolha o vacilo com mais CENA, que dá para imaginar e cantar (ele fez tal coisa e se deu mal). Conte por um ângulo novo, sem repetir as palavras nem a piada que já está no roteiro. O vencedor é quem FEZ o vacilo, nunca quem só contou, comentou ou zoou ("o Beltrano entregou que o Fulano fugiu": o vacilo é do Fulano). Se quem fez não tem nome, escolha outra pessoa. Use SOMENTE o que está no roteiro.{last}
 - "premio": fala de {a}, até 28 palavras: anuncia o Troféu Vacilão do Dia, diz o nome e o motivo, como locutor de premiação sem vergonha na cara. Não repita piada que já está no roteiro.
 - "reacao": fala de {b}, até 20 palavras: zoa o vencedor em cima do motivo, com a piada mais forte.
 - "deixa": fala de {a}, até 12 palavras: {cue}
@@ -513,6 +513,17 @@ def _strangers(text: str, source: str) -> list[str]:
     return [w for w in re.findall(r"(?<![.!?:\"'“] )(?<!^)\b[A-ZÀ-Ú][\wÀ-ú]{2,}", re.sub(r"<[^>]+>", "", text)) if not set(_words(w)) <= known]
 
 
+def _stars(items: list[dict]) -> list[str]:
+    """Quem mais se meteu em treta no dia, do maior para o menor. É de quem a galera espera a zoeira."""
+    score: dict[str, float] = {}
+    for x in items:
+        if x["tipo"] == "perola":
+            continue
+        for w in dict.fromkeys(x["who"]):
+            score[w] = score.get(w, 0) + (2 if x["tipo"] in ("guerra", "treta") else 1) * (.5 + x["nota"] / 10)
+    return sorted((w for w in score if w.strip()), key=lambda w: -score[w])[:6]
+
+
 def _did_it(who: str, prize: str, facts: str, s) -> bool:
     """Confere com a IA leve se o premiado fez mesmo aquilo ou se só contou a fofoca. Sem resposta, vale o que foi escrito."""
     from . import script_writer as sw
@@ -585,7 +596,7 @@ def sew(script, rolo: list[dict], s, about: str = "", words: int = LIMIT):
         return script
 
 
-def homenagem(script, s, about: str = "", pagode: str = "", last: str = "", facts: str = ""):
+def homenagem(script, s, about: str = "", pagode: str = "", last: str = "", facts: str = "", stars: list[str] | None = None):
     """Troféu Vacilão do Dia antes da despedida. `pagode`: som que toca logo depois. Se a IA falhar, o episódio sai sem."""
     from . import script_writer as sw
     from .sounds import is_base
@@ -598,7 +609,10 @@ def homenagem(script, s, about: str = "", pagode: str = "", last: str = "", fact
     host = s.host_b if script[end - 1].speaker == s.host_a else s.host_a
     other = s.host_a if host == s.host_b else s.host_b
     gone = set(_words(last))  # quem ganhou ontem descansa
-    ask = TROPHY.format(last=f" Quem ganhou no último episódio não pode ganhar de novo (foi assim: {last})." if last else "", a=host, b=other, about=about, script=text, facts=facts or "(só o roteiro)", cue="chama o pagode em homenagem ao vencedor, falando o nome dele." if pagode else "o remate mais engraçado sobre ele.")
+    stars = [n for n in stars or [] if not (_words(n) and _words(n)[0] in gone) and n.split()[0].lower() in text.lower()][:3]
+    star = (f"O personagem do dia é {stars[0]}: foi quem mais se meteu em treta, e é ele que a galera quer ver zoado. O troféu é dele. "
+            + (f"Só se ele não tiver feito vacilo nenhum, vai para {' ou '.join(stars[1:])}. " if stars[1:] else "")) if stars else ""
+    ask = TROPHY.format(star=star, last=f" Quem ganhou no último episódio não pode ganhar de novo (foi assim: {last})." if last else "", a=host, b=other, about=about, script=text, facts=facts or "(só o roteiro)", cue="chama o pagode em homenagem ao vencedor, falando o nome dele." if pagode else "o remate mais engraçado sobre ele.")
     low = text.lower()
     for _ in range(3):
         try:
@@ -832,7 +846,7 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     _call_clips(script, real or [], s)
     script = sw.limit_sfx(sw.polish(sw.fix_names(script, names or [], transcript)), sfx)
     script = _fresh_end(_hello(script, recent or [], group), recent or [], group)
-    script = homenagem(script, dataclasses.replace(s, deadline=time.time() + 100), about, pagode, last_prize, "\n".join(_line(x) for x in items if x in top or x in saga(items))[:9000])
+    script = homenagem(script, dataclasses.replace(s, deadline=time.time() + 100), about, pagode, last_prize, "\n".join(_line(x) for x in items if x in top or x in saga(items))[:9000], _stars(items))
     script.model, script.punched, script.warn = model, True, ""
     script.moments = [{"when": x["when"], "who": x["who"], "text": "\n".join([f"{x['titulo'] or x['tipo'].capitalize()}: {x['contexto']}", *x["falas"]])}
                       for x in sorted(items, key=lambda x: -x["nota"])[:40]] or [{"when": m.when, "who": m.who, "text": m.text} for m in found]
