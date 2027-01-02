@@ -18,10 +18,10 @@ from .jingle import _write
 log = logging.getLogger("canto")
 
 HOP = 240  # 10 ms
-LINES = 4  # versos da estrofe e do refrão; cada um ocupa um compasso
+LINES = 4  # versos da estrofe e do refrão; cada um ocupa um compasso, ou dois quando o verso é comprido
 STYLE_A = ("CANTANDO de verdade um samba de pagode, com melodia, voz afinada, segurando a última vogal forte de cada verso, "
-           "ritmo animado de roda de samba a 103 BPM, debochado, sem falar")
-STYLE_B = "cantando o refrão de um pagode, melodia alegre, debochada, segurando as vogais, sem falar"
+           "ritmo rápido e animado de roda de samba a 103 BPM, um verso por compasso, debochado, sem falar")
+STYLE_B = "cantando o refrão de um pagode, rápido e animado, melodia alegre, debochada, segurando as vogais, sem falar"
 
 
 # ---------- escuta: volume, ataques das sílabas e notas ----------
@@ -199,27 +199,27 @@ def _stress(take: Take, a: int, b: int) -> int:
     return int(max(cand, key=lambda i: take.hold(i) + .012 * take.flux[i] + .1 * (i - a) / (b - a)))
 
 
-def plan(take: Take, lines: list[tuple[int, int]], step: float, loose: bool = False) -> tuple[list[int], list[int], float] | None:
+def plan(take: Take, lines: list[tuple[int, int]], step: float, per: int = 1, loose: bool = False) -> tuple[list[int], list[int], float] | None:
     """Em que semicolcheia cai cada sílaba. O fim de cada linha cai na cabeça do compasso seguinte. Devolve também o esforço (menor = melhor)."""
     a, b = lines[0][0], lines[-1][1]
-    fix = {_stress(take, *ln): 16 * (k + 1) for k, ln in enumerate(lines)}
+    fix = {_stress(take, *ln): 16 * per * (k + 1) for k, ln in enumerate(lines)}
     os = sorted({int(i) for i in take.on if a <= i <= b and (take.flux[i] > 4.2 or take.hold(i) > .25)} | set(fix))
     os = [i for k, i in enumerate(os) if i in fix or all(abs(i - f) > 7 for f in fix)]
     wt = [min(take.hold(i), .6) / .6 + min(float(take.flux[i]), 12) / 24 for i in os]
     marks = sorted(fix)
-    pace = (fix[marks[-1]] - 16) * step * 100 / max(1, marks[-1] - marks[0])
-    top = 16 * len(lines) + 12
+    pace = (fix[marks[-1]] - 16 * per) * step * 100 / max(1, marks[-1] - marks[0])
+    top = 16 * per * len(lines) + 12
     cost, back = np.full((len(os), top), 1e9), np.zeros((len(os), top), int)
     if os[0] in fix:
-        cost[0, 16] = 0
+        cost[0, 16 * per] = 0
     else:
-        for g in range(0, 15):
-            cost[0, g] = ACCENT[g] * wt[0]
+        for g in range(0, 16 * per - 1):
+            cost[0, g] = ACCENT[g % 16] * wt[0]
     for n in range(1, len(os)):
         d = (os[n] - os[n - 1]) / 100
         gap = float((~take.voice[os[n - 1]:os[n]]).mean())
         for g in ([fix[os[n]]] if os[n] in fix else range(1, top)):
-            h = np.arange(max(0, g - 30), g)
+            h = np.arange(max(0, g - 30 * per), g)
             r = (g - h) * step / d
             c = cost[n - 1, h] + 4 * (1 - .75 * gap) * np.log(r / pace) ** 2 * min(1, d * 2.2)
             c = np.where((r < (.2 if loose else .38)) | (r > (5 if loose else 2.3) + 3 * gap), 1e9, c)
@@ -228,7 +228,7 @@ def plan(take: Take, lines: list[tuple[int, int]], step: float, loose: bool = Fa
     g = int(cost[-1].argmin())
     total = cost[-1, g]
     if total > 1e8:
-        return None if loose else plan(take, lines, step, True)
+        return None if loose else plan(take, lines, step, per, True)
     path = [g]
     for n in range(len(os) - 1, 0, -1):
         g = int(back[n, g])
@@ -354,25 +354,35 @@ def _crowd(shout: np.ndarray) -> np.ndarray:
 
 # ---------- tudo junto ----------
 
-def judge(take: Take, texts: list[str], step: float):
-    """Encaixa um trecho e dá a nota: (esforço, linhas, sílabas, posições), ou None se não dá para usar."""
+def judge(take: Take, texts: list[str], step: float, short: bool = False):
+    """Encaixa um trecho e dá a nota: (esforço, linhas, sílabas, posições, compassos), ou None se não dá para usar."""
     lines = split(take, texts)
     if not lines:
         notes.append("sem versos")
         return None
     sung = take.sung(lines[0][0], lines[-1][1])
-    p = plan(take, lines, step)
-    if p is None:
+    best = None
+    for per in (1, 2):  # verso cantado devagar ganha dois compassos; aí o refrão fica só com a primeira metade, para não alongar
+        if per == 2 and best and best[0] < .36:
+            break
+        part = lines[:2] if per == 2 and short else lines
+        p = plan(take, part, step, per)
+        if p is None:
+            continue
+        src, dst = _timeline(take, part, p[0], p[1], step)
+        warp = np.diff(dst) / np.diff(src)
+        rough = float(np.average(np.abs(np.log(np.clip(warp, .2, 5))), weights=np.diff(src)))  # quanto a voz é esticada, em média
+        if best is None or rough < best[0]:
+            best = (rough, p, part, per)
+    if best is None:
         notes.append(f"canto {sung:.2f}, sem encaixe")
         return None
-    src, dst = _timeline(take, lines, p[0], p[1], step)
-    warp = np.diff(dst) / np.diff(src)
-    rough = float(np.average(np.abs(np.log(np.clip(warp, .2, 5))), weights=np.diff(src)))  # quanto a voz é esticada, em média
-    notes.append(f"canto {sung:.2f}, estica {rough:.2f}")
-    log.info("canto: %.0f%% em nota, estica %.2f, esforço %.2f", sung * 100, rough, p[2])
+    rough, p, part, per = best
+    notes.append(f"canto {sung:.2f}, estica {rough:.2f}, {per} por verso")
+    log.info("canto: %s", notes[-1])
     if sung < MIN_SUNG or rough > MAX_ROUGH:
         return None
-    return p[2] + rough * 2 - sung, lines, p[0], p[1]
+    return p[2] + rough * 2 - sung, part, p[0], p[1], per * len(part)
 
 
 MIN_SUNG, MAX_ROUGH = .17, .55  # a fala do podcast dá perto de 0,1 e o canto aprovado deu 0,45
@@ -387,17 +397,18 @@ def mix(verse, chorus, shout: np.ndarray | None, band: Path, work: Path, out: Pa
     period, first = beat(music)
     step, bar = period / 4, period * 4
     picks = []
-    for options in (verse, chorus):
+    for short, options in ((False, verse), (True, chorus)):
         ok = []
         for x, texts in options:
             t = Take(x)
-            j = judge(t, texts, step)
+            j = judge(t, texts, step, short)
             if j:
                 ok.append((j[0], len(ok), t, j))
         if not ok:
             return None
         picks.append(min(ok)[2:])
-    length = 1 + 2 * LINES + 1.9
+    sung = sum(p[1][4] for p in picks)  # compassos cantados
+    length = 1 + sung + 1.9
     need = int((first + length * bar) * RATE)
     if len(music) < need:  # banda curta: repete em compassos inteiros
         n = int((len(music) / RATE - first) // bar)
@@ -416,12 +427,13 @@ def mix(verse, chorus, shout: np.ndarray | None, band: Path, work: Path, out: Pa
         i = max(0, int(sec * RATE))
         vox[i:i + len(z)] += z[:len(vox) - i]
 
-    for k, (take, (_c, lines, os, path)) in enumerate(picks):
+    at = bar
+    for take, (_c, lines, os, path, bars) in picks:
         src, dst = _timeline(take, lines, os, path, step)
-        at = (1 + LINES * k) * bar
         place(_sing(take, src, dst, start + at, chroma), at + dst[0])
+        at += bars * bar
     if shout is not None and len(shout) > RATE // 4:
-        place(_crowd(shout), (1 + 2 * LINES) * bar + 8 * step)
+        place(_crowd(shout), (1 + sung) * bar + 8 * step)
     fx = Pedalboard([HighpassFilter(150), PeakFilter(350, -2, 1), PeakFilter(3500, 3.5, .9), Compressor(-22, 3, 4, 80),
                      Reverb(room_size=.25, damping=.6, wet_level=.11, dry_level=.95, width=0)])
     vox = _level(fx(vox[None].astype("float32"), RATE)[0][:size].astype(float))
