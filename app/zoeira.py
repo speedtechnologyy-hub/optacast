@@ -736,7 +736,7 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
     `picks`: histórias que o dono marcou no painel. `wanted`: pedaços de frase que ele escreveu, procurados na conversa."""
     from . import script_writer as sw
 
-    words = min(words, LIMIT - 10)
+    words = LIMIT - 10 if int(stats.get("total") or 0) >= s.busy_messages else min(words, LIMIT - 10)  # dia cheio usa o espaço todo
     facts, people = sw.build_facts(stats, s.top_title), ", ".join(names or []) or "(veja a transcrição)"
     long = len(transcript) > SHORT
     found = momentos.find(transcript, limit=30) if long else []
