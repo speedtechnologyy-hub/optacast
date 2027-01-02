@@ -2185,6 +2185,11 @@ def test_letra_mais_engracada_e_escolhida(monkeypatch):
     fila = [{"letras": [sem, LETRA, outra]}, {"melhor": 1}]
     monkeypatch.setattr(sw, "_generate", lambda *a, **k: json.dumps(fila.pop(0)))
     assert z.letra("Rui", "fugiu", "", main.S) == outra and not fila
+    melhor = {**LETRA, "versos": ["Correu da guerra chorando", "o Rui logo se escondeu", "Foi achado no banheiro", "disse que não era o seu"]}
+    fila[:] = [{"letras": [LETRA, outra]}, {"melhor": 0, "letra": melhor}]
+    assert z.letra("Rui", "fugiu", "", main.S) == melhor  # a revisão consertou
+    fila[:] = [{"letras": [LETRA, outra]}, {"melhor": 1, "letra": {"versos": ["a"]}}]
+    assert z.letra("Rui", "fugiu", "", main.S) == outra  # conserto torto: fica a escolhida
 
 
 def test_trofeu_vai_para_quem_fez_e_nao_para_quem_contou(monkeypatch):

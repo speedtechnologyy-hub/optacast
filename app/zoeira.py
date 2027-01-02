@@ -375,9 +375,13 @@ ROTEIRO:
 SONG = """Você é letrista de pagode de zoeira, desbocado e engraçado de verdade. Um grupo de amigos no WhatsApp deu hoje o "Troféu Vacilão do Dia" para {who}. Escreva TRÊS letras diferentes zoando ele, cada uma com uma ideia de piada diferente.
 O QUE ELE FEZ (fato de verdade, a letra inteira é sobre isto): {prize}
 {joke}
-O QUE FAZ RIR: pegue UM detalhe ridículo do que ele fez e leve até o fim, com imagem que dá para ver na cabeça. Cada linha piora a situação. O fim da estrofe é uma rasteira que ninguém espera.
-Uma letra que o grupo adorou (outro assunto; copie o nível, nunca as frases): o cara é careca e acordou às quatro da manhã xingando. Versos: "Quatro da madrugada" / "o Fulano levantou" / "Não tem cabelo pra pentear" / "pra que que esse puto acordou?" Refrão: "Ê, Fulano! Larga o zap, Fulano!" / "Nem o galo te aguentou!" / "Ê, Fulano! Passa um pano na careca" / "que o sol ainda não chegou!" Ela é boa porque zoa a careca sem explicar: não tem cabelo para pentear, a testa brilha mais que o sol.
-NÃO TEM GRAÇA e está proibido: resumir o dia ("centenas de mensagens", "chamando os manos", "convidando geral"), elogio ou adjetivo solto ("surto sem explicação", "rei do vacilão", "que vergonha"), lista do que ele falou, "vai dormir", e palavrão sem piada junto.
+COMO SE ESCREVE: primeiro ache a PIADA, depois a rima. A estrofe é uma piada contada em 4 linhas: duas contam o que ele fez, a terceira prepara e a quarta é a rasteira. Leia em voz alta sem cantar: se um amigo contasse assim na mesa do bar, alguém ria? Se não, jogue fora. Use palavra simples do dia a dia e frase que gente fala de verdade.
+Letras do nível certo (outros assuntos; copie o jeito, nunca as frases):
+1) O cara é careca e acordou às quatro xingando. Versos: "Quatro da madrugada" / "o Fulano levantou" / "Não tem cabelo pra pentear" / "pra que que esse puto acordou?" Refrão: "Ê, Fulano! Larga o zap, Fulano!" / "Nem o galo te aguentou!" / "Ê, Fulano! Passa um pano na careca" / "que o sol ainda não chegou!"
+2) O cara jurou que ia parar de beber. Versos: "O Fulano jurou pra mãe" / "que não bebia mais não" / "Quando deu onze da noite" / "tava abraçado no portão" Refrão: "Ê, Fulano! Solta o portão, Fulano!" / "Que ele não é teu irmão!" / "Ê, Fulano! Larga o cachorro, Fulano!" / "Que ele só quer teu macarrão!"
+3) O cara gastou tudo numa espada que não presta. Versos: "Juntou grana o ano inteiro" / "pra comprar uma espada" / "Foi bater no primeiro bicho" / "e o bicho deu foi risada" Refrão: "Ê, Fulano! Troca essa espada, Fulano!" / "Que a tua tá bem pior!" / "Ê, Fulano! Bate de chinelo, Fulano!" / "Que a tua mãe bate melhor!"
+Repare: em todas dá para VER a cena, a última linha surpreende, e o refrão dá um conselho absurdo que continua a mesma piada.
+NÃO TEM GRAÇA e está proibido: linha que só está ali para rimar; frase torta que ninguém fala ("banir não faz tu vencer"); dizer que ele apanhou, perdeu ou passou vergonha sem mostrar a cena ("te amassou bonito", "te pôs pra correr"); resumir o dia ("centenas de mensagens", "chamando os manos"); adjetivo ou título solto ("surto sem explicação", "rei do vacilão"); lista do que ele falou; "vai dormir"; palavrão sem piada junto.
 - "versos": 4 linhas que contam a cena em ordem. A linha 2 rima com a 4.
 - "refrao": 4 linhas que o grupo vai repetir para zoar. A linha 1 chama por ele duas vezes ("Ê, {who}! [conselho debochado ligado ao vacilo], {who}!") e a 3 chama de novo com outro conselho pior. As linhas 2 e 4 são o remate e rimam entre si.
 Regras:
@@ -440,6 +444,18 @@ def _call_clips(script, real: list[dict], s) -> None:
             script.insert(i, sw.Turn(who, "segurando o riso", f"E escuta só o áudio que {c['who'].split()[0]} mandou no grupo.", False, c["sfx"]))
 
 
+EDIT = """Você é o cara mais chato e mais engraçado da roda de samba. Estas letras de zoeira são sobre {who}, que fez isto: {prize}
+
+{letras}
+
+1. Escolha a letra com a melhor PIADA: dá para ver a cena, a quarta linha surpreende e só serve para este caso.
+2. Conserte a escolhida. Troque sem dó toda linha que está ali só para rimar, que ninguém falaria daquele jeito, que só diz que ele se deu mal sem mostrar nada, ou que não se entende de primeira. A quarta linha tem que ser a mais engraçada da estrofe, e o refrão continua a mesma piada com conselho absurdo.
+Exemplo do nível (outro assunto): "Foi bater no primeiro bicho" / "e o bicho deu foi risada".
+Mantenha: 4 versos e 4 linhas de refrão, de 5 a 9 sílabas (as que chamam o nome, até 12), linha 2 rimando com a 4 nas duas partes, o nome dele no refrão. Não invente fato sério, e nada de orientação sexual, raça, religião ou doença.
+Responda SOMENTE com JSON: {{"melhor":0,"letra":{{"versos":["","","",""],"refrao":["","","",""]}}}}
+"""
+
+
 def letra(who: str, prize: str, joke: str, s, about: str = "") -> dict:
     """A letra do pagode do dia: a IA escreve três por vez, o código descarta as tortas e a IA escolhe a mais engraçada. {} = sem letra."""
     from . import script_writer as sw
@@ -447,6 +463,19 @@ def letra(who: str, prize: str, joke: str, s, about: str = "") -> dict:
 
     name = re.sub(r"[^\w\s-]", "", who).strip()
     ask = SONG.format(who=name, prize=prize, joke=f"A piada que já fizeram (não repita): {joke}" if joke else "", about=about)
+
+    def check(one: dict) -> tuple[dict, str]:
+        clean = lambda k: [re.sub(r"[^\w\s,'!?-]", "", " ".join(str(x).split())) for x in (one.get(k) or [])[:4]]
+        v, r = clean("versos"), clean("refrao")
+        lines = v + r
+        bad = ("faltou linha" if len(v) != 4 or len(r) != 4 else
+               "linha curta ou comprida" if any(not 4 <= _syl(x) <= (13 if x in (r[0], r[2]) else 10) for x in lines) else
+               "palavra proibida" if any(_NO.search(x) or re.search(r"\d", x) for x in lines) else
+               "sem o nome" if name.split()[0].lower() not in " ".join(r).lower() else
+               "sem graça" if re.search(r"(?i)centenas de|sem explica|rei d[oa] vacil|que vergonha|vai dormir|amassou bonito|p[ôo]s pra correr", " ".join(lines)) else
+               "não rima" if not (_rhyme(v[1], v[3]) and _rhyme(r[1], r[3])) else "")
+        return {"versos": v, "refrao": r}, bad
+
     good: list[dict] = []
     spare: list[dict] = []  # boa em tudo, só sem rima: melhor cantar ela do que nada
     for _ in range(3):
@@ -458,29 +487,23 @@ def letra(who: str, prize: str, joke: str, s, about: str = "") -> dict:
             log.warning("pagode: %s", str(e)[:140])
             continue
         for one in [x for x in d.get("letras") or [d] if isinstance(x, dict)][:4]:
-            clean = lambda k: [re.sub(r"[^\w\s,'!?-]", "", " ".join(str(x).split())) for x in (one.get(k) or [])[:4]]
-            v, r = clean("versos"), clean("refrao")
-            lines = v + r
-            bad = ("faltou linha" if len(v) != 4 or len(r) != 4 else
-                   "linha curta ou comprida" if any(not 4 <= _syl(x) <= (13 if x in (r[0], r[2]) else 10) for x in lines) else
-                   "palavra proibida" if any(_NO.search(x) or re.search(r"\d", x) for x in lines) else
-                   "sem o nome" if name.split()[0].lower() not in " ".join(r).lower() else
-                   "sem graça" if re.search(r"(?i)centenas de|sem explica|rei d[oa] vacil|que vergonha|vai dormir", " ".join(lines)) else
-                   "não rima" if not (_rhyme(v[1], v[3]) and _rhyme(r[1], r[3])) else "")
+            new, bad = check(one)
             if bad:
                 log.warning("pagode: letra recusada: %s", bad)
             if bad in ("", "não rima"):
-                (spare if bad else good).append({"versos": v, "refrao": r})
+                (spare if bad else good).append(new)
     pool = good or spare
-    if len(pool) < 2:
-        return pool[0] if pool else {}
-    try:
-        show = "\n\n".join(f"{i}:\n" + "\n".join(x["versos"] + x["refrao"]) for i, x in enumerate(pool))
-        i = int(_json(sw._generate(s, f"Você é do grupo de amigos e está ouvindo pagode de zoeira sobre {name}. O que ele fez: {prize}\n\nQual destas letras faz rir mais alto? Vale a que tem a piada mais clara e inesperada, dá para entender de primeira e só serve para este caso. "
-                                   f"Responda SOMENTE com JSON: {{\"melhor\": 0}}\n\n{show}", json_mode=True, temperature=0.2, timeout_s=25)).get("melhor"))
-        return pool[i]
+    if not pool:
+        return {}
+    try:  # segunda leitura, de quem é chato: escolhe a melhor e troca as linhas fracas
+        show = "\n\n".join(f"LETRA {i}:\n" + "\n".join(x["versos"] + x["refrao"]) for i, x in enumerate(pool))
+        got = _json(sw._generate(s, EDIT.format(who=name, prize=prize, letras=show), json_mode=True, temperature=0.8, timeout_s=45))
+        i = int(got.get("melhor") or 0)
+        best = pool[i] if 0 <= i < len(pool) else pool[0]
+        new, bad = check(got.get("letra") if isinstance(got.get("letra"), dict) else {})
+        return new if not bad else best
     except Exception as e:  # noqa: BLE001
-        log.warning("pagode: não deu para escolher (%s); vai a primeira", str(e)[:100])
+        log.warning("pagode: não deu para revisar (%s); vai a primeira", str(e)[:100])
         return pool[0]
 
 
@@ -599,7 +622,7 @@ def homenagem(script, s, about: str = "", pagode: str = "", last: str = "", fact
                 add.append(sw.Turn(other, "gargalhando", for_script(joke)))
             add.append(sw.Turn(host if joke else other, "animado, chamando a música", for_script(cue), False, pagode))
             if band:
-                script.song = letra(who, prize, joke, dataclasses.replace(s, deadline=time.time() + 90), about)
+                script.song = letra(who, prize, joke, dataclasses.replace(s, deadline=time.time() + 130), about)
                 script.no_song = "" if script.song else "a IA não entregou uma letra que preste"
             script[end:end] = add
             return script
