@@ -2157,3 +2157,11 @@ def test_pagode_cantado_toca_depois_da_deixa(tmp_path):
     ini = 2.8 + 2 + .2 + 2 + .35 + 2  # acabou a deixa
     assert forca(500, ini + 1, ini + 24) > .08 and forca(90, ini + 1, ini + 24) < .005  # só o pagode cantado
     assert forca(500, ini - 2, ini - .2) < .005 and len(x) / R > ini + 25 + 2
+
+
+def test_abreviacao_de_whatsapp_vira_fala():
+    from app.script_writer import speakable
+    assert speakable("Minha pica na mão de vcs") == "Minha pica na mão de vocês"
+    assert speakable("virou puta kakaka") == "virou puta" and speakable("o leite acabou kkk!") == "o leite acabou!"
+    assert speakable("duzentas e setenta e setenta e nove") == "duzentas e setenta e nove"
+    assert speakable("de o cu a ele") == "dê o cu a ele" and speakable("O Kaká e o rs") == "O Kaká e o rs"

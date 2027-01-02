@@ -91,7 +91,7 @@ COMO FAZER RIR:
 - Escreva TODOS os números por extenso (ex.: "trezentas e noventa e oito mensagens", "sessenta"), nunca em algarismos, porque a voz lê o texto. Nunca use "Passando para o restante", "Fechamos por aqui" ou outras frases de locutor.
 - COMECE PELA MELHOR HISTÓRIA: depois do oi, a primeira coisa que se ouve é a história mais engraçada do dia, nunca número. O placar vem só DEPOIS dela, em UMA fala de até 20 palavras: total de mensagens (por extenso) e quem mais falou, sem lista. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
 - A "Frase do dia" vira um momento: um apresentador lê a frase real de forma teatral e o outro reage.
-- Rodada de pérolas: contexto curto + a frase real inteira. Só comente quando a reação for tão boa quanto a frase.
+- Rodada de pérolas: contexto curto + a frase real inteira. Conte a pérola como fofoca entre amigos, dizendo a situação: "O Fulano reclamou que tava com dor nas costas e o Beltrano respondeu: ..." PROIBIDO abrir com jeito de relatório: "Na discussão, Fulano mandou", "Após confissão de", "Zoando o Fulano, Beltrano soltou", "Fulano explicou", "Fulano mandou do nada". Se não dá para saber a situação, escolha outra. Não abra duas pérolas do mesmo jeito, e no máximo duas da mesma pessoa. Só comente quando a reação for tão boa quanto a frase.
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
 - EFEITO SONORO (campo "sfx"): {sfx_rule} Demais falas: "".
 - TODA história termina numa patada desbocada em cima daquele mesmo assunto.
@@ -218,7 +218,7 @@ def review(script, source: str, s, facts: str, must: str = "", about: str = ""):
     if must:
         room = max(1, min(6, (LIMIT - sw.count_words(script)) // 19))
         missing = (f"FALTOU NO ROTEIRO: a galera vai cobrar os assuntos abaixo. Para os {room} mais engraçados que realmente não foram citados, escreva "
-                   "em \"add\" UMA fala para cada, de até 20 palavras: o contexto em meia frase e a frase real INTEIRA de quem falou, com palavrão e tudo. Tem que dar para entender sem ter lido o grupo. Sem inventar fato.\n" + must + "\n\n")
+                   "em \"add\" UMA fala para cada, de até 20 palavras: o contexto em meia frase e a frase real INTEIRA de quem falou, com palavrão e tudo. Tem que dar para entender sem ter lido o grupo. Sem inventar fato. Conte a pérola como fofoca entre amigos, dizendo a situação: \"O Fulano reclamou que tava com dor nas costas e o Beltrano respondeu: ...\" PROIBIDO abrir com jeito de relatório: \"Na discussão, Fulano mandou\", \"Após confissão de\", \"Zoando o Fulano, Beltrano soltou\", \"Fulano explicou\", \"Fulano mandou do nada\". Se não dá para saber a situação, escolha outra. Não abra duas pérolas do mesmo jeito, e no máximo duas da mesma pessoa.\n" + must + "\n\n")
     try:
         body = "\n".join(f"{i}. {t.speaker}: {t.text}" for i, t in enumerate(script))
         got = _json(sw._generate(s, CHECK.format(facts=facts, material=source, script=body, extra=extra, missing=missing, about=about),
@@ -325,7 +325,7 @@ def _line(x: dict) -> str:
 
 
 TROPHY = """Você escreve o final de um podcast de humor de um grupo de WhatsApp: o "Troféu Vacilão do Dia".
-Leia o roteiro de hoje e escolha UMA pessoa: quem passou a maior vergonha ou fez o maior vacilo. Use SOMENTE o que está no roteiro.{last}
+Leia o roteiro de hoje e escolha UMA pessoa: quem passou a maior vergonha ou fez o maior vacilo. Prefira um vacilo com CENA, que dá para imaginar e cantar (a pessoa fez tal coisa e se deu mal), e não quem só falou muito. Se puder, que não seja o assunto que abriu o episódio; se for, conte por um ângulo novo, sem repetir as palavras nem a piada. Use SOMENTE o que está no roteiro.{last}
 - "premio": fala de {a}, até 28 palavras: anuncia o Troféu Vacilão do Dia, diz o nome e o motivo, como locutor de premiação sem vergonha na cara. Não repita piada que já está no roteiro.
 - "reacao": fala de {b}, até 20 palavras: zoa o vencedor em cima do motivo, com a piada mais forte.
 - "deixa": fala de {a}, até 12 palavras: {cue}

@@ -55,10 +55,23 @@ def expand_units(text: str, spell: bool = True) -> str:
     return re.sub(r"(?<![\w])(\d{1,3})\s?k\b", lambda m: word(m[1], "mil"), text, flags=re.I)
 
 
+_CHAT = {"vcs": "vocês", "vc": "você", "pq": "porque", "tbm": "também", "tb": "também", "oq": "o que", "q": "que", "blz": "beleza", "tmj": "tamo junto", "mds": "meu Deus",
+         "pqp": "puta que pariu", "vsf": "vai se foder", "vtnc": "vai tomar no cu", "tnc": "toma no cu", "fdp": "filho da puta", "krl": "caralho", "crl": "caralho", "msm": "mesmo",
+         "mt": "muito", "mto": "muito", "hj": "hoje", "cmg": "comigo", "ctg": "contigo", "ngm": "ninguém", "dps": "depois"}
+
+
+def _chat_to_speech(text: str) -> str:
+    """Abreviação de WhatsApp vira palavra inteira só na voz ("vcs" -> "vocês"), e a risada digitada some: quem ri é o apresentador."""
+    text = re.sub(r"(?i)\s*\b(?:k{3,}|(?:ka){2,}k?|(?:ha|rs){2,}h?)\b", "", text)
+    text = re.sub(r"(?i)\bde o cu\b(?! d)", "dê o cu", text)
+    text = re.sub(r"(?i)\b(\w+enta) e \1 e\b", r"\1 e", text)  # "setenta e setenta e nove"
+    return re.sub(r"(?i)\b(" + "|".join(_CHAT) + r")\b", lambda m: _CHAT[m[0].lower()], text)
+
+
 def speakable(text: str) -> str:
     """Ajusta o que a voz lê errado: "10kk" -> "dez milhões", "5k" -> "cinco mil", sem emojis."""
     text = re.sub(r"(?i)\bduas?centas\b", "duzentas", re.sub(r"(?i)\btr[eê]scent([ao])s\b", r"trezent\1s", text))
-    return strip_emoji(expand_units(text))
+    return strip_emoji(expand_units(_chat_to_speech(text)))
 
 
 PROMPT = """Você escreve o roteiro de um podcast diário em português do Brasil que resume as últimas 24 horas de um grupo de WhatsApp chamado "{group}".
