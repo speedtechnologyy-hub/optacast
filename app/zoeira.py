@@ -54,12 +54,12 @@ TONE = ("Tom: COMÉDIA de resenha entre amigos, bem engraçado de verdade (não 
         "Caio: No fim o suporte mandou 'tenta desligar e ligar'. Cinco horas de drama pra isso.\n"
         "Bia: Esse suporte devia ganhar o Oscar de melhor roteiro curto.")
 
-SIZE_BUSY = """Episódio de uns 2 minutos, NUNCA mais que isso: 3 destaques contados como história (3 a 5 falas curtas cada) e uma rodada de 6 ou 7 PÉROLAS: uma fala por pérola, com a frase real inteira. O resto fica de fora."""
+SIZE_BUSY = """Episódio de uns 2 minutos, NUNCA mais que isso: o rolo das guilds contado como novela do dia (6 a 9 falas), mais 2 histórias (3 a 5 falas curtas cada) e só 3 ou 4 PÉROLAS. Os dois CONTAM e COMENTAM o que rolou, não leem mensagem. O resto fica de fora."""
 SIZE_CALM = """Episódio de uns 2 a 3 minutos no máximo. Seja enxuto: 3 destaques no máximo, cada um em poucas falas, e o "restante dos acontecimentos" em no máximo 4 itens bem curtos. Sem enrolação."""
 DEPTH_BUSY = """Conte cada destaque do começo ao fim: a situação, o que piorou, a fala real mais engraçada e como acabou, com os dois reagindo no meio. Assunto que só dá para citar em uma frase vai para a rodada relâmpago ou sai."""
 DEPTH_CALM = """Menos é mais: prefira 3 destaques bem contados (com contexto, quem fez o quê e como terminou) a muitos assuntos corridos. Cada destaque tem de 3 a 5 falas."""
 
-PAST = """EPISÓDIOS QUE JÁ FORAM AO AR (o grupo riu muito). Use o mesmo ritmo e energia, com MENOS conversa entre os apresentadores e mais coisa do grupo. As piadas, comparações e apelidos têm que ser novos, e eles não são fonte de fatos de hoje. O que está neles JÁ FOI CONTADO: não repita nem relembre nada disso, nem para dizer "de novo". Fale só do material novo:
+PAST = """EPISÓDIOS QUE JÁ FORAM AO AR (o grupo riu muito). Use o mesmo ritmo e energia, mas contando e comentando com as próprias palavras, sem ler mensagem. As piadas, comparações e apelidos têm que ser novos, e eles não são fonte de fatos de hoje. O que está neles JÁ FOI CONTADO: não repita nem relembre nada disso, nem para dizer "de novo". Fale só do material novo:
 <<<
 {past}
 >>>
@@ -90,7 +90,7 @@ COMO FAZER RIR:
 - Técnicas (no máximo duas no episódio inteiro, só se saírem naturais): falsa seriedade (narrar o perrengue como jornal policial, novela ou partida de futebol); dar apelido ao personagem do dia; um apresentador faz de conta que é o advogado, o médico ou o juiz do caso; resposta rápida que piora a piada do outro; uma brincadeira recorrente que volta 2 ou 3 vezes e fecha o episódio (callback).
 - Escreva TODOS os números por extenso (ex.: "trezentas e noventa e oito mensagens", "sessenta"), nunca em algarismos, porque a voz lê o texto. Nunca use "Passando para o restante", "Fechamos por aqui" ou outras frases de locutor.
 - COMECE PELA MELHOR HISTÓRIA: depois do oi, a primeira coisa que se ouve é a história mais engraçada do dia, nunca número. O placar vem só DEPOIS dela, em UMA fala de até 20 palavras: total de mensagens (por extenso) e quem mais falou, sem lista. Apague frases de locutor ("Grupo movimentado hoje", "Passando para o restante", "bancada").
-- A "Frase do dia" vira um momento: um apresentador lê a frase real de forma teatral e o outro reage.
+- A "Frase do dia", se tiver, é uma das pérolas: nada de anunciar nem de ler com cerimônia.
 - Rodada de pérolas: contexto curto + a frase real inteira. Conte a pérola como fofoca entre amigos, dizendo a situação: "O Fulano reclamou que tava com dor nas costas e o Beltrano respondeu: ..." PROIBIDO abrir com jeito de relatório: "Na discussão, Fulano mandou", "Após confissão de", "Zoando o Fulano, Beltrano soltou", "Fulano explicou", "Fulano mandou do nada". Se não dá para saber a situação, escolha outra. Não abra duas pérolas do mesmo jeito, e no máximo duas da mesma pessoa. Só comente quando a reação for tão boa quanto a frase.
 - No campo "style" dê direção de interpretação que faça graça ("debochado", "fingindo seriedade", "rindo muito", "gritando indignado").
 - EFEITO SONORO (campo "sfx"): {sfx_rule} Demais falas: "".
@@ -98,21 +98,23 @@ COMO FAZER RIR:
 - Use <laugh> em 3 a 5 das melhores piadas, nunca em todas.
 
 MENOS ASSUNTO, MAIS HISTÓRIA (vale mais que qualquer outra regra de formato):
-- As HISTÓRIAS da pauta viram cenas de 4 a 6 falas curtas cada, a mais engraçada primeiro, e a guerra do dia sempre entre elas. Itens da pauta sobre a mesma guerra ou a mesma briga são UMA história só. Depois vem a RODADA DE PÉROLAS: 6 ou 7, uma fala por pérola: o contexto em meia frase e a frase real INTEIRA, sem trocar palavra nem amenizar. A frase do dia é a pérola mais absurda de todas. Sobre assunto sério ou notícia sem graça: corta. Zoada boa da galera: nunca corta.
-- Cada história anda assim: (1) a situação, simples, para quem não leu o grupo; (2) o outro pergunta ou duvida, e a coisa piora; (3) a fala real mais absurda, lida igual; (4) os dois piram em cima DAQUELE detalhe, um piorando a piada do outro; (5) remate. Uma fala continua a anterior: quem responde usa algo que o outro acabou de dizer.
+- CONTAR E COMENTAR, NUNCA LER (a regra mais importante de todas; a galera reclamou que os dois parecem estar lendo as mensagens do grupo): os dois viram tudo acontecer e estão fofocando sobre isso. Contam com as PRÓPRIAS palavras ("o Fulano acordou com a macaca e falou que ia largar a guild", e não "Fulano mandou: vou largar a guild") e dão opinião, tomam partido, duvidam e zoam quem fez. Frase copiada do grupo só entra quando ela sozinha já é a piada: no máximo UMA por história, curta (até 12 palavras), encaixada no meio do que a pessoa está contando. No episódio inteiro, no máximo 6. Nunca duas falas seguidas com frase copiada, e nunca uma fala que seja só "Fulano mandou: frase".
+- O ROLO DAS GUILDS vem na pauta em ordem de horário e é UMA história só, a maior do episódio (6 a 9 falas): quem brigou com quem, quem trocou de lado ou de líder, quem recrutou, quem apanhou, quem chorou e em que pé ficou. Ligue um fato no outro ("aí", "só que", "no que isso") para quem não leu entender a novela. Os dois comentam quem tá certo, quem tá com medo e o que vai dar merda amanhã.
+- As outras HISTÓRIAS (2, as mais engraçadas) viram cenas de 3 a 5 falas curtas. Depois, no máximo 3 ou 4 PÉROLAS, cada uma com a situação e um comentário. A história mais engraçada do dia abre o episódio, seja de guild ou não. Assunto sério ou notícia sem graça: corta.
+- Cada história anda assim: (1) a situação, simples, para quem não leu o grupo; (2) o outro pergunta ou duvida, e a coisa piora; (3) o detalhe mais absurdo, contado por quem viu; (4) os dois piram em cima DAQUELE detalhe, um piorando a piada do outro; (5) remate. Uma fala continua a anterior: quem responde usa algo que o outro acabou de dizer.
 - Isto NÃO é piada, é locutor gritando: adjetivo no lugar da graça ("vergonha histórica", "puro ódio", "surra em alta definição", "coração de cristal", "calma de matador"), xingar no fim sem motivo, e fala que só dá a notícia com exclamação. Piada é uma imagem inesperada tirada do detalhe real.
-- QUEM FAZ RIR É A GALERA: o ponto alto de cada história é a fala real, de preferência o bate e volta (um falou isso, o outro respondeu aquilo). O apresentador prepara em uma frase, solta a fala inteira, com palavrão, e o outro reage curto (até 10 palavras), de preferência já emendando o próximo fato ou a resposta que a pessoa levou no grupo.
-- PROIBIDA a piada forçada, em que o apresentador inventa uma cena ou comparação que não tem nada a ver: "se vier item vencido vai na delegacia do consumidor", "prato congelado de quatro queijos", "comeu até a letra do teclado", "Platão e Sócrates tomariam uma surra", "poesia barroca". No máximo UMA comparação em cada história, curta e que qualquer jogador do grupo entenda na hora. Na dúvida, corte a comparação e use outra fala real.
-- SEM PAPO FURADO: pelo menos duas de cada três falas trazem coisa do grupo (um fato novo ou uma fala real). Fala só de apresentador, sem nada do grupo dentro, no máximo UMA por história, e só se for a piada mais forte dali. Corte as que só enchem: "calma, fulano", "conversa direito com o rapaz", "eu pago o que for", "compra um pastel e leva a conta", "sério?", "não acredito". O tempo que sobrar vira mais um acontecimento ou mais uma pérola do dia.
+- QUEM FAZ RIR É O QUE A GALERA APRONTOU: o ponto alto de cada história é o que a pessoa fez ou respondeu, contado com o detalhe exato. O outro reage curto em cima DAQUILO, de preferência já emendando o que veio depois.
+- PROIBIDA a piada forçada, em que o apresentador inventa uma cena ou comparação que não tem nada a ver: "se vier item vencido vai na delegacia do consumidor", "prato congelado de quatro queijos", "comeu até a letra do teclado", "Platão e Sócrates tomariam uma surra", "poesia barroca". No máximo UMA comparação em cada história, curta e que qualquer jogador do grupo entenda na hora. Na dúvida, corte a comparação e conte mais um detalhe do que aconteceu.
+- SEM PAPO FURADO: pelo menos duas de cada três falas trazem coisa do grupo (um fato novo ou a opinião sobre um fato que acabou de ser contado). Fala só de apresentador, sem nada do grupo dentro, no máximo UMA por história, e só se for a piada mais forte dali. Corte as que só enchem: "calma, fulano", "conversa direito com o rapaz", "eu pago o que for", "compra um pastel e leva a conta", "sério?", "não acredito". O tempo que sobrar vira mais um acontecimento do dia.
 - Teste cada fala: um amigo falaria isso rindo no áudio do grupo? Se parece texto de comediante de TV ou de redação, reescreva simples.
 - Pontue como gente fala: ponto e interrogação na maioria. Exclamação em no máximo uma de cada quatro falas.
 
 EXEMPLO DO NÍVEL ESPERADO (história inventada: copie o jeito, nunca o assunto nem as piadas):
 {a}: O Fulano organizou churrasco, cobrou trinta conto de cada um, e na hora sumiu.
 {b}: Sumiu com o dinheiro ou com a carne?
-{a}: Com os dois. Onze da noite ele me manda foto de picanha e escreve: "tropa, deu imprevisto".
+{a}: Com os dois. Aí onze da noite o filho da puta posta foto de picanha e diz que deu imprevisto.
 {b}: Imprevisto o caralho, o imprevisto tava ao ponto, com farofa.
-{a}: E o Beltrano respondeu: "fiquei duas horas no portão segurando um pão de alho".
+{a}: E o Beltrano, coitado, ficou duas horas no portão do cara. Segurando um pão de alho.
 {b}: Duas horas, porra. Esse pão de alho já é dependente dele no imposto de renda. <laugh>
 
 - Todo assunto chega com CONTEXTO: quem, o quê e por causa de quê, em meia frase, para quem não leu o grupo entender. Fala solta, sem dizer de onde veio, sai.
@@ -125,7 +127,7 @@ LIMITES (não negociáveis):
 - FATOS: só reconte o que está na TRANSCRIÇÃO. Os apresentadores podem exagerar na OPINIÃO e na COMPARAÇÃO, mas nunca afirmar que alguém disse ou fez algo que não aparece.
 - LIBERADO, sem amenizar: palavrão, xingamento entre eles, putaria, duplo sentido, zoeira pesada com nome e o que a própria pessoa contou no grupo. As palavras "gay" e "LGBT" valem quando a graça é a situação ou a pessoa brincando consigo mesma. NÃO use orientação sexual, raça, religião ou doença como xingamento contra uma pessoa, nem lendo a fala de outro: use outra fala. "[censurado]" não se lê nem se adivinha. Nada sexual com criança, adolescente ou filho de ninguém.
 - Assunto sobre o próprio podcast ou robô: ignore.
-- Mantenha a mesma estrutura: oi curto com o nome do grupo, a melhor história, o placar em uma fala, as outras histórias, rodada de pérolas, fechamento NOVO a cada dia (veja FALAS GASTAS).
+- Mantenha a mesma estrutura: oi curto com o nome do grupo, a melhor história, o placar em uma fala, as outras histórias (o rolo das guilds é a maior), as pérolas, fechamento NOVO a cada dia (veja FALAS GASTAS).
 - Nomes exatamente como na lista de PESSOAS. Escreva para ser FALADO (números por extenso, sem emoji nem link).
 - Tamanho: no máximo {words} palavras. Mesmos campos: speaker, style, transition, sfx, text, e "memory"{summary_note}.
 
@@ -205,6 +207,26 @@ def left_out(items: list[dict], script) -> list[dict]:
     return out
 
 
+_GUILD = re.compile(r"(?i)\b(guil\w*|guerra\w*|reds?|blues?|whites?|blacks?|exilad\w*|alian[çc]a\w*|l[íi]der\w*|recrut\w*|castelo\w*|coroa|drag[ãa]o|kit(?:ou|ar|aram)|expuls\w*|trai\w*|reserva|pvp|pk|afk|rinha|x1)\b")
+
+
+def saga(items: list[dict], limit: int = 9) -> list[dict]:
+    """O rolo das guilds: guerra, troca de líder, recrutamento, traição, caça. Os mais fortes, na ordem em que aconteceram."""
+    hit = [x for x in items if x["tipo"] != "perola" and (x["tipo"] == "guerra" or len(_GUILD.findall(x["titulo"] + " " + x["contexto"])) >= 2)]
+    best = sorted(hit, key=lambda x: -(x["nota"] + (2 if x["tipo"] == "guerra" else 0)))[:limit]
+    return [x for x in items if x in best]
+
+
+_LER = re.compile(r"(?i)\b(mand\w+|solt\w+|respond\w+|diss\w+|fal\w+|avis\w+|explic\w+|emend\w+|entreg\w+|pistol\w+|lanç\w+|escrev\w+|jant\w+|conselho|desabaf\w+|fech\w+|declar\w+)\b[^.!?:]{0,45}:\s*\S")
+
+
+def _reading(script, allowed: int = 5) -> list[int]:
+    """Falas que só leem mensagem do grupo ("Fulano mandou: ..."). Algumas dão graça; seguidas ou demais, viram leitura de WhatsApp."""
+    hit = [i for i, t in enumerate(script) if _LER.search(t.text) and not t.sfx]
+    near = [i for i in hit if i - 1 in hit]
+    return sorted(set(near) | set([i for i in hit if i not in near][allowed:]))
+
+
 def review(script, source: str, s, facts: str, must: str = "", about: str = ""):
     """Troca só as falas com problema. Se a revisão quiser mexer em metade do roteiro, desconfia e ignora."""
     from . import script_writer as sw
@@ -214,11 +236,15 @@ def review(script, source: str, s, facts: str, must: str = "", about: str = ""):
     extra = ""
     if fake:
         extra += "\n- estas falas citam entre aspas algo que não achei na conversa, confira: " + ", ".join(map(str, fake)) + ";"
+    read = _reading(script)
+    if read:
+        extra += ("\n- estas falas parecem leitura de mensagem, e os dois têm que CONTAR e COMENTAR: " + ", ".join(map(str, read)) + ". Reescreva cada uma com as palavras do apresentador, "
+                  "como quem viu e está fofocando, com opinião ou zoada, sem copiar a frase nem usar \"fulano mandou:\". Não mude o fato;")
     missing = ""
     if must:
         room = max(1, min(6, (LIMIT - sw.count_words(script)) // 19))
         missing = (f"FALTOU NO ROTEIRO: a galera vai cobrar os assuntos abaixo. Para os {room} mais engraçados que realmente não foram citados, escreva "
-                   "em \"add\" UMA fala para cada, de até 20 palavras: o contexto em meia frase e a frase real INTEIRA de quem falou, com palavrão e tudo. Tem que dar para entender sem ter lido o grupo. Sem inventar fato. Conte a pérola como fofoca entre amigos, dizendo a situação: \"O Fulano reclamou que tava com dor nas costas e o Beltrano respondeu: ...\" PROIBIDO abrir com jeito de relatório: \"Na discussão, Fulano mandou\", \"Após confissão de\", \"Zoando o Fulano, Beltrano soltou\", \"Fulano explicou\", \"Fulano mandou do nada\". Se não dá para saber a situação, escolha outra. Não abra duas pérolas do mesmo jeito, e no máximo duas da mesma pessoa.\n" + must + "\n\n")
+                   "em \"add\" UMA fala para cada, de até 24 palavras: conte o que rolou com as suas palavras, como fofoca, e já dê a sua opinião ou zoada. NÃO leia mensagem nem copie frase. Tem que dar para entender sem ter lido o grupo. Sem inventar fato.\n" + must + "\n\n")
     try:
         body = "\n".join(f"{i}. {t.speaker}: {t.text}" for i, t in enumerate(script))
         got = _json(sw._generate(s, CHECK.format(facts=facts, material=source, script=body, extra=extra, missing=missing, about=about),
@@ -230,7 +256,7 @@ def review(script, source: str, s, facts: str, must: str = "", about: str = ""):
     except Exception as e:  # noqa: BLE001
         log.warning("revisão falhou (%s); fica o roteiro como está", str(e)[:120])
         return script
-    if len(todo) > max(3, len(script) // 2):
+    if len(todo) > max(3, len(script) // 2) + len(read):
         log.warning("a revisão quis mexer em %d de %d falas; ignorando", len(todo), len(script))
         todo = {}
     for i, text in todo.items():
@@ -338,20 +364,21 @@ ROTEIRO:
 """
 
 
-SONG = """Você é letrista de pagode de zoeira. Um grupo de amigos no WhatsApp deu hoje o "Troféu Vacilão do Dia" para {who}. Escreva a letra curta que zoa ele.
+SONG = """Você é letrista de pagode de zoeira, desbocado e engraçado de verdade. Um grupo de amigos no WhatsApp deu hoje o "Troféu Vacilão do Dia" para {who}. Escreva TRÊS letras diferentes zoando ele, cada uma com uma ideia de piada diferente.
 O QUE ELE FEZ (fato de verdade, a letra inteira é sobre isto): {prize}
 {joke}
-- "versos": 4 linhas que contam o vacilo em ordem, como quem canta rindo na roda. A linha 4 é a piada mais forte. A linha 2 rima com a 4.
-- "refrao": 4 linhas que o grupo vai querer repetir para zoar. As linhas 1 e 3 chamam por ele duas vezes ("Ê, {who}! Vai dormir, {who}!"), trocando o pedido do meio por algo do vacilo. As linhas 2 e 4 são curtas, debochadas, e rimam entre si.
-Exemplo do jeito, com assunto inventado (não copie): versos "Começou o churrascão" / "o Fulano se ofereceu" / "deixou o fogo na mão dos outros" / "só voltou quando comeu"; refrão "Ê, Fulano! Cadê a carne, Fulano?" / "O carvão já derreteu!" / "Ê, Fulano! Lava a louça, Fulano!" / "que o prejuízo é todo teu!"
-Antes de responder, escreva três versões na cabeça e entregue a que faria o grupo mandar "kkkk". Ela conta UMA cena só, que dá para imaginar, com o detalhe mais ridículo do fato. Nada de resumo ("centenas de mensagens", "surto sem explicação", "rei do vacilão"): isso não tem graça.
+O QUE FAZ RIR: pegue UM detalhe ridículo do que ele fez e leve até o fim, com imagem que dá para ver na cabeça. Cada linha piora a situação. O fim da estrofe é uma rasteira que ninguém espera.
+Uma letra que o grupo adorou (outro assunto; copie o nível, nunca as frases): o cara é careca e acordou às quatro da manhã xingando. Versos: "Quatro da madrugada" / "o Fulano levantou" / "Não tem cabelo pra pentear" / "pra que que esse puto acordou?" Refrão: "Ê, Fulano! Larga o zap, Fulano!" / "Nem o galo te aguentou!" / "Ê, Fulano! Passa um pano na careca" / "que o sol ainda não chegou!" Ela é boa porque zoa a careca sem explicar: não tem cabelo para pentear, a testa brilha mais que o sol.
+NÃO TEM GRAÇA e está proibido: resumir o dia ("centenas de mensagens", "chamando os manos", "convidando geral"), elogio ou adjetivo solto ("surto sem explicação", "rei do vacilão", "que vergonha"), lista do que ele falou, "vai dormir", e palavrão sem piada junto.
+- "versos": 4 linhas que contam a cena em ordem. A linha 2 rima com a 4.
+- "refrao": 4 linhas que o grupo vai repetir para zoar. A linha 1 chama por ele duas vezes ("Ê, {who}! [conselho debochado ligado ao vacilo], {who}!") e a 3 chama de novo com outro conselho pior. As linhas 2 e 4 são o remate e rimam entre si.
 Regras:
-- Cada linha tem de 5 a 9 sílabas, NUNCA mais (as que chamam o nome podem ter até 12): "Quatro da madrugada" tem 7. Conte nos dedos. Fácil de cantar, e termina em palavra forte, com vogal aberta que dê para segurar. Rima de verdade, nunca a mesma palavra.
+- Cada linha tem de 5 a 9 sílabas, NUNCA mais (as que chamam o nome podem ter até 12): "Quatro da madrugada" tem 7. Conte nos dedos. Fácil de cantar, termina em palavra forte, com vogal aberta que dê para segurar. Rima de verdade, nunca a mesma palavra.
 - Português do Brasil falado, palavrão e duplo sentido liberados, exagero de piada também. Não afirme fato novo sobre ele e não diga que alguém fez sexo ou traiu.
-- Nada de orientação sexual, raça, região, religião, aparência de doença ou menor de idade na zoeira. Não zoe trabalho, doença ou morte de verdade.
+- Nada de orientação sexual, raça, região, religião, doença ou menor de idade na zoeira. Não zoe trabalho, doença ou morte de verdade.
 - Letra original: não copie nem parodie música que existe. Sem algarismo, sigla, emoji ou outro nome de pessoa além dos que estão no fato.
 {about}
-Responda SOMENTE com JSON: {{"versos":["","","",""],"refrao":["","","",""]}}
+Responda SOMENTE com JSON: {{"letras":[{{"versos":["","","",""],"refrao":["","","",""]}}]}}
 """
 
 
@@ -406,34 +433,47 @@ def _call_clips(script, real: list[dict], s) -> None:
 
 
 def letra(who: str, prize: str, joke: str, s, about: str = "") -> dict:
-    """A letra do pagode do dia, conferida: quatro versos e quatro linhas de refrão, curtas, rimadas, com o nome dele. {} = sem letra."""
+    """A letra do pagode do dia: a IA escreve três por vez, o código descarta as tortas e a IA escolhe a mais engraçada. {} = sem letra."""
     from . import script_writer as sw
     from .canto import _syl
 
     name = re.sub(r"[^\w\s-]", "", who).strip()
-    ask = SONG.format(who=name, prize=prize, joke=f"A piada que já fizeram: {joke}" if joke else "", about=about)
-    spare: dict = {}  # letra boa em tudo, só sem rima: melhor cantar ela do que nada
-    for _ in range(4):
-        if s.deadline and s.deadline - time.time() < 10:
+    ask = SONG.format(who=name, prize=prize, joke=f"A piada que já fizeram (não repita): {joke}" if joke else "", about=about)
+    good: list[dict] = []
+    spare: list[dict] = []  # boa em tudo, só sem rima: melhor cantar ela do que nada
+    for _ in range(3):
+        if len(good) >= 2 or (s.deadline and s.deadline - time.time() < 10):
             break
         try:
-            d = _json(sw._generate(s, ask, json_mode=True, temperature=1.0, timeout_s=40))
-            clean = lambda k: [re.sub(r"[^\w\s,'!?-]", "", " ".join(str(x).split())) for x in (d.get(k) or [])[:4]]
+            d = _json(sw._generate(s, ask, json_mode=True, temperature=1.1, timeout_s=45))
+        except Exception as e:  # noqa: BLE001
+            log.warning("pagode: %s", str(e)[:140])
+            continue
+        for one in [x for x in d.get("letras") or [d] if isinstance(x, dict)][:4]:
+            clean = lambda k: [re.sub(r"[^\w\s,'!?-]", "", " ".join(str(x).split())) for x in (one.get(k) or [])[:4]]
             v, r = clean("versos"), clean("refrao")
             lines = v + r
             bad = ("faltou linha" if len(v) != 4 or len(r) != 4 else
                    "linha curta ou comprida" if any(not 4 <= _syl(x) <= (13 if x in (r[0], r[2]) else 10) for x in lines) else
                    "palavra proibida" if any(_NO.search(x) or re.search(r"\d", x) for x in lines) else
                    "sem o nome" if name.split()[0].lower() not in " ".join(r).lower() else
+                   "sem graça" if re.search(r"(?i)centenas de|sem explica|rei d[oa] vacil|que vergonha|vai dormir", " ".join(lines)) else
                    "não rima" if not (_rhyme(v[1], v[3]) and _rhyme(r[1], r[3])) else "")
-            if bad == "não rima":
-                spare = {"versos": v, "refrao": r}
             if bad:
-                raise ValueError(f"letra: {bad}")
-            return {"versos": v, "refrao": r}
-        except Exception as e:  # noqa: BLE001
-            log.warning("pagode: %s", str(e)[:140])
-    return spare
+                log.warning("pagode: letra recusada: %s", bad)
+            if bad in ("", "não rima"):
+                (spare if bad else good).append({"versos": v, "refrao": r})
+    pool = good or spare
+    if len(pool) < 2:
+        return pool[0] if pool else {}
+    try:
+        show = "\n\n".join(f"{i}:\n" + "\n".join(x["versos"] + x["refrao"]) for i, x in enumerate(pool))
+        i = int(_json(sw._generate(s, f"Você é do grupo de amigos e está ouvindo pagode de zoeira sobre {name}. O que ele fez: {prize}\n\nQual destas letras faz rir mais alto? Vale a que tem a piada mais clara e inesperada, dá para entender de primeira e só serve para este caso. "
+                                   f"Responda SOMENTE com JSON: {{\"melhor\": 0}}\n\n{show}", json_mode=True, temperature=0.2, timeout_s=25)).get("melhor"))
+        return pool[i]
+    except Exception as e:  # noqa: BLE001
+        log.warning("pagode: não deu para escolher (%s); vai a primeira", str(e)[:100])
+        return pool[0]
 
 
 def _strangers(text: str, source: str) -> list[str]:
@@ -612,9 +652,12 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
         agenda_txt = "\n\n".join(chosen)
         must = "PAUTA OBRIGATÓRIA (escolhida pelo dono do grupo, entra tudo, com contexto):\n" + agenda_txt + "\n\n"
     else:
-        must = ("PAUTA DO EPISÓDIO\nHISTÓRIAS (conte as 3 que rendem mais risada; guerra entra sempre):\n" + "\n".join(_line(x) for x in top[:7])
-                + "\n\nPÉROLAS (as frases reais mais engraçadas; pelo menos 7 delas entram INTEIRAS, nas histórias ou na rodada, começando pelas primeiras):\n"
-                + "\n".join(f"- {f} (contexto: {x['contexto'][:160]})" for x, f in gems) + "\n\n") if top else ""
+        rolo = saga(items)
+        must = ("PAUTA DO EPISÓDIO\n"
+                + ("O ROLO DAS GUILDS, em ordem (obrigatório: é a maior história do episódio, costurada do começo ao fim, com a sua opinião):\n" + "\n".join(_line(x) for x in rolo) + "\n\n" if rolo else "")
+                + "HISTÓRIAS (conte as 2 que rendem mais risada):\n" + "\n".join(_line(x) for x in [x for x in top if x not in rolo][:6])
+                + "\n\nPÉROLAS (escolha só 3 ou 4, as que fazem rir sozinhas; conte a situação antes):\n"
+                + "\n".join(f"- {f} (contexto: {x['contexto'][:160]})" for x, f in gems[:9]) + "\n\n") if top else ""
     if real:
         must += ("ÁUDIO REAL (a voz da própria pessoa toca no episódio, é o que mais faz rir). Para CADA um: uma fala conta a situação e TERMINA chamando o áudio, "
                  "tipo \"aí o Fulano mandou essa:\", com o nome dele e o campo \"sfx\" igual ao código. NÃO diga nem adiante o que ele fala. A fala seguinte, do outro, reage ao que foi dito.\n"
@@ -672,8 +715,7 @@ def write(transcript: str, s, group: str, stats: dict, names: list[str] | None, 
         raise sw.SemHumor(f"humor falhou, parei antes de gravar: {why}")
     source = transcript if len(transcript) <= 240_000 else day + laughs
     if not chosen:  # cobra só o que ficou de fora de verdade, olhando além da pauta obrigatória
-        gone = [f"PÉROLA {f} (contexto: {x['contexto'][:200]})" for x, f in gems[:10] if not _quoted(f, script)]
-        agenda_txt = "\n".join(gone[:max(0, 7 - (min(10, len(gems)) - len(gone)))] + [_line(x) for x in left_out(top[:3], script)])
+        agenda_txt = "\n".join(_line(x) for x in left_out([*saga(items), *[x for x in top if x not in saga(items)][:2]], script)[:4])
     script = trim(sw.fix_total(review(script, source, dataclasses.replace(s, deadline=time.time() + 100), facts, agenda_txt, about), stats))
     if sw.count_words(script) > LIMIT + 15:
         script = sw.fit_length(script, dataclasses.replace(s, deadline=time.time() + 45), words)

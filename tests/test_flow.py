@@ -2165,3 +2165,23 @@ def test_abreviacao_de_whatsapp_vira_fala():
     assert speakable("virou puta kakaka") == "virou puta" and speakable("o leite acabou kkk!") == "o leite acabou!"
     assert speakable("duzentas e setenta e setenta e nove") == "duzentas e setenta e nove"
     assert speakable("de o cu a ele") == "dê o cu a ele" and speakable("O Kaká e o rs") == "O Kaká e o rs"
+
+
+def test_conta_e_comenta_em_vez_de_ler(monkeypatch):
+    from app import zoeira as z, script_writer as sw
+    T = lambda t: sw.Turn("Caio", "", t)
+    lido = [T("O Rui mandou no grupo: vou virar Blue!"), T("E o Leo respondeu: vai nada."), T("O Leo assumiu a Red e já saiu recrutando todo mundo."), T("Zoando o Rui, Ana soltou: tchau")]
+    assert z._reading(lido) == [1]
+    assert z._reading([T(f"O Rui mandou: {i}") if i % 2 == 0 else T("Que isso.") for i in range(16)]) == [10, 12, 14]  # cinco passam, o resto é contado
+    x = lambda tipo, t, c, n=5: {"tipo": tipo, "titulo": t, "contexto": c, "nota": n, "falas": [], "who": [], "when": ""}
+    dia = [x("outro", "Leo assume a Red", "Leo virou líder e a Blue foi para a reserva"), x("zoeira", "Churrasco", "Rui queimou a carne", 9), x("guerra", "Caça na pista", "mataram quem estava parado"), x("perola", "", "sobre a guild Red")]
+    assert [i["titulo"] for i in z.saga(dia)] == ["Leo assume a Red", "Caça na pista"]
+
+
+def test_letra_mais_engracada_e_escolhida(monkeypatch):
+    from app import zoeira as z, script_writer as sw
+    outra = {**LETRA, "versos": [*LETRA["versos"][:3], "voltou quando amanheceu"]}
+    sem = {**LETRA, "refrao": [LETRA["refrao"][0], "Que surto sem explicação!", LETRA["refrao"][2], "Virou o rei do vacilão!"]}
+    fila = [{"letras": [sem, LETRA, outra]}, {"melhor": 1}]
+    monkeypatch.setattr(sw, "_generate", lambda *a, **k: json.dumps(fila.pop(0)))
+    assert z.letra("Rui", "fugiu", "", main.S) == outra and not fila
