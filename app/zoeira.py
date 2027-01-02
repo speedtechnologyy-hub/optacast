@@ -301,6 +301,9 @@ def _days(transcript: str) -> list[tuple[str, str]]:
     return out
 
 
+_OFF = re.compile(r"(?i)cura gay|s[ií]ndrome de down|\bautis\w+|retardad\w+|mongol[oó]?i?d\w*")  # nem com o dono da frase brincando: não vira assunto
+
+
 def agenda(transcript: str, s, about: str = "") -> list[dict]:
     """Tudo que aconteceu no dia, item por item, na ordem. Fala que não existe na conversa é descartada aqui."""
     from . import script_writer as sw
@@ -343,6 +346,7 @@ def agenda(transcript: str, s, about: str = "") -> list[dict]:
                         "who": [str(w) for w in x.get("quem") or [] if isinstance(w, str)][:6],
                         "titulo": str(x.get("titulo") or "").strip()[:90], "contexto": str(x["contexto"]).strip()[:500]})
     out = [x for x in out if x["tipo"] != "perola" or x["falas"]]  # pérola que não existe na conversa sai
+    out = [x for x in out if not _OFF.search(" ".join([x["titulo"], x["contexto"], *x["falas"]]))]
     log.info("pauta: %d acontecimentos e pérolas no dia", len(out))
     return out
 
@@ -523,7 +527,7 @@ def _no_ranking(script):
 SEW = """Este é o roteiro de um podcast de zoeira de um grupo de jogo. Ele ficou bom, mas contou o ROLO DAS GUILDS pela metade, e é o que a galera mais quer ouvir. Devolva o roteiro INTEIRO com essa história completa.
 - Conte o rolo das guilds como UMA novela de 6 a 9 falas curtas seguidas, no lugar onde ele já aparece: use os fatos abaixo na ordem, um puxando o outro ("aí", "só que", "no que isso"). Quem trocou de lado, quem virou líder, quem recrutou contra quem, quem apanhou, quem acusou quem e em que pé ficou.
 - {a} e {b} CONTAM e COMENTAM com as próprias palavras, como quem viu e está fofocando: dão opinião, tomam partido, zoam quem se deu mal. NÃO leem mensagem nem usam "fulano mandou: frase".
-- Para caber, apague falas fracas: número de mensagens ou de áudios de alguém, notícia sem graça e pérola sem situação. O resto do roteiro fica igual, inclusive o campo "sfx".
+- Para caber, apague falas fracas: contagem de mensagens ou de áudios fora do placar, notícia sem graça e pérola sem situação. Mantenha a fala do placar e de 2 a 3 pérolas boas. O resto do roteiro fica igual, inclusive o campo "sfx".
 - Não invente fato e não troque quem fez o quê. Nada de orientação sexual, raça, religião ou doença como xingamento. No máximo {words} palavras no total.
 {about}
 ROLO DAS GUILDS (fatos verdadeiros, em ordem):
